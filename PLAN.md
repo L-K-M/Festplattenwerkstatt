@@ -64,6 +64,12 @@ Start with one Xcode project, a native Swift app and a small Swift package for t
 5. **Execute with the required access.** Run ordinary work as the signed-in user. For a qualified privileged verb, use an on-demand signed launch daemon registered through `SMAppService` and a narrow XPC interface. Authenticate the connecting app by its signing requirement. Independently validate the requested operation, target and authorization inside the helper. Registration approval and authorization for a disk change serve different purposes. Expose typed operations with fixed executables and validated arguments. Pass secrets through supported private input channels and exclude them from arguments, journals and exports. [Service Management](https://developer.apple.com/documentation/servicemanagement/smappservice) · [Authorization Services](https://developer.apple.com/documentation/security/authorization-services)
 6. **Reconcile the outcome.** Check tool status and read the resulting layout or image metadata. Compare the expected postcondition and report remaining mount changes. A repair failure can leave a changed filesystem. Cancel queued work immediately and offer in-flight cancellation only at safe phases. On quit, offer to keep the app running until active work finishes. After interruption, reconnect to surviving jobs where possible, rescan and report observed state. Any further write needs a fresh decision.
 
+### What the helper accepts
+
+The helper runs as root, so its argument validation is the boundary that matters. On the reference build `diskutil image attach` takes an `<image-url>` that may be a file path, an `http` or `https` URL or a `ram://` size, and it also takes `--mountPoint`, which creates the directory when it is missing, and `--shadow` paths. The helper therefore accepts only an absolute path to an existing regular file that is not a symlink, and exposes no mount point or shadow option. Names and paths from the user travel as single arguments and never through a shell. A name that begins with a dash is data: the reference build accepted `-evil` as a volume name for `apfs addVolume`, `eraseVolume` and `rename`, and each further verb needs its own check.
+
+Resolve each tool by an absolute path recorded for the OS build. On the reference build `diskutil` and `asr` are in `/usr/sbin`, while `fsck_apfs` and `mount_apfs` exist only as `/sbin` symlinks into the APFS filesystem bundle.
+
 ## Milestones and exit tests
 
 | Milestone | Deliverable | Ready when |
