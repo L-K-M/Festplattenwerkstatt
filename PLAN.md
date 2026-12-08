@@ -46,7 +46,7 @@ Use public frameworks for discovery and ordinary lifecycle events. Run the insta
 
 ## Implementation
 
-Start with one Xcode project, a native Swift app and a small Swift package for the storage model and operation planning. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit for outline behavior, responder-chain commands or field editing when it gives better native behavior. Keep these four boundaries explicit.
+Start with one Xcode project, a native Swift app and a small Swift package for the storage model and operation planning. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit for outline behavior, responder-chain commands or field editing when it gives better native behavior. Keep these four boundaries explicit. Keep the project file out of most commits: add sources through synchronized folders or generate the project from a checked-in specification, so that adding a file does not rewrite `project.pbxproj` and collide with another branch. Keep the model, decoders, planner and journal in the Swift package with their own tests, so `swift test` runs them without Xcode or a live disk, and give each checkout its own build directory so two concurrent builds never overwrite one another’s app or helper.
 
 | Component | Responsibility |
 | --- | --- |
