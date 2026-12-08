@@ -48,6 +48,14 @@ Use public frameworks for discovery and ordinary lifecycle events. Run the insta
 
 Start with one Xcode project, a native Swift app and a small Swift package for the storage model and operation planning. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit for outline behavior, responder-chain commands or field editing when it gives better native behavior. Keep these four boundaries explicit.
 
+### Inventory responsiveness
+
+- **Show usable rows before enrichment.** Publish basic device rows as discovery reports them. Load expensive fields on demand or in the background. Show pending, unavailable and last-known values distinctly, and offer a scoped refresh for failed reads. Enable commands only when the live facts needed by the planner are known.
+- **Isolate slow reads.** A slow global rescan must leave basic discovery and browsing available. Apply removals promptly. Merge results only if the attachment and refresh revision still match, so a late reply cannot restore a vanished row or overwrite a newer mount state. Publish changes by stable row identity to preserve selection, expansion and focus.
+- **Milestone 1 exit test.** Hold a fixture metadata probe for five seconds while switching selections in a second window and adding unrelated media. The selection stays responsive and the new device appears before the slow probe returns. Remove and replace the probed device with a fixture that reuses its BSD identifier, then release the old reply. The old details never appear on the replacement. In a second run, deliver a newer mount-change event while the probe is pending on the same attachment. The old reply leaves the newer mount state intact.
+
+### Components
+
 | Component | Responsibility |
 | --- | --- |
 | Inventory | Maintain a graph of devices, partitions, physical stores, containers, volume groups, volumes, snapshots and backing image files. Separate the identity of an object from its current BSD identifier and from its display name. Tag observations with an attachment generation. Refresh on events and reconcile after each job. |
@@ -63,12 +71,6 @@ Start with one Xcode project, a native Swift app and a small Swift package for t
 4. **Revalidate at execution.** After waiting for a lock, confirmation or authorization, resolve the live target again in the process performing the change. Compare attachment generation, relationships and exact preview scope. Invalidate the preview on removal, reassignment or a material layout change. A tool that accepts a BSD path leaves a race between this check and opening the device. Prototype whether a Disk Arbitration claim can coexist with the chosen verb and test unplugging at dispatch. An operation with an unresolved target-identity race stays out of the release.
 5. **Execute with the required access.** Run ordinary work as the signed-in user. For a qualified privileged verb, use an on-demand signed launch daemon registered through `SMAppService` and a narrow XPC interface. Authenticate the connecting app by its signing requirement. Independently validate the requested operation, target and authorization inside the helper. Registration approval and authorization for a disk change serve different purposes. Expose typed operations with fixed executables and validated arguments. Pass secrets through supported private input channels and exclude them from arguments, journals and exports. [Service Management](https://developer.apple.com/documentation/servicemanagement/smappservice) · [Authorization Services](https://developer.apple.com/documentation/security/authorization-services)
 6. **Reconcile the outcome.** Check tool status and read the resulting layout or image metadata. Compare the expected postcondition and report remaining mount changes. A repair failure can leave a changed filesystem. Cancel queued work immediately and offer in-flight cancellation only at safe phases. On quit, offer to keep the app running until active work finishes. After interruption, reconnect to surviving jobs where possible, rescan and report observed state. Any further write needs a fresh decision.
-
-### Inventory responsiveness
-
-- **Show usable rows before enrichment.** Publish basic device rows as discovery reports them. Load expensive fields on demand or in the background. Show pending, unavailable and last-known values distinctly, and offer a scoped refresh for failed reads. Enable commands only when the live facts needed by the planner are known.
-- **Isolate slow reads.** A slow global rescan must leave basic discovery and browsing available. Apply removals promptly. Merge results only if the attachment and refresh revision still match, so a late reply cannot restore a vanished row or overwrite a newer mount state. Publish changes by stable row identity to preserve selection, expansion and focus.
-- **Milestone 1 exit test.** Hold a fixture metadata probe for five seconds while switching selections in a second window and adding unrelated media. The selection stays responsive and the new device appears before the slow probe returns. Remove and replace the probed device with a fixture that reuses its BSD identifier, then release the old reply. The old details never appear on the replacement. In a second run, deliver a newer mount-change event while the probe is pending on the same attachment. The old reply leaves the newer mount state intact.
 
 ## Milestones and exit tests
 
