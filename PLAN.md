@@ -44,6 +44,16 @@ Use public frameworks for discovery and ordinary lifecycle events. Run the insta
 | Erase, partition and resize | Use `listFilesystems -plist` for installed format personalities. Keep volume erase, whole-device erase and partition-map changes as separate operations. Query `apfs resizeContainer … limits -plist` before proposing an APFS resize. | Validate scheme, size, alignment, writable media and affected descendants. Qualify APFS, HFS+, ExFAT and FAT operations individually. Show the resulting layout and any changes to identifiers. |
 | Restore, RAID and health | Treat `asr restore` as an erase of the destination. Qualify source and target combinations for APFS replication individually. Use `diskutil appleRAID` for set and member inspection before enabling mutations. Display SMART status when the device and bridge expose it. | Verify restored contents on a disposable target. Bootability needs a separate boot test on the supported configuration. Preserve “unavailable” for drives that expose no health data. Inspect legacy CoreStorage and unfamiliar formats where the OS can describe them. |
 
+### Details recorded on the reference build
+
+These were observed on macOS 27.0.1 (26A434) and belong in the milestone 0 fixtures.
+
+- **Volume groups.** `apfs listVolumeGroups` accepts `-plist` although its usage text does not list it; the reply carries `VolumeGroups` with each member’s `DeviceIdentifier`, `DiskUUID` and `Role`. `diskutil info -plist` also reports `APFSVolumeGroupID` for a grouped volume and omits the key for an ungrouped one.
+- **Image backing files.** The `AppleDiskImageDevice` entry in the I/O Registry of an attached ASIF, RAW image or sparse bundle carries `DiskImageURL`, a file URL to the backing file, which gives the path without `hdiutil`.
+- **APFS resize limits.** `apfs resizeContainer … limits -plist` returns two minima, `MinimumSizePreferred` and `MinimumSizeNoGuard`. Offer the preferred minimum to the user and never propose a size below either.
+- **Eject on fixed media.** Both USB SSDs on the reference Mac report non-removable, non-ejectable media (`DAMediaEjectable` 0, `DAMediaRemovable` 0, `Removable Media: Fixed`). Record what `diskutil eject` and Disk Arbitration do for such a disk before offering Eject on every external device.
+- **Snapshot fixtures.** `tmutil localsnapshot` given the mount point of a disposable volume reported success but created `com.apple.TimeMachine.<date>.local` on the startup volume instead. Seed snapshot fixtures another way and assert which volume received them.
+
 ## Implementation
 
 Start with one Xcode project, a native Swift app and a small Swift package for the storage model and operation planning. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit for outline behavior, responder-chain commands or field editing when it gives better native behavior. Keep these four boundaries explicit.
