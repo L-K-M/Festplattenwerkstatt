@@ -30,6 +30,22 @@ Use those values as regression fixtures. The GUI interaction, privileges of a pa
 
 Use native split views, tables, menus, sheets and save panels. Use system typography, tabular digits for sizes and the system accent for selection. Pair a destructive highlight with an outline and a written list of affected volumes so it works without color. Put commands in the menu bar as well as the toolbar or context menu. Preserve selection and keyboard focus during hot-plug updates. If the selected drive disappears, show its disconnected state until the user chooses another target.
 
+### Responsiveness and focus contract
+
+Treat responsiveness as a release requirement, not a consequence of using native controls. Measure on the reference configuration with a cold launch, a populated inventory and a running verification job; record the Mac model and OS build with the results. The initial targets are:
+
+| Interaction | Target |
+| --- | --- |
+| Cold launch to a usable window with cached or empty inventory | At most 2 seconds |
+| Progressive discovery of an unreadable or disconnected device | Show partial inventory within 2 seconds and finish or time out that device within 10 seconds |
+| Selection, expansion, inspector navigation and image-draft edits | Visible response within 100 ms, without waiting for a filesystem or `diskutil` call |
+| Browse a second window while another job runs | Selection, scrolling and text entry remain available; a long job never makes a window modal |
+| Complete one inventory reconciliation | At most one request set in flight; coalesce bursts of hot-plug and notification events and discard replies from an older generation |
+
+The image editor has one draft per window. Keep field identity and first-responder focus stable while typing, changing units or formats, showing validation and refreshing compatible format options. Do not rebuild the form or move focus in response to each binding update. Commit sizes as exact byte counts plus display text so locale, rounding and unit changes cannot silently change the value. After a validation message, save panel or authorization prompt closes, return focus to the field that invoked it, or to a clearly identified invalid field when submission is blocked.
+
+Test these contracts with delayed adapter replies and notifications rather than relying on a fast development Mac. Automated checks should assert that no storage call runs on the main actor, stale replies do not overwrite newer state, event bursts cause bounded reconciliation work, and a stalled device cannot block unrelated devices. Include a measured launch trace and an interaction pass with Verify running in another window in the preview release checklist. These are targets to investigate and tighten, not performance claims made before measurement.
+
 ## Storage operations and their backends
 
 Use public frameworks for discovery and ordinary lifecycle events. Run the installed Apple tools for operations they already implement. The macOS 27 feasibility inventory found private storage frameworks and entitlements on Apple’s binaries. Keep those dependencies out of the app. Record the capability of each **verb, target type and OS build**. A command appearing in help is grounds to test it.
