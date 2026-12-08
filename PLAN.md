@@ -30,21 +30,13 @@ Use those values as regression fixtures. The GUI interaction, privileges of a pa
 
 Use native split views, tables, menus, sheets and save panels. Use system typography, tabular digits for sizes and the system accent for selection. Pair a destructive highlight with an outline and a written list of affected volumes so it works without color. Put commands in the menu bar as well as the toolbar or context menu. Preserve selection and keyboard focus during hot-plug updates. If the selected drive disappears, show its disconnected state until the user chooses another target.
 
-### Responsiveness and focus contract
+### Image-editor focus and size stability
 
-Treat responsiveness as a release requirement, not a consequence of using native controls. Measure on the reference configuration with a cold launch, a populated inventory and a running verification job; record the Mac model and OS build with the results. The initial targets are:
+The image editor has one draft per window. Keep field identity and first-responder focus stable while typing, changing units or formats, showing validation and refreshing compatible format options. Do not rebuild the form or move focus in response to each binding update. After a validation message, save panel or authorization prompt closes, return focus to the field that invoked it, or to a clearly identified invalid field when submission is blocked.
 
-| Interaction | Target |
-| --- | --- |
-| Cold launch to a usable window with cached or empty inventory | At most 2 seconds |
-| Progressive discovery of an unreadable or disconnected device | Show partial inventory within 2 seconds and finish or time out that device within 10 seconds |
-| Selection, expansion, inspector navigation and image-draft edits | Visible response within 100 ms, without waiting for a filesystem or `diskutil` call |
-| Browse a second window while another job runs | Selection, scrolling and text entry remain available; a long job never makes a window modal |
-| Complete one inventory reconciliation | At most one request set in flight; coalesce bursts of hot-plug and notification events and discard replies from an older generation |
+Commit sizes as exact byte counts plus display text. Before changing units or formats, commit the current size edit when it is valid; when it is incomplete or invalid, keep the draft and focus in place and explain the problem beside the field. A unit change reformats the committed byte count rather than reparsing stale text, so locale, rounding and repeated GB/GiB changes cannot silently change the value. Refreshing format compatibility must not clear the size or replace the focused control.
 
-The image editor has one draft per window. Keep field identity and first-responder focus stable while typing, changing units or formats, showing validation and refreshing compatible format options. Do not rebuild the form or move focus in response to each binding update. Commit sizes as exact byte counts plus display text so locale, rounding and unit changes cannot silently change the value. After a validation message, save panel or authorization prompt closes, return focus to the field that invoked it, or to a clearly identified invalid field when submission is blocked.
-
-Test these contracts with delayed adapter replies and notifications rather than relying on a fast development Mac. Automated checks should assert that no storage call runs on the main actor, stale replies do not overwrite newer state, event bursts cause bounded reconciliation work, and a stalled device cannot block unrelated devices. Include a measured launch trace and an interaction pass with Verify running in another window in the preview release checklist. These are targets to investigate and tighten, not performance claims made before measurement.
+Add an interaction test that enters `50 GB`, changes to GiB and back, switches among compatible ASIF/RAW/sparse-bundle options, and checks that the logical size remains exactly 50,000,000,000 bytes throughout. Repeat with the size field focused, then cancel Save and inject a destination failure before retrying. Assert that focus returns to the invoking field, invalid input remains editable, and no format or unit refresh resets the draft. Run the same sequence with keyboard-only input and VoiceOver.
 
 ## Storage operations and their backends
 
