@@ -32,7 +32,15 @@ Use native split views, tables, menus, sheets and save panels. Use system typogr
 
 ## Storage operations and their backends
 
-Use public frameworks for discovery and ordinary lifecycle events. Run the installed Apple tools for operations they already implement. The macOS 27 feasibility inventory found private storage frameworks and entitlements on Apple’s binaries. Keep those dependencies out of the app. Record the capability of each **verb, target type and OS build**. A command appearing in help is grounds to test it.
+Use public frameworks for discovery and installed Apple tools for qualified operations. Keep private storage frameworks and entitlements out of the app. A command appearing in help is grounds to test it.
+
+### Capability records
+
+Record one outcome for each verb, OS build, target type, and required access path, including standard-account and administrator results where applicable. Use **qualified**, **unsupported**, or **untested**, with the evidence and reason. Releases can update these records as data. An administrator working without elevation on a user-owned image does not establish that the same operation will run on physical media or from a signed build under a standard account.
+
+On an untested build within the app’s supported OS range, keep read-only discovery available. Offer read-only mount or attach, non-force unmount and eject only through a documented public path for a positively identified, unprotected target. Keep Verify, unlock, writable image attachment and writes unavailable until the exact build and access path qualify. An untested or unsupported target gets a visible reason.
+
+Use a verb’s typed plist when it supplies one. For text-only verbs use exit status and fresh structured observations to reconcile the result. Localized tool output is diagnostic and may supply optional display details. It cannot determine eligibility, authority or success. Preserve unknown fields and outcomes without guessing.
 
 | Capability | Implementation path | Qualification |
 | --- | --- | --- |
@@ -46,7 +54,7 @@ Use public frameworks for discovery and ordinary lifecycle events. Run the insta
 
 ## Implementation
 
-Start with one Xcode project, a native Swift app and a small Swift package for the storage model and operation planning. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit for outline behavior, responder-chain commands or field editing when it gives better native behavior. Keep these four boundaries explicit.
+Start with one Xcode project, a native Swift app and a small Swift package for the storage model, decoders, planning and journal. Keep package tests runnable with `swift test` without launching the app or requiring live disks. Use synchronized source folders or generate the project from a checked-in specification to limit project-file conflicts. Give each checkout its own build directory. Add the privileged executable with the first feature that demonstrably needs it. SwiftUI can own windows, settings and inspectors. Use AppKit where outline behavior, responder-chain commands or field editing benefit from it. Keep these four boundaries explicit.
 
 | Component | Responsibility |
 | --- | --- |
@@ -68,7 +76,7 @@ Start with one Xcode project, a native Swift app and a small Swift package for t
 
 | Milestone | Deliverable | Ready when |
 | --- | --- | --- |
-| 0. Prove the backend | Capture anonymized plist fixtures and capability results on the reference build. Implement typed reads and a disposable-image harness. Record which operations work from a packaged app under a standard account. | A fresh checkout can reproduce the 50 GB ASIF test, including quota rounding, and clean up its own image after success or failure. |
+| 0. Prove the backend | Check in generated, anonymized fixtures and capability records. Implement typed reads and a disposable-image harness. Start target-identity feasibility work and test which operations work from a signed app under a standard account. | From a fresh checkout, one documented command reproduces the 50 GB ASIF test and quota rounding, passes the golden decoder tests, and safely cleans up after success or failure. |
 | 1. Browse and compare | Ship the read-only graph, disk windows, physical map, APFS inspector and live device events. Add ordinary mount, unmount and eject. | Two windows retain independent selections during a rename, unplug and reattach. APFS shared space appears once. An unformatted disk is selectable and an unreadable device does not freeze launch. |
 | 2. Ship the public preview | Deliver the persistent image draft, attach/eject, nonmodal Verify and Activity. Package the preview for direct download. | The two workflows above pass end to end. Also cover disk-full image creation, denied access and a busy unmount. Run the signed, notarized build on a clean Mac. |
 | 3. Qualify changes | Implement the signed helper as needed, authorization, target previews and postcondition checks. Deliver APFS add/rename/delete and scoped First Aid repair, starting on disposable images and then designated external drives. | Test declined and revoked access, helper loss, a busy sibling, interrupted repair and a drive swap during authorization. The replacement drive remains untouched and a partial failure reports the observed state. |
@@ -77,8 +85,12 @@ Start with one Xcode project, a native Swift app and a small Swift package for t
 
 ## Test and release strategy
 
+- **Fixture provenance.** A documented script records the OS build, tool version where available, exact argument structure with values redacted as needed, exit status, and redacted plist or diagnostic output. Check the records into `fixtures/` with an index in `fixtures/VERBS.md`. Review both generation and anonymization. Seed snapshot fixtures through a separately qualified method and verify the owning volume. On 27.0.1, `tmutil localsnapshot` given a disposable mount reported success but created a snapshot on the startup volume.
+- **PR CI.** Use a hosted macOS runner for public PRs, pin the available Xcode and SDK, build the app and package, and run unit and golden-fixture tests. Treat storage-package warnings as errors. Qualify disposable-image integration on the chosen runner before making it a PR gate. Use a separate, manually started hardware suite on a designated Mac.
+- **Decoder robustness.** Test truncated, oversized, reordered and hostile plist input and fuzz the byte and unit parsers. Accept valid reordered data, yield typed errors for malformed input and keep memory bounded.
+
 - **Fast tests on every change.** Decode recorded plists with missing or new keys. Exercise ordinary disks, APFS System/Data groups, multi-store containers, identical UUIDs, missing health data and detached images. Test byte parsing, localized decimal input, allocation rounding, operation scope, lock conflicts, cancellation, and journal recovery. Include names with quotes, leading dashes, long Unicode strings and duplicate display names.
-- **Integration tests on disposable images.** Create each backing file or bundle in a unique test directory. Derive device handles from that attachment and validate the backing path before every mutation or cleanup. Exercise attach, add-volume, verify, detach and remount, and compare a known file manifest. Inject tool failures and exhausted destination space. A cleanup retry must recognize disconnected or reassigned identifiers.
+- **Integration tests on disposable images.** Create each backing file or bundle in a unique test directory. Derive device handles from that attachment and validate identity and backing path before mutation or cleanup. Exercise attach, add-volume, verify, detach and remount and compare a known file manifest. Inject tool failures and exhausted destination space. On cleanup, confirm the original attachment is gone before deleting its backing file. If identity or detach is unresolved, preserve the backing file for recovery.
 - **Hardware and permissions.** Maintain a separate opt-in suite for explicitly designated expendable external drives. Cover USB flash, an external SSD and a bridge that omits SMART data. Test a fresh standard account, an administrator, and denied or revoked helper approval from the distributed app. Test the startup-drive refusal using the planner and injected topology. Perform the destructive hardware cases only on the designated media.
 - **Interaction and accessibility.** Exercise the image editor with a physical trackpad as well as keyboard-only input. Use VoiceOver to distinguish whole-device erase from volume erase, follow activity and navigate the map’s table equivalent. Check light and dark appearances, Increase Contrast, Reduce Motion, narrow windows and long German names. Review a real screenshot of each workflow at its normal window size.
 - **Release qualification.** Use Apple silicon on macOS 27 as the reference configuration. Evaluate macOS 26 as the next compatibility target and test Intel hardware before making an Intel support claim. Publish the actual minimum version from that evidence. Distribute the full utility directly with Developer ID signing, hardened runtime, notarization and stapling. Test install, first launch, helper approval, upgrade and removal on a clean system. Export diagnostics on request with volume names, paths and identifiers redacted by default. [Apple’s notarization guide](https://developer.apple.com/documentation/security/notarizing-macos-software-before-distribution)
