@@ -30,6 +30,12 @@ Use those values as regression fixtures. The GUI interaction, privileges of a pa
 
 Use native split views, tables, menus, sheets and save panels. Use system typography, tabular digits for sizes and the system accent for selection. Pair a destructive highlight with an outline and a written list of affected volumes so it works without color. Put commands in the menu bar as well as the toolbar or context menu. Preserve selection and keyboard focus during hot-plug updates. If the selected drive disappears, show its disconnected state until the user chooses another target.
 
+### Text, units and localization
+
+- Format sizes, dates and numbers with the system formatters (`ByteCountFormatter`, `Measurement`, `Date.FormatStyle`) rather than hand-built strings, and label decimal GB against binary GiB wherever the distinction affects the result.
+- Ship the app localized, at minimum Base English and German, with every user-facing string in a string catalog. Test a pseudolocale and long German names for truncation and layout.
+- Keep BSD identifiers, raw tool output and error codes verbatim and untranslated in the diagnostics view. Never translate a volume name, and never parse a localized tool string when a plist field is available.
+
 ## Storage operations and their backends
 
 Use public frameworks for discovery and ordinary lifecycle events. Run the installed Apple tools for operations they already implement. The macOS 27 feasibility inventory found private storage frameworks and entitlements on Apple’s binaries. Keep those dependencies out of the app. Record the capability of each **verb, target type and OS build**. A command appearing in help is grounds to test it.
