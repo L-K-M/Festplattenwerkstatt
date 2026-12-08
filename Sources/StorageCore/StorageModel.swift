@@ -1,0 +1,157 @@
+import Foundation
+
+public struct DiskID: Hashable, Sendable, Codable, Comparable, CustomStringConvertible {
+    public let rawValue: String
+
+    public init?(_ value: String) {
+        guard value.utf8.count <= 48,
+              value.wholeMatch(of: /disk[0-9]+(?:s[0-9]+)*/) != nil else { return nil }
+        rawValue = value
+    }
+
+    public static func < (lhs: Self, rhs: Self) -> Bool {
+        lhs.rawValue.compare(rhs.rawValue, options: .numeric) == .orderedAscending
+    }
+
+    public var description: String { rawValue }
+}
+
+public enum DiskKind: String, Sendable, Codable {
+    case device, partition, container, volume, snapshot
+}
+
+public enum Fact<Value: Sendable>: Sendable {
+    case pending
+    case unavailable
+    case observed(Value, Date)
+    case lastKnown(Value, Date)
+
+    public var value: Value? {
+        switch self {
+        case let .observed(value, _), let .lastKnown(value, _): value
+        case .pending, .unavailable: nil
+        }
+    }
+}
+
+public struct AttachmentID: Hashable, Sendable, Codable {
+    public let disk: DiskID
+    public let generation: UUID
+    public let registryEntry: UInt64?
+
+    public init(disk: DiskID, generation: UUID = UUID(), registryEntry: UInt64? = nil) {
+        self.disk = disk
+        self.generation = generation
+        self.registryEntry = registryEntry
+    }
+}
+
+public struct DiskNode: Identifiable, Sendable {
+    public internal(set) var id: AttachmentID
+    public var kind: DiskKind
+    public var name: String
+    public var content: String?
+    public var size: UInt64?
+    public var mediaUUID: String?
+    public var parent: DiskID?
+    public var container: DiskID?
+    public var stores: [DiskID] = []
+    public var roles: [String] = []
+    public var volumeGroup: String?
+    public var used: UInt64?
+    public var quota: UInt64?
+    public var reserve: UInt64?
+    public var locked: Bool?
+    public var detail: Fact<DiskDetail> = .pending
+
+    public var disk: DiskID { id.disk }
+
+    init(id: AttachmentID, kind: DiskKind, name: String? = nil) {
+        self.id = id
+        self.kind = kind
+        self.name = name.flatMap { $0.isEmpty ? nil : $0 } ?? id.disk.rawValue
+    }
+}
+
+public struct DiskDetail: Sendable {
+    public let disk: DiskID
+    public var name: String?
+    public var transport: String?
+    public var mountPoint: String?
+    public var mounted: Bool?
+    public var internalMedia: Bool?
+    public var systemImage: Bool?
+    public var mediaUUID: String?
+    public var volumeUUID: String?
+    public var health: String?
+    public var offset: UInt64?
+    public var size: UInt64?
+    public var filesystem: String?
+    public var location: String?
+    public var serial: String?
+    public var ejectable: Bool?
+    public var writable: Bool?
+    public var imagePath: String?
+}
+
+public struct SharedCapacity: Sendable {
+    public let container: DiskID
+    public let ceiling: UInt64?
+    public let free: UInt64?
+    public let readAt: Date
+    public var isCurrent = true
+}
+
+public struct ImageMetadata: Sendable {
+    public let format: String?
+    public let logicalBytes: UInt64?
+    public let encrypted: Bool?
+}
+
+public struct ImageAttachment: Sendable, Equatable {
+    public let path: String
+    public let entities: [DiskID]
+
+    public var whole: DiskID? {
+        let candidates = entities.filter { $0.rawValue.dropFirst(4).allSatisfy(\.isNumber) }
+        // hdiutil may include the synthesized container as an entity. The first entity
+        // must describe the image device, and callers corroborate its physical store.
+        guard let first = entities.first, candidates.contains(first) else { return nil }
+        return first
+    }
+}
+
+public struct InventorySnapshot: Sendable {
+    public var revision: UInt64 = 0
+    public var nodes: [DiskID: DiskNode] = [:]
+    public var capacities: [DiskID: SharedCapacity] = [:]
+    public var images: [ImageAttachment] = []
+    public var scanning = true
+    public var incomplete = false
+
+    public init() {}
+
+    public var roots: [DiskNode] {
+        nodes.values.filter { node in
+            node.parent.flatMap { nodes[$0] } == nil
+        }.sorted { $0.disk < $1.disk }
+    }
+
+    public func node(_ identity: AttachmentID) -> DiskNode? {
+        guard let node = nodes[identity.disk], node.id.generation == identity.generation else { return nil }
+        return node
+    }
+
+    public func sharedCapacity(for node: DiskNode) -> SharedCapacity? {
+        (node.kind == .container ? node.disk : node.container).flatMap { capacities[$0] }
+    }
+
+    public func ancestors(of node: DiskNode) -> [DiskNode] {
+        var path = [node]
+        var seen: Set<DiskID> = [node.disk]
+        while let parent = path.last?.parent, let next = nodes[parent], seen.insert(parent).inserted {
+            path.append(next)
+        }
+        return path.reversed()
+    }
+}

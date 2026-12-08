@@ -1,0 +1,263 @@
+import Foundation
+import OSLog
+
+public struct MediaEvent: Sendable {
+    public enum Kind: Sendable { case appeared, changed, disappeared }
+    public let kind: Kind
+    public let disk: DiskID
+    public let registryEntry: UInt64?
+    public let whole: Bool
+    public let name: String?
+    public let size: UInt64?
+    public let mountPoint: String?
+    public let mountable: Bool?
+    public let transport: String?
+
+    public init(kind: Kind, disk: DiskID, registryEntry: UInt64? = nil, whole: Bool = false,
+                name: String? = nil, size: UInt64? = nil, mountPoint: String? = nil,
+                mountable: Bool? = nil, transport: String? = nil) {
+        self.kind = kind
+        self.disk = disk
+        self.registryEntry = registryEntry
+        self.whole = whole
+        self.name = name
+        self.size = size
+        self.mountPoint = mountPoint
+        self.mountable = mountable
+        self.transport = transport
+    }
+}
+
+public actor Inventory {
+    typealias Reader = @Sendable (ToolSpec) async throws -> Data
+    private let read: Reader
+    private let clock = OSSignposter(subsystem: "ch.lkm.Festplattenwerkstatt", category: "Inventory")
+    private var snapshot = InventorySnapshot()
+    private var watchers: [UUID: AsyncStream<InventorySnapshot>.Continuation] = [:]
+    private var events: [DiskID: MediaEvent] = [:]
+    private var removed: Set<DiskID> = []
+    private var eventRevision: UInt64 = 0
+    private var refreshQueued = false
+    private var refreshRunning = false
+    private var details: [AttachmentID: Task<Void, Never>] = [:]
+    private var queuedDetails: Set<AttachmentID> = []
+    private var requestedDetails: Set<AttachmentID> = []
+
+    public init() {
+        self.read = { try await $0.run().plist() }
+    }
+
+    init(read: @escaping Reader) { self.read = read }
+
+    public func updates() -> AsyncStream<InventorySnapshot> {
+        let token = UUID()
+        let (stream, continuation) = AsyncStream<InventorySnapshot>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        continuation.onTermination = { [weak self] _ in
+            Task { await self?.removeWatcher(token) }
+        }
+        watchers[token] = continuation
+        continuation.yield(snapshot)
+        return stream
+    }
+
+    private func removeWatcher(_ token: UUID) { watchers[token] = nil }
+
+    private func publish() {
+        snapshot.revision += 1
+        for watcher in watchers.values { watcher.yield(snapshot) }
+    }
+
+    public func receive(_ event: MediaEvent) {
+        clock.emitEvent("Disk Arbitration event")
+        eventRevision += 1
+        let previous = events[event.disk]
+        if event.kind == .disappeared {
+            if let old = event.registryEntry, let live = previous?.registryEntry, old != live { return }
+            retire(event.disk)
+        } else {
+            if let old = previous?.registryEntry, let new = event.registryEntry, old != new {
+                retire(event.disk)
+            }
+            removed.remove(event.disk)
+            events[event.disk] = event
+            var node = snapshot.nodes[event.disk] ?? DiskNode(
+                id: AttachmentID(disk: event.disk, registryEntry: event.registryEntry),
+                kind: event.whole ? .device : .partition,
+                name: event.name
+            )
+            if node.id.registryEntry == nil, let registry = event.registryEntry {
+                node = copy(node, with: AttachmentID(disk: event.disk, generation: node.id.generation,
+                                                     registryEntry: registry))
+            }
+            apply(event, to: &node)
+            snapshot.nodes[event.disk] = node
+            if requestedDetails.contains(where: { $0.generation == node.id.generation }) {
+                requestDetail(node.id)
+            }
+        }
+        publish()
+        refresh()
+    }
+
+    private func retire(_ disk: DiskID) {
+        var retired: Set<DiskID> = [disk]
+        var added = true
+        while added {
+            let priorCount = retired.count
+            for node in snapshot.nodes.values {
+                if node.parent.map(retired.contains) == true || node.stores.contains(where: retired.contains) {
+                    retired.insert(node.disk)
+                }
+            }
+            added = retired.count != priorCount
+        }
+        for id in retired {
+            removed.insert(id)
+            events[id] = nil
+            if let node = snapshot.nodes.removeValue(forKey: id) {
+                requestedDetails = requestedDetails.filter { $0.generation != node.id.generation }
+                queuedDetails = queuedDetails.filter { $0.generation != node.id.generation }
+            }
+            snapshot.capacities[id] = nil
+        }
+        snapshot.images.removeAll { !$0.entities.allSatisfy { !retired.contains($0) } }
+    }
+
+    private func apply(_ event: MediaEvent, to node: inout DiskNode) {
+        if let name = event.name, !name.isEmpty { node.name = name }
+        node.size = node.size ?? event.size
+        if let old = node.detail.value {
+            var detail = old
+            detail.mountPoint = event.mountPoint
+            if event.mountable == true { detail.mounted = event.mountPoint != nil }
+            detail.transport = event.transport ?? detail.transport
+            node.detail = .lastKnown(detail, Date())
+        } else {
+            var detail = DiskDetail(disk: node.disk)
+            detail.mountPoint = event.mountPoint
+            if event.mountable == true { detail.mounted = event.mountPoint != nil }
+            detail.transport = event.transport
+            node.detail = .lastKnown(detail, Date())
+        }
+    }
+
+    public func refresh() {
+        refreshQueued = true
+        guard !refreshRunning else { return }
+        refreshRunning = true
+        Task { await refreshLoop() }
+    }
+
+    private func refreshLoop() async {
+        while refreshQueued {
+            try? await Task.sleep(for: .milliseconds(90))
+            refreshQueued = false
+            let epoch = eventRevision
+            let interval = clock.beginInterval("Refresh inventory")
+            let read = self.read
+            async let list = read(ToolSpec(.diskutil, ["list", "-plist"]))
+            async let apfs = read(ToolSpec(.diskutil, ["apfs", "list", "-plist"]))
+            async let groups = read(ToolSpec(.diskutil, ["apfs", "listVolumeGroups", "-plist"]))
+            async let images = read(ToolSpec(.hdiutil, ["info", "-plist"]))
+            let listed = try? PlistDecoder.list(await list)
+            if epoch == eventRevision, let listed {
+                for node in listed.values where !removed.contains(node.disk) && snapshot.nodes[node.disk] == nil {
+                    snapshot.nodes[node.disk] = node
+                }
+                snapshot.scanning = false
+                publish()
+            }
+            let topology = try? PlistDecoder.apfs(await apfs)
+            let volumeGroups = try? PlistDecoder.volumeGroups(await groups)
+            let attachments = try? PlistDecoder.attachments(await images)
+            if epoch == eventRevision {
+                applyBulk(list: listed, apfs: topology, groups: volumeGroups, images: attachments)
+            }
+            clock.endInterval("Refresh inventory", interval)
+        }
+        refreshRunning = false
+    }
+
+    private func applyBulk(list: [DiskID: DiskNode]?, apfs: PlistDecoder.APFS?,
+                           groups: [DiskID: String]?, images: [ImageAttachment]?) {
+        var next = list ?? snapshot.nodes
+        if let apfs {
+            next.merge(apfs.nodes) { _, node in node }
+            snapshot.capacities = apfs.capacities.filter { !removed.contains($0.key) }
+        } else {
+            for id in snapshot.capacities.keys { snapshot.capacities[id]?.isCurrent = false }
+            for node in snapshot.nodes.values where node.kind == .container || node.container != nil {
+                next[node.disk] = node
+            }
+        }
+        for id in events.keys where next[id] == nil { next[id] = snapshot.nodes[id] }
+        for id in next.keys {
+            guard !removed.contains(id), var node = next[id] else {
+                next[id] = nil
+                continue
+            }
+            if let old = snapshot.nodes[id] {
+                node = copy(node, with: old.id)
+                node.detail = old.detail
+                if let name = old.detail.value?.name, node.name == node.disk.rawValue { node.name = name }
+            }
+            if let name = events[id]?.name, !name.isEmpty { node.name = name }
+            node.volumeGroup = groups?[id]
+            next[id] = node
+        }
+        snapshot.nodes = next
+        if let images { snapshot.images = images }
+        snapshot.scanning = false
+        snapshot.incomplete = list == nil || apfs == nil || groups == nil || images == nil
+        publish()
+    }
+
+    private func copy(_ node: DiskNode, with id: AttachmentID) -> DiskNode {
+        var result = node
+        result.id = id
+        return result
+    }
+
+    public func requestDetail(_ id: AttachmentID) {
+        guard snapshot.node(id) != nil else { return }
+        requestedDetails.insert(id)
+        queuedDetails.insert(id)
+        pumpDetails()
+    }
+
+    private func pumpDetails() {
+        for id in Array(queuedDetails) {
+            guard details.count < 4 else { break }
+            guard details[id] == nil else { continue }
+            queuedDetails.remove(id)
+            guard let node = snapshot.node(id) else { continue }
+            let epoch = eventRevision
+            details[id] = Task {
+                let data = try? await read(ToolSpec(.diskutil, ["info", "-plist", id.disk.rawValue]))
+                let detail = data.flatMap { try? PlistDecoder.detail($0) }
+                finishDetail(detail, id: node.id, epoch: epoch)
+            }
+        }
+    }
+
+    private func finishDetail(_ detail: DiskDetail?, id: AttachmentID, epoch: UInt64) {
+        details[id] = nil
+        defer { pumpDetails() }
+        guard var node = snapshot.node(id) else { return }
+        guard epoch == eventRevision else {
+            queuedDetails.insert(node.id)
+            return
+        }
+        if let detail, detail.disk == id.disk {
+            node.detail = .observed(detail, Date())
+            if let name = detail.name { node.name = name }
+            node.size = node.size ?? detail.size
+        } else if case let .observed(value, time) = node.detail {
+            node.detail = .lastKnown(value, time)
+        } else if node.detail.value == nil {
+            node.detail = .unavailable
+        }
+        snapshot.nodes[id.disk] = node
+        publish()
+    }
+}

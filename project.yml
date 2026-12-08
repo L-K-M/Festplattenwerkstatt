@@ -1,0 +1,30 @@
+name: Festplattenwerkstatt
+options:
+  deploymentTarget:
+    macOS: "26.0"
+packages:
+  Storage:
+    path: .
+targets:
+  Festplattenwerkstatt:
+    type: application
+    platform: macOS
+    sources: [App]
+    dependencies:
+      - package: Storage
+        product: StorageCore
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ch.lkm.Festplattenwerkstatt
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "6.0"
+        ENABLE_HARDENED_RUNTIME: YES
+        SWIFT_EMIT_LOC_STRINGS: YES
+        MARKETING_VERSION: "0.1"
+        CURRENT_PROJECT_VERSION: "1"
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.utilities
+schemes:
+  Festplattenwerkstatt:
+    build:
+      targets:
+        Festplattenwerkstatt: all

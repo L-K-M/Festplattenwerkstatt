@@ -1,0 +1,506 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>apfs</key>
+	<dict>
+		<key>Containers</key>
+		<array>
+			<dict>
+				<key>APFSContainerUUID</key>
+				<string>00000000-0000-0000-0000-2930E3BACCE7</string>
+				<key>CapacityCeiling</key>
+				<integer>49999962112</integer>
+				<key>CapacityFree</key>
+				<integer>49887096832</integer>
+				<key>ContainerReference</key>
+				<string>disk71</string>
+				<key>DesignatedPhysicalStore</key>
+				<string>disk70s1</string>
+				<key>PhysicalStores</key>
+				<array>
+					<dict>
+						<key>DeviceIdentifier</key>
+						<string>disk70s1</string>
+						<key>DiskUUID</key>
+						<string>00000000-0000-0000-0000-1E239E999D8E</string>
+						<key>Size</key>
+						<integer>49999962112</integer>
+					</dict>
+				</array>
+				<key>Volumes</key>
+				<array>
+					<dict>
+						<key>APFSVolumeUUID</key>
+						<string>00000000-0000-0000-0000-15FA21F00D10</string>
+						<key>CapacityInUse</key>
+						<integer>24576</integer>
+						<key>CapacityQuota</key>
+						<integer>0</integer>
+						<key>CapacityReserve</key>
+						<integer>0</integer>
+						<key>CryptoMigrationOn</key>
+						<false/>
+						<key>DeviceIdentifier</key>
+						<string>disk71s1</string>
+						<key>Encryption</key>
+						<false/>
+						<key>FileVault</key>
+						<false/>
+						<key>Locked</key>
+						<false/>
+						<key>Name</key>
+						<string>Fixture Primary</string>
+						<key>Roles</key>
+						<array/>
+					</dict>
+					<dict>
+						<key>APFSVolumeUUID</key>
+						<string>00000000-0000-0000-0000-FE7D38A8E931</string>
+						<key>CapacityInUse</key>
+						<integer>28672</integer>
+						<key>CapacityQuota</key>
+						<integer>1000001536</integer>
+						<key>CapacityReserve</key>
+						<integer>0</integer>
+						<key>CryptoMigrationOn</key>
+						<false/>
+						<key>DeviceIdentifier</key>
+						<string>disk71s2</string>
+						<key>Encryption</key>
+						<false/>
+						<key>FileVault</key>
+						<false/>
+						<key>Locked</key>
+						<false/>
+						<key>Name</key>
+						<string>Fixture Quota</string>
+						<key>Roles</key>
+						<array/>
+					</dict>
+				</array>
+			</dict>
+		</array>
+	</dict>
+	<key>attachments</key>
+	<dict>
+		<key>images</key>
+		<array>
+			<dict>
+				<key>image-path</key>
+				<string>/fixture/Two Volumes.asif</string>
+				<key>system-entities</key>
+				<array>
+					<dict>
+						<key>dev-entry</key>
+						<string>/dev/disk70</string>
+					</dict>
+					<dict>
+						<key>dev-entry</key>
+						<string>/dev/disk70s1</string>
+					</dict>
+					<dict>
+						<key>dev-entry</key>
+						<string>/dev/disk71</string>
+					</dict>
+					<dict>
+						<key>dev-entry</key>
+						<string>/dev/disk71s1</string>
+					</dict>
+					<dict>
+						<key>dev-entry</key>
+						<string>/dev/disk71s2</string>
+					</dict>
+				</array>
+			</dict>
+		</array>
+	</dict>
+	<key>image</key>
+	<dict>
+		<key>ASIF Info</key>
+		<dict>
+			<key>Bitmapped Entries</key>
+			<integer>5</integer>
+			<key>Chunk Size</key>
+			<integer>1048576</integer>
+			<key>Dir Pointer Version</key>
+			<integer>3</integer>
+			<key>Full Entries</key>
+			<integer>2</integer>
+			<key>Is Cache</key>
+			<integer>0</integer>
+			<key>Max Sector Count</key>
+			<integer>8796093022208</integer>
+			<key>Num Tables</key>
+			<integer>2</integer>
+			<key>Uninitialized Entries</key>
+			<integer>210363</integer>
+			<key>Unmapped Entries</key>
+			<integer>47678</integer>
+		</dict>
+		<key>Encryption Info</key>
+		<dict>
+			<key>Is Encrypted</key>
+			<integer>0</integer>
+		</dict>
+		<key>Format Description</key>
+		<string>Apple sparse image</string>
+		<key>Image Format</key>
+		<string>ASIF</string>
+		<key>Partitions</key>
+		<array>
+			<dict>
+				<key>content-hint</key>
+				<string>GUID_partition_scheme</string>
+				<key>total-space</key>
+				<integer>50000000000</integer>
+				<key>used-space</key>
+				<string>N/A</string>
+				<key>volume-name</key>
+				<string>N/A</string>
+			</dict>
+			<dict>
+				<key>content-hint</key>
+				<string>Apple_APFS</string>
+				<key>total-space</key>
+				<integer>49999962112</integer>
+				<key>used-space</key>
+				<string>N/A</string>
+				<key>volume-name</key>
+				<string>N/A</string>
+			</dict>
+			<dict>
+				<key>content-hint</key>
+				<string>Apple_APFS_Container</string>
+				<key>total-space</key>
+				<integer>49999962112</integer>
+				<key>used-space</key>
+				<string>N/A</string>
+				<key>volume-name</key>
+				<string>N/A</string>
+			</dict>
+			<dict>
+				<key>content-hint</key>
+				<string>Apple_APFS_Volume</string>
+				<key>total-space</key>
+				<integer>49999962112</integer>
+				<key>used-space</key>
+				<integer>20480</integer>
+				<key>volume-name</key>
+				<string>Fixture Primary</string>
+			</dict>
+		</array>
+		<key>Size Info</key>
+		<dict>
+			<key>Empty Bytes</key>
+			<integer>49997787136</integer>
+			<key>Max Size Bytes</key>
+			<integer>4503599626321920</integer>
+			<key>Min Size Bytes</key>
+			<integer>1048576</integer>
+			<key>Sector Count</key>
+			<integer>97656250</integer>
+			<key>Total Bytes</key>
+			<integer>50000000000</integer>
+		</dict>
+	</dict>
+	<key>info</key>
+	<array>
+		<dict>
+			<key>BusProtocol</key>
+			<string>Disk Image</string>
+			<key>Content</key>
+			<string>GUID_partition_scheme</string>
+			<key>DeviceBlockSize</key>
+			<integer>512</integer>
+			<key>DeviceIdentifier</key>
+			<string>disk70</string>
+			<key>Ejectable</key>
+			<true/>
+			<key>Internal</key>
+			<false/>
+			<key>MediaName</key>
+			<string>Disk Image</string>
+			<key>MountPoint</key>
+			<string></string>
+			<key>ParentWholeDisk</key>
+			<string>disk70</string>
+			<key>SMARTStatus</key>
+			<string>Not Supported</string>
+			<key>Size</key>
+			<integer>50000000000</integer>
+			<key>SystemImage</key>
+			<false/>
+			<key>TotalSize</key>
+			<integer>50000000000</integer>
+			<key>VolumeName</key>
+			<string></string>
+			<key>WholeDisk</key>
+			<true/>
+			<key>Writable</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>APFSContainerReference</key>
+			<string>disk71</string>
+			<key>BusProtocol</key>
+			<string>Disk Image</string>
+			<key>Content</key>
+			<string>Apple_APFS</string>
+			<key>DeviceBlockSize</key>
+			<integer>512</integer>
+			<key>DeviceIdentifier</key>
+			<string>disk70s1</string>
+			<key>DiskUUID</key>
+			<string>00000000-0000-0000-0000-1E239E999D8E</string>
+			<key>Ejectable</key>
+			<true/>
+			<key>Internal</key>
+			<false/>
+			<key>MediaName</key>
+			<string></string>
+			<key>MountPoint</key>
+			<string></string>
+			<key>ParentWholeDisk</key>
+			<string>disk70</string>
+			<key>PartitionMapPartitionOffset</key>
+			<integer>20480</integer>
+			<key>SMARTStatus</key>
+			<string>Not Supported</string>
+			<key>Size</key>
+			<integer>49999962112</integer>
+			<key>SystemImage</key>
+			<false/>
+			<key>TotalSize</key>
+			<integer>49999962112</integer>
+			<key>VolumeName</key>
+			<string></string>
+			<key>WholeDisk</key>
+			<false/>
+			<key>Writable</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>APFSContainerReference</key>
+			<string>disk71</string>
+			<key>BusProtocol</key>
+			<string>Disk Image</string>
+			<key>Content</key>
+			<string>00000000-0000-0000-0000-19C6F6E578A6</string>
+			<key>DeviceBlockSize</key>
+			<integer>4096</integer>
+			<key>DeviceIdentifier</key>
+			<string>disk71</string>
+			<key>DiskUUID</key>
+			<string>00000000-0000-0000-0000-2930E3BACCE7</string>
+			<key>Ejectable</key>
+			<true/>
+			<key>Internal</key>
+			<false/>
+			<key>MediaName</key>
+			<string>Disk Image</string>
+			<key>MountPoint</key>
+			<string></string>
+			<key>ParentWholeDisk</key>
+			<string>disk71</string>
+			<key>SMARTStatus</key>
+			<string>Not Supported</string>
+			<key>Size</key>
+			<integer>49999962112</integer>
+			<key>SystemImage</key>
+			<false/>
+			<key>TotalSize</key>
+			<integer>49999962112</integer>
+			<key>VolumeName</key>
+			<string></string>
+			<key>WholeDisk</key>
+			<true/>
+			<key>Writable</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>APFSContainerReference</key>
+			<string>disk71</string>
+			<key>BusProtocol</key>
+			<string>Disk Image</string>
+			<key>Content</key>
+			<string>00000000-0000-0000-0000-181A984F7686</string>
+			<key>DeviceBlockSize</key>
+			<integer>4096</integer>
+			<key>DeviceIdentifier</key>
+			<string>disk71s1</string>
+			<key>DiskUUID</key>
+			<string>00000000-0000-0000-0000-15FA21F00D10</string>
+			<key>Ejectable</key>
+			<true/>
+			<key>FilesystemName</key>
+			<string>APFS</string>
+			<key>Internal</key>
+			<false/>
+			<key>MediaName</key>
+			<string></string>
+			<key>MountPoint</key>
+			<string>/Volumes/Fixture Primary</string>
+			<key>ParentWholeDisk</key>
+			<string>disk71</string>
+			<key>SMARTStatus</key>
+			<string>Not Supported</string>
+			<key>Size</key>
+			<integer>49999962112</integer>
+			<key>SystemImage</key>
+			<false/>
+			<key>TotalSize</key>
+			<integer>49999962112</integer>
+			<key>VolumeName</key>
+			<string>Fixture Primary</string>
+			<key>VolumeUUID</key>
+			<string>00000000-0000-0000-0000-15FA21F00D10</string>
+			<key>WholeDisk</key>
+			<false/>
+			<key>Writable</key>
+			<true/>
+		</dict>
+		<dict>
+			<key>APFSContainerReference</key>
+			<string>disk71</string>
+			<key>BusProtocol</key>
+			<string>Disk Image</string>
+			<key>Content</key>
+			<string>00000000-0000-0000-0000-181A984F7686</string>
+			<key>DeviceBlockSize</key>
+			<integer>4096</integer>
+			<key>DeviceIdentifier</key>
+			<string>disk71s2</string>
+			<key>DiskUUID</key>
+			<string>00000000-0000-0000-0000-FE7D38A8E931</string>
+			<key>Ejectable</key>
+			<true/>
+			<key>FilesystemName</key>
+			<string>APFS</string>
+			<key>Internal</key>
+			<false/>
+			<key>MediaName</key>
+			<string></string>
+			<key>MountPoint</key>
+			<string>/Volumes/Fixture Quota</string>
+			<key>ParentWholeDisk</key>
+			<string>disk71</string>
+			<key>SMARTStatus</key>
+			<string>Not Supported</string>
+			<key>Size</key>
+			<integer>49999962112</integer>
+			<key>SystemImage</key>
+			<false/>
+			<key>TotalSize</key>
+			<integer>1000001536</integer>
+			<key>VolumeName</key>
+			<string>Fixture Quota</string>
+			<key>VolumeUUID</key>
+			<string>00000000-0000-0000-0000-FE7D38A8E931</string>
+			<key>WholeDisk</key>
+			<false/>
+			<key>Writable</key>
+			<true/>
+		</dict>
+	</array>
+	<key>list</key>
+	<dict>
+		<key>AllDisks</key>
+		<array>
+			<string>disk70</string>
+			<string>disk70s1</string>
+			<string>disk71</string>
+			<string>disk71s1</string>
+			<string>disk71s2</string>
+		</array>
+		<key>AllDisksAndPartitions</key>
+		<array>
+			<dict>
+				<key>Content</key>
+				<string>GUID_partition_scheme</string>
+				<key>DeviceIdentifier</key>
+				<string>disk70</string>
+				<key>OSInternal</key>
+				<false/>
+				<key>Partitions</key>
+				<array>
+					<dict>
+						<key>Content</key>
+						<string>Apple_APFS</string>
+						<key>DeviceIdentifier</key>
+						<string>disk70s1</string>
+						<key>DiskUUID</key>
+						<string>00000000-0000-0000-0000-1E239E999D8E</string>
+						<key>Size</key>
+						<integer>49999962112</integer>
+					</dict>
+				</array>
+				<key>Size</key>
+				<integer>50000000000</integer>
+			</dict>
+			<dict>
+				<key>APFSPhysicalStores</key>
+				<array>
+					<dict>
+						<key>DeviceIdentifier</key>
+						<string>disk70s1</string>
+					</dict>
+				</array>
+				<key>APFSVolumes</key>
+				<array>
+					<dict>
+						<key>CapacityInUse</key>
+						<integer>24576</integer>
+						<key>DeviceIdentifier</key>
+						<string>disk71s1</string>
+						<key>DiskUUID</key>
+						<string>00000000-0000-0000-0000-15FA21F00D10</string>
+						<key>MountPoint</key>
+						<string>/Volumes/Fixture Primary</string>
+						<key>MountedSnapshots</key>
+						<array/>
+						<key>OSInternal</key>
+						<false/>
+						<key>Size</key>
+						<integer>49999962112</integer>
+						<key>VolumeName</key>
+						<string>Fixture Primary</string>
+						<key>VolumeUUID</key>
+						<string>00000000-0000-0000-0000-15FA21F00D10</string>
+					</dict>
+					<dict>
+						<key>CapacityInUse</key>
+						<integer>28672</integer>
+						<key>DeviceIdentifier</key>
+						<string>disk71s2</string>
+						<key>DiskUUID</key>
+						<string>00000000-0000-0000-0000-FE7D38A8E931</string>
+						<key>MountPoint</key>
+						<string>/Volumes/Fixture Quota</string>
+						<key>MountedSnapshots</key>
+						<array/>
+						<key>OSInternal</key>
+						<false/>
+						<key>Size</key>
+						<integer>49999962112</integer>
+						<key>VolumeName</key>
+						<string>Fixture Quota</string>
+						<key>VolumeUUID</key>
+						<string>00000000-0000-0000-0000-FE7D38A8E931</string>
+					</dict>
+				</array>
+				<key>Content</key>
+				<string>Apple_APFS_Container</string>
+				<key>DeviceIdentifier</key>
+				<string>disk71</string>
+				<key>OSInternal</key>
+				<false/>
+				<key>Partitions</key>
+				<array/>
+				<key>Size</key>
+				<integer>49999962112</integer>
+			</dict>
+		</array>
+	</dict>
+</dict>
+</plist>

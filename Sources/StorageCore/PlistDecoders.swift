@@ -1,0 +1,201 @@
+import CoreFoundation
+import Foundation
+
+public enum ReadError: Error, Equatable {
+    case oversized, malformed, missingField(String), mismatchedIdentity, unavailable
+}
+
+public enum PlistDecoder {
+    public static let maximumBytes = 8 * 1024 * 1024
+    private typealias Dict = [String: Any]
+
+    private static func dictionary(_ data: Data) throws -> Dict {
+        guard data.count <= maximumBytes else { throw ReadError.oversized }
+        guard let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil),
+              let dictionary = parsed as? Dict else { throw ReadError.malformed }
+        return dictionary
+    }
+
+    private static func children(_ key: String, in dict: Dict) throws -> [Dict] {
+        guard let rows = dict[key] as? [Dict], rows.count <= 50_000 else {
+            throw ReadError.missingField(key)
+        }
+        return rows
+    }
+
+    private static func disk(_ field: String, _ dict: Dict) throws -> DiskID {
+        guard let value = (dict[field] as? String).flatMap(DiskID.init) else {
+            throw ReadError.missingField(field)
+        }
+        return value
+    }
+
+    private static func bytes(_ field: String, _ dict: Dict) -> UInt64? {
+        guard let value = dict[field] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else { return nil }
+        return UInt64(value.stringValue)
+    }
+
+    private static func flag(_ field: String, _ dict: Dict) -> Bool? {
+        guard let value = dict[field] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
+        return value.boolValue
+    }
+
+    public static func list(_ data: Data) throws -> [DiskID: DiskNode] {
+        var nodes: [DiskID: DiskNode] = [:]
+        for row in try children("AllDisksAndPartitions", in: dictionary(data)) {
+            let id = try disk("DeviceIdentifier", row)
+            let synthesized = row["APFSPhysicalStores"] != nil
+            var node = DiskNode(id: AttachmentID(disk: id), kind: synthesized ? .container : .device,
+                                name: row["VolumeName"] as? String)
+            node.content = row["Content"] as? String
+            node.size = bytes("Size", row)
+            node.mediaUUID = row["DiskUUID"] as? String
+            guard nodes.updateValue(node, forKey: id) == nil else { throw ReadError.malformed }
+            for (key, kind) in [("Partitions", DiskKind.partition), ("APFSVolumes", .volume)] where row[key] != nil {
+                for child in try children(key, in: row) {
+                    let childID = try disk("DeviceIdentifier", child)
+                    var entry = DiskNode(id: AttachmentID(disk: childID), kind: kind, name: child["VolumeName"] as? String)
+                    entry.parent = id
+                    entry.content = child["Content"] as? String
+                    entry.size = bytes("Size", child)
+                    entry.mediaUUID = child["DiskUUID"] as? String
+                    if synthesized { entry.container = id }
+                    guard nodes.updateValue(entry, forKey: childID) == nil else { throw ReadError.malformed }
+                }
+            }
+        }
+        return nodes
+    }
+
+    public struct APFS: Sendable {
+        public let nodes: [DiskID: DiskNode]
+        public let capacities: [DiskID: SharedCapacity]
+    }
+
+    public static func apfs(_ data: Data, readAt: Date = Date()) throws -> APFS {
+        var nodes: [DiskID: DiskNode] = [:]
+        var capacities: [DiskID: SharedCapacity] = [:]
+        for row in try children("Containers", in: dictionary(data)) {
+            let id = try disk("ContainerReference", row)
+            var node = DiskNode(id: AttachmentID(disk: id), kind: .container)
+            node.mediaUUID = row["APFSContainerUUID"] as? String
+            node.size = bytes("CapacityCeiling", row)
+            node.stores = try children("PhysicalStores", in: row).map { try disk("DeviceIdentifier", $0) }
+            node.parent = (row["DesignatedPhysicalStore"] as? String).flatMap(DiskID.init) ?? node.stores.first
+            let reported = bytes("CapacityFree", row)
+            let free = reported.flatMap { value in node.size.map { value <= $0 } == false ? nil : value }
+            capacities[id] = SharedCapacity(container: id, ceiling: node.size, free: free, readAt: readAt)
+            guard nodes.updateValue(node, forKey: id) == nil else { throw ReadError.malformed }
+            for volume in try children("Volumes", in: row) {
+                let volumeID = try disk("DeviceIdentifier", volume)
+                var entry = DiskNode(id: AttachmentID(disk: volumeID), kind: .volume, name: volume["Name"] as? String)
+                entry.content = "APFS"
+                entry.mediaUUID = volume["APFSVolumeUUID"] as? String
+                entry.parent = id
+                entry.container = id
+                entry.used = bytes("CapacityInUse", volume)
+                entry.quota = bytes("CapacityQuota", volume)
+                entry.reserve = bytes("CapacityReserve", volume)
+                entry.roles = volume["Roles"] as? [String] ?? []
+                entry.locked = flag("Locked", volume)
+                guard nodes.updateValue(entry, forKey: volumeID) == nil else { throw ReadError.malformed }
+            }
+        }
+        return APFS(nodes: nodes, capacities: capacities)
+    }
+
+    public static func volumeGroups(_ data: Data) throws -> [DiskID: String] {
+        var result: [DiskID: String] = [:]
+        for container in try children("Containers", in: dictionary(data)) {
+            for group in try children("VolumeGroups", in: container) {
+                guard let uuid = group["APFSVolumeGroupUUID"] as? String else {
+                    throw ReadError.missingField("APFSVolumeGroupUUID")
+                }
+                for volume in try children("Volumes", in: group) {
+                    let id = try disk("DeviceIdentifier", volume)
+                    guard result.updateValue(uuid, forKey: id) == nil else { throw ReadError.malformed }
+                }
+            }
+        }
+        return result
+    }
+
+    public static func detail(_ data: Data) throws -> DiskDetail {
+        let row = try dictionary(data)
+        let mount = (row["MountPoint"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        return DiskDetail(
+            disk: try disk("DeviceIdentifier", row),
+            name: [row["VolumeName"], row["MediaName"], row["IORegistryEntryName"]]
+                .compactMap { $0 as? String }.first { !$0.isEmpty },
+            transport: row["BusProtocol"] as? String, mountPoint: mount,
+            mounted: flag("Mounted", row) ?? (row["MountPoint"] is String ? mount != nil : nil),
+            internalMedia: flag("Internal", row), systemImage: flag("SystemImage", row),
+            mediaUUID: row["DiskUUID"] as? String, volumeUUID: row["VolumeUUID"] as? String,
+            health: row["SMARTStatus"] as? String, offset: bytes("PartitionMapPartitionOffset", row),
+            size: bytes("TotalSize", row) ?? bytes("Size", row),
+            filesystem: row["FilesystemName"] as? String, location: row["DeviceTreePath"] as? String,
+            serial: row["DeviceSerialNumber"] as? String, ejectable: flag("Ejectable", row),
+            writable: flag("Writable", row), imagePath: nil
+        )
+    }
+
+    public static func image(_ data: Data) throws -> ImageMetadata {
+        let row = try dictionary(data)
+        let sizes = row["Size Info"] as? Dict ?? row["Size Information"] as? Dict ?? [:]
+        let encryption = row["Encryption Info"] as? Dict ?? [:]
+        let encrypted = flag("Is Encrypted", encryption) ?? bytes("Is Encrypted", encryption).flatMap {
+            $0 == 0 ? false : ($0 == 1 ? true : nil)
+        }
+        return ImageMetadata(
+            format: (row["Image Format"] ?? row["Format"]) as? String,
+            logicalBytes: bytes("Total Bytes", sizes),
+            encrypted: encrypted ?? flag("Encrypted", row)
+        )
+    }
+
+    public static func attachments(_ data: Data) throws -> [ImageAttachment] {
+        try children("images", in: dictionary(data)).compactMap { row in
+            guard let path = row["image-path"] as? String, path.hasPrefix("/") else { return nil }
+            let entities = try children("system-entities", in: row).compactMap { entity in
+                (entity["dev-entry"] as? String).flatMap { entry in
+                    entry.hasPrefix("/dev/") ? DiskID(String(entry.dropFirst(5))) : nil
+                }
+            }
+            return ImageAttachment(path: path, entities: entities)
+        }
+    }
+
+    public struct Fixture: Sendable {
+        public let list: [DiskID: DiskNode]
+        public let apfs: APFS
+        public let info: [DiskDetail]
+        public let image: ImageMetadata
+        public let attachments: [ImageAttachment]
+
+        public func snapshot() -> InventorySnapshot {
+            var result = InventorySnapshot()
+            result.nodes = list.merging(apfs.nodes) { _, enriched in enriched }
+            result.capacities = apfs.capacities
+            result.images = attachments
+            result.scanning = false
+            result.revision = 1
+            for detail in info {
+                result.nodes[detail.disk]?.detail = .observed(detail, Date())
+            }
+            return result
+        }
+    }
+
+    public static func fixture(_ data: Data) throws -> Fixture {
+        let fixture = try dictionary(data)
+        func encode(_ value: Any?) throws -> Data {
+            guard let value else { throw ReadError.malformed }
+            return try PropertyListSerialization.data(fromPropertyList: value, format: .binary, options: 0)
+        }
+        return Fixture(list: try list(encode(fixture["list"])),
+                       apfs: try apfs(encode(fixture["apfs"])),
+                       info: try children("info", in: fixture).map { try detail(encode($0)) },
+                       image: try image(encode(fixture["image"])),
+                       attachments: try attachments(encode(fixture["attachments"])))
+    }
+}

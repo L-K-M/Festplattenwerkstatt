@@ -1,0 +1,58 @@
+import Foundation
+import Testing
+@testable import StorageCore
+
+struct DecoderTests {
+    @Test func twoVolumeImageUsesOneSharedCapacity() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let fixture = try PlistDecoder.fixture(Data(contentsOf: root.appending(path: "fixtures/two-volume-asif.plist")))
+        let snapshot = fixture.snapshot()
+        let volumes = snapshot.nodes.values.filter { $0.kind == .volume }
+        #expect(volumes.count == 2)
+        #expect(snapshot.capacities.count == 1)
+        #expect(Set(volumes.compactMap { snapshot.sharedCapacity(for: $0)?.container }).count == 1)
+        let free = try #require(snapshot.capacities.values.first?.free)
+        #expect(free > 0 && free < 50_000_000_000)
+        #expect(volumes.allSatisfy { snapshot.sharedCapacity(for: $0)?.free == free })
+        #expect(volumes.contains { $0.quota == 1_000_001_536 })
+        #expect(fixture.image.logicalBytes == 50_000_000_000)
+        #expect(fixture.image.format == "ASIF")
+        #expect(fixture.image.encrypted == false)
+        #expect(fixture.attachments.count == 1)
+    }
+
+    @Test func invalidAndOversizedInputFails() throws {
+        #expect(throws: ReadError.malformed) { try PlistDecoder.list(Data("<plist><dict>".utf8)) }
+        #expect(throws: ReadError.oversized) {
+            try PlistDecoder.apfs(Data(repeating: 0, count: PlistDecoder.maximumBytes + 1))
+        }
+        #expect(DiskID("disk0s2s1") != nil)
+        #expect(DiskID("-disk0") == nil)
+        #expect(DiskID("disk0/../disk1") == nil)
+    }
+
+    @Test func unavailableIsDifferentFromZero() throws {
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["Containers": [
+                ["ContainerReference": "disk1", "CapacityCeiling": 100, "CapacityFree": 0,
+                 "Volumes": [], "PhysicalStores": []],
+                ["ContainerReference": "disk2", "CapacityCeiling": 100, "CapacityFree": "N/A",
+                 "Volumes": [], "PhysicalStores": [], "FutureKey": true],
+                ["ContainerReference": "disk3", "CapacityCeiling": 100, "CapacityFree": false,
+                 "Volumes": [], "PhysicalStores": []]
+            ]], format: .binary, options: 0)
+        let capacities = try PlistDecoder.apfs(data).capacities
+        #expect(capacities[DiskID("disk1")!]?.free == 0)
+        #expect(capacities[DiskID("disk2")!]?.free == nil)
+        #expect(capacities[DiskID("disk3")!]?.free == nil)
+    }
+
+    @Test func diskToolRunsWithStructuredOutput() async throws {
+        // Restrict this test to a usage error so the fast suite has no live media dependency.
+        let result = await ToolSpec(.diskutil, ["fpw-invalid-test-verb"]).run()
+        #expect(result.systemError == 0)
+        #expect(result.exitCode != 0)
+        #expect(result.stdout.count + result.stderr.count > 0)
+    }
+}

@@ -1,0 +1,111 @@
+#include "ToolProcess.h"
+#include <errno.h>
+#include <fcntl.h>
+#include <poll.h>
+#include <signal.h>
+#include <spawn.h>
+#include <string.h>
+#include <sys/wait.h>
+#include <time.h>
+#include <unistd.h>
+
+static int64_t now_ms(void) {
+    struct timespec t;
+    clock_gettime(CLOCK_MONOTONIC, &t);
+    return t.tv_sec * 1000 + t.tv_nsec / 1000000;
+}
+
+static int make_pipe(int p[2]) {
+    if (pipe(p) == -1) return errno;
+    if (fcntl(p[0], F_SETFL, O_NONBLOCK) == -1) return errno;
+    return 0;
+}
+
+static bool drain(int fd, uint8_t *retained, size_t limit, FPWOutput *output) {
+    uint8_t chunk[8192];
+    // Bound work per ready descriptor so a flood cannot starve the other pipe or deadline.
+    for (int i = 0; i < 16; i++) {
+        ssize_t size = read(fd, chunk, sizeof(chunk));
+        if (size == 0) return false;
+        if (size < 0) return errno == EAGAIN || errno == EINTR;
+        size_t kept = (size_t)size < limit - output->count ? (size_t)size : limit - output->count;
+        memcpy(retained + output->count, chunk, kept);
+        output->count += kept;
+        output->discarded += (size_t)size - kept;
+    }
+    return true;
+}
+
+FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interruptible,
+                          uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
+    FPWToolResult result = {.exit_code = -1};
+    int stdout_pipe[2] = {-1, -1}, stderr_pipe[2] = {-1, -1};
+    posix_spawn_file_actions_t actions;
+    posix_spawnattr_t attrs;
+    pid_t pid = -1;
+    char *environment[] = {"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL=C", NULL};
+
+    if ((result.error = make_pipe(stdout_pipe)) || (result.error = make_pipe(stderr_pipe))) goto close_pipes;
+    if ((result.error = posix_spawn_file_actions_init(&actions))) goto close_pipes;
+    if ((result.error = posix_spawnattr_init(&attrs))) goto destroy_actions;
+    if ((result.error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)) ||
+        (result.error = posix_spawn_file_actions_adddup2(&actions, stdout_pipe[1], STDOUT_FILENO)) ||
+        (result.error = posix_spawn_file_actions_adddup2(&actions, stderr_pipe[1], STDERR_FILENO)) ||
+        (result.error = posix_spawn_file_actions_addchdir(&actions, "/")) ||
+        (result.error = posix_spawnattr_setpgroup(&attrs, 0)) ||
+        (result.error = posix_spawnattr_setflags(&attrs, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))) {
+        goto destroy_attrs;
+    }
+    result.error = posix_spawn(&pid, argv[0], &actions, &attrs, (char *const *)argv, environment);
+destroy_attrs:
+    posix_spawnattr_destroy(&attrs);
+destroy_actions:
+    posix_spawn_file_actions_destroy(&actions);
+close_pipes:
+    if (stdout_pipe[1] != -1) close(stdout_pipe[1]);
+    if (stderr_pipe[1] != -1) close(stderr_pipe[1]);
+    if (result.error) goto finish;
+
+    result.pid = pid;
+    int status = 0;
+    bool reaped = false;
+    struct pollfd fds[] = {{stdout_pipe[0], POLLIN, 0}, {stderr_pipe[0], POLLIN, 0}};
+    int64_t deadline = now_ms() + deadline_ms;
+    int64_t drain_until = INT64_MAX;
+    for (;;) {
+        if (!reaped) {
+            pid_t waited = waitpid(pid, &status, WNOHANG);
+            if (waited == pid) {
+                reaped = true;
+                drain_until = now_ms() + 250;
+                if (WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
+                if (WIFSIGNALED(status)) result.signal = WTERMSIG(status);
+            } else if (waited < 0 && errno != EINTR) {
+                result.error = errno;
+                break;
+            }
+        }
+        if (reaped && fds[0].fd == -1 && fds[1].fd == -1) break;
+        int64_t current = now_ms();
+        if (reaped && current >= drain_until) {
+            result.incomplete_output = true;
+            break;
+        }
+        if (!reaped && !result.timed_out && current >= deadline) {
+            result.timed_out = true;
+            // Read-only tools can be stopped as a group. Writes retain the worker
+            // and reservations until exit because termination is not a rollback.
+            if (interruptible) kill(-pid, SIGKILL);
+        }
+        if (poll(fds, 2, 25) < 0 && errno != EINTR) {
+            result.error = errno;
+            break;
+        }
+        if (fds[0].revents && !drain(fds[0].fd, out, out_limit, &result.out)) fds[0].fd = -1;
+        if (fds[1].revents && !drain(fds[1].fd, err, err_limit, &result.err)) fds[1].fd = -1;
+    }
+finish:
+    if (stdout_pipe[0] != -1) close(stdout_pipe[0]);
+    if (stderr_pipe[0] != -1) close(stderr_pipe[0]);
+    return result;
+}
