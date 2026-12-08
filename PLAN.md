@@ -55,6 +55,16 @@ Start with one Xcode project, a native Swift app and a small Swift package for t
 | Operation planner and executor | Convert a user intent and current inventory into the affected resources, expected changes, required access, cancellable phases and completion conditions. Use the same plan for the preview and execution. The executor records a job ID before the first write. Resubmitting that ID after a lost reply returns the existing job’s state. |
 | Mac app and Activity | Own drafts, selection and presentation. Subscribe to inventory and job events across windows. Keep I/O off the main thread. Read the executor’s job journal on relaunch to display outcomes and redacted diagnostics, including interrupted work with an unresolved result. |
 
+### Protected objects
+
+The planner refuses to erase, delete, resize, repartition or restore onto these objects, and the helper checks again. The tools are not a safety net here: `diskutil eraseVolume` and `diskutil eraseDisk` refuse the boot volume and disk, but the help for `diskutil apfs deleteVolume` and `diskutil apfs eraseVolume` states no such refusal, and neither verb was tried on a protected volume.
+
+- The running system’s System and Data volumes, the System volume’s snapshots, and the Preboot, Recovery, VM and Update volumes in their container. The human-readable `diskutil list` on the reference Mac omits the Update volume, which `diskutil list -plist` includes.
+- The internal disk’s partition map and, on Apple silicon, its iBoot System and Recovery containers. On the reference Mac they sit on their own partitions (`Apple_APFS_ISC`, `Apple_APFS_Recovery`), outside the startup volume group’s backing store, so protecting that store alone does not cover them.
+- Images macOS attaches for itself. `diskutil info -plist` reports the Metal toolchain cryptex as ejectable, removable, not internal and not a system image. On the reference build such images have a backing file under `/System/Library` with an `owner-uid` of 0 in `hdiutil info -plist`, or a `nobrowse` mount under `/private/var/run/com.apple.security.cryptexd`. Qualify that rule on each OS build. List these images in a collapsed system group with no change commands.
+
+`diskutil apfs deleteVolume` also removes the volume’s Preboot, Recovery and xART entries, so its preview lists those writes.
+
 ### How an operation runs
 
 1. **Resolve the target.** Record available media, partition, container and volume identities together with their relationships, backing files and I/O Registry identity for this attachment. Names and `diskN` can be reused. Cloned devices can also share UUIDs. If identical media cannot be distinguished reliably, stop the operation and explain what would let the user identify the target.
