@@ -28,6 +28,12 @@ Use those values as regression fixtures. The GUI interaction, privileges of a pa
 | Operation preview | Highlight what will change in the existing map. An erase of one volume names that volume and its surviving siblings. A whole-device erase lists the volumes it removes. Restore shows the source and destination side by side. The final button names the operation and its scope. |
 | Activity | Give each job a target, phase, start time, result and expandable tool output. Display a percentage only when the tool supplies meaningful progress. A busy unmount should identify the blocking process if macOS reports one. Closing a disk window leaves the job accessible here. |
 
+### Interface direction and quiet states
+
+- **Register.** A quiet instrument for people who manage storage: dense enough to compare two disks at a glance, in the system font with semantic colors and the user’s accent. Color marks only the selected object, what an operation is about to change, and a real warning.
+- **The map is this app’s own view.** Draw each physical disk as one proportional strip of its partitions, by offset and length, and reuse a small copy of that strip as the capacity indicator in the outline row, so the outline and the map always say the same thing.
+- **Quiet when idle, explicit when blocked.** A disabled command keeps its name and shows the reason beside it. An empty browser names the next actions: attach an image or create a blank one. A job that finishes while the app is in the background posts one notification with its result.
+
 Use native split views, tables, menus, sheets and save panels. Use system typography, tabular digits for sizes and the system accent for selection. Pair a destructive highlight with an outline and a written list of affected volumes so it works without color. Put commands in the menu bar as well as the toolbar or context menu. Preserve selection and keyboard focus during hot-plug updates. If the selected drive disappears, show its disconnected state until the user chooses another target.
 
 ## Storage operations and their backends
