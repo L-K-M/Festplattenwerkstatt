@@ -7,6 +7,7 @@ struct DiskWindow: View {
     @State private var selection: AttachmentID?
     @State private var lastName: String?
     @State private var expanded: Set<AttachmentID> = []
+    @State private var search = ""
     @Environment(\.openWindow) private var openWindow
 
     init(browser: BrowserStore, initialSelection: AttachmentID?) {
@@ -22,25 +23,64 @@ struct DiskWindow: View {
             .mapValues { $0.sorted { $0.disk < $1.disk } }
     }
 
+    /// Disks matching the search plus their ancestors; nil means no filtering.
+    private var visible: Set<DiskID>? {
+        let query = search.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return nil }
+        var result: Set<DiskID> = []
+        for node in snapshot.nodes.values
+        where node.name.localizedCaseInsensitiveContains(query)
+            || node.disk.rawValue.localizedCaseInsensitiveContains(query) {
+            result.insert(node.disk)
+            for ancestor in snapshot.ancestors(of: node).dropLast() { result.insert(ancestor.disk) }
+        }
+        return result
+    }
+
     var body: some View {
         NavigationSplitView {
-            List(selection: $selection) {
-                let branches = children
-                let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
-                ForEach(DiskCategory.allCases) { category in
-                    if let nodes = classified[category], !nodes.isEmpty {
-                        Section(category.title) {
-                            ForEach(nodes) { node in
-                                DiskBranch(node: node, children: branches, expanded: $expanded) {
-                                    openWindow(value: $0)
+            VStack(spacing: 0) {
+                if !snapshot.roots.isEmpty {
+                    HStack(spacing: 6) {
+                        Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
+                        TextField("Filter Disks", text: $search)
+                            .textFieldStyle(.plain)
+                            .accessibilityIdentifier("disk-filter")
+                        if !search.isEmpty {
+                            Button { search = "" } label: {
+                                Image(systemName: "xmark.circle.fill").foregroundStyle(.secondary)
+                            }
+                            .buttonStyle(.plain)
+                            .help("Clear Filter")
+                        }
+                    }
+                    .padding(.horizontal, 10).padding(.vertical, 6)
+                }
+                List(selection: $selection) {
+                    let branches = children
+                    let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
+                    ForEach(DiskCategory.allCases) { category in
+                        if let nodes = classified[category]?.filter({ visible?.contains($0.disk) ?? true }), !nodes.isEmpty {
+                            Section(category.title) {
+                                ForEach(nodes) { node in
+                                    DiskBranch(node: node, children: branches, expanded: $expanded,
+                                               visible: visible) {
+                                        openWindow(value: $0)
+                                    }
                                 }
                             }
                         }
                     }
                 }
+                .accessibilityIdentifier("disk-outline")
+                .listStyle(.sidebar)
+                if let readAt = snapshot.readAt, !snapshot.scanning {
+                    Text("Updated \(readAt.formatted(date: .omitted, time: .standard))")
+                        .font(.caption).foregroundStyle(.secondary)
+                        .padding(.vertical, 4).frame(maxWidth: .infinity)
+                        .background(.bar)
+                }
             }
-            .accessibilityIdentifier("disk-outline")
-            .listStyle(.sidebar)
             .navigationSplitViewColumnWidth(min: 218, ideal: 285, max: 375)
         } detail: {
             Group {
@@ -57,7 +97,7 @@ struct DiskWindow: View {
                     ContentUnavailableView(
                         snapshot.incomplete ? "Inventory Incomplete" : "No Disks",
                         systemImage: "externaldrive",
-                        description: Text("Refresh to check for connected media.")
+                        description: Text("Refresh to check for connected media. Drag a .asif image onto this window to inspect it.")
                     )
                     .overlay(alignment: .bottom) {
                         HStack {
@@ -111,6 +151,12 @@ struct DiskWindow: View {
             expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
             requestDetails()
         }
+        .onChange(of: search) {
+            guard !search.trimmingCharacters(in: .whitespaces).isEmpty, let visible else { return }
+            for disk in visible {
+                if let node = snapshot.nodes[disk] { expanded.insert(node.id) }
+            }
+        }
     }
 
     private func category(for node: DiskNode) -> DiskCategory {
@@ -152,11 +198,14 @@ private struct DiskBranch: View {
     let node: DiskNode
     let children: [DiskID: [DiskNode]]
     @Binding var expanded: Set<AttachmentID>
+    var visible: Set<DiskID>?
     let openDisk: (AttachmentID) -> Void
     var path: Set<DiskID> = []
 
     var body: some View {
-        let branches = children[node.disk, default: []].filter { $0.disk != node.disk && !path.contains($0.disk) }
+        let branches = children[node.disk, default: []].filter {
+            $0.disk != node.disk && !path.contains($0.disk) && (visible?.contains($0.disk) ?? true)
+        }
         Group {
             if branches.isEmpty {
                 row
@@ -167,7 +216,7 @@ private struct DiskBranch: View {
                 )) {
                     ForEach(branches) { child in
                         DiskBranch(node: child, children: children, expanded: $expanded,
-                                   openDisk: openDisk, path: path.union([node.disk]))
+                                   visible: visible, openDisk: openDisk, path: path.union([node.disk]))
                     }
                 } label: { row }
             }

@@ -213,6 +213,7 @@ public actor Inventory {
         if let images { snapshot.images = images }
         snapshot.scanning = false
         snapshot.incomplete = list == nil || apfs == nil || groups == nil || images == nil
+        snapshot.readAt = Date()
         publish()
     }
 

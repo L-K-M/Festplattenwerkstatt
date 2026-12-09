@@ -311,6 +311,16 @@
         }
       }
     },
+    "Clear Filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter löschen"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "de": {
@@ -627,6 +637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dateisystemgrenzen"
+          }
+        }
+      }
+    },
+    "Filter Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke filtern"
           }
         }
       }
@@ -1181,6 +1201,16 @@
         }
       }
     },
+    "Refresh to check for connected media. Drag a .asif image onto this window to inspect it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisieren, um angeschlossene Medien zu suchen. Ziehe ein .asif-Image auf dieses Fenster, um es zu prüfen."
+          }
+        }
+      }
+    },
     "Requested Size": {
       "localizations": {
         "de": {
@@ -1597,6 +1627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ungeklärt"
+          }
+        }
+      }
+    },
+    "Updated %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiert %@"
           }
         }
       }

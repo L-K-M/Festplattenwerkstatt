@@ -214,6 +214,7 @@ public enum PlistDecoder {
             result.capacities = apfs.capacities
             result.images = attachments
             result.scanning = false
+            result.readAt = Date()
             result.revision = 1
             for detail in info {
                 result.nodes[detail.disk]?.detail = .observed(detail, Date())

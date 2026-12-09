@@ -152,6 +152,8 @@ public struct InventorySnapshot: Sendable {
     public var images: [ImageAttachment] = []
     public var scanning = true
     public var incomplete = false
+    /// When the bulk inventory was last read; nil until the first refresh.
+    public var readAt: Date?
 
     public init() {}
 
