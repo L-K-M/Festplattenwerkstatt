@@ -91,6 +91,12 @@ final class JobStore {
             catch { journalUnavailable = true }
         }
     }
+
+    func pruneFinished() async {
+        guard let executor = await startup?.value else { return }
+        do { try await executor.pruneFinished() }
+        catch { journalUnavailable = true }
+    }
 }
 
 struct ActivityWindow: View {
@@ -142,6 +148,11 @@ struct ActivityWindow: View {
         }
         .frame(minWidth: 475, minHeight: 300)
         .toolbar {
+            Button("Clear Completed", systemImage: "trash") {
+                Task { await jobs.pruneFinished() }
+            }
+            .disabled(!jobs.records.contains { $0.phase.finished })
+            .help("Remove finished jobs from the Activity journal. Active and unresolved jobs are kept.")
             Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
                 diagnostics = try? JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build)
                 showingDiagnostics = diagnostics != nil

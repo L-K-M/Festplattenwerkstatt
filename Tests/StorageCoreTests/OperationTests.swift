@@ -83,6 +83,37 @@ struct OperationTests {
         #expect(!report.contains("inode"))
     }
 
+    @Test func pruneFinishedDropsTerminalRecordsAndKeepsUnresolved() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = folder.appending(path: "Operations.json")
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "image.asif"),
+                                                 capability: capability)
+        func record(_ id: UUID, _ phase: JobPhase) -> JobRecord {
+            JobRecord(id: id, verb: .createImage, started: Date(), requestedBytes: plan.requestedBytes,
+                      plannedBytes: plan.logicalBytes, directoryIdentity: plan.directoryIdentity, phase: phase)
+        }
+        let completed = record(UUID(), .completed)
+        let failed = record(UUID(), .failed)
+        let cancelled = record(UUID(), .cancelled)
+        let running = record(UUID(), .running) // becomes unresolved on load
+        try JSONEncoder().encode([completed, failed, cancelled, running]).write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        var stream = await executor.updates().makeAsyncIterator()
+        #expect(await stream.next()?.count == 4)
+        try await executor.pruneFinished()
+        let remaining = await stream.next()
+        #expect(remaining?.count == 1)
+        #expect(remaining?.first?.phase == .unresolved)
+        let onDisk = try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal))
+        #expect(onDisk.count == 1)
+        #expect(onDisk.first?.phase == .unresolved)
+        // Pruning with nothing removable is a no-op and keeps the journal intact.
+        try await executor.pruneFinished()
+        #expect(try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal)).count == 1)
+    }
+
     @Test func distributionAndUnverifiedBuildsCannotCreate() {
         for context in [CapabilityContext(build: "26A434", access: .distributionStandard),
                         CapabilityContext(build: "unverified", access: .developmentQualification)] {

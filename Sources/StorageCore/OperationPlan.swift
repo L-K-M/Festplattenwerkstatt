@@ -61,6 +61,15 @@ public enum JobPhase: String, Codable, Sendable, CaseIterable {
         default: false
         }
     }
+
+    /// Terminal and safe to prune. Unresolved records are never finished:
+    /// they hold a resource until the outcome is observed.
+    public var finished: Bool {
+        switch self {
+        case .completed, .failed, .cancelled: true
+        default: false
+        }
+    }
 }
 
 public enum JobResult: String, Codable, Sendable {
@@ -261,6 +270,17 @@ public actor OperationExecutor {
         record.blockedBy = nil
         try store(record)
         pending.removeAll { $0.id == id }
+    }
+
+    /// Drops finished records from the journal. Queued, active and unresolved
+    /// records are always retained so recovery and blocking stay intact.
+    public func pruneFinished() throws {
+        let removable = records.values.filter { $0.phase.finished }
+        guard !removable.isEmpty else { return }
+        for record in removable { records[record.id] = nil }
+        try Self.persist(Array(records.values), to: journal)
+        logger.info("Pruned \(removable.count, privacy: .public) finished operations")
+        publish()
     }
 
     private func schedule() {
