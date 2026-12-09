@@ -149,6 +149,8 @@ public actor Inventory {
         refreshQueued = true
         guard !refreshRunning else { return }
         refreshRunning = true
+        snapshot.refreshing = true
+        publish()
         Task { await refreshLoop() }
     }
 
@@ -180,6 +182,8 @@ public actor Inventory {
             clock.endInterval("Refresh inventory", interval)
         }
         refreshRunning = false
+        snapshot.refreshing = false
+        publish()
     }
 
     private func applyBulk(list: [DiskID: DiskNode]?, apfs: PlistDecoder.APFS?,
@@ -213,6 +217,7 @@ public actor Inventory {
         if let images { snapshot.images = images }
         snapshot.scanning = false
         snapshot.incomplete = list == nil || apfs == nil || groups == nil || images == nil
+        if !snapshot.incomplete { snapshot.readAt = Date() }
         publish()
     }
 
