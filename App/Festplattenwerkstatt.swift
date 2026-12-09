@@ -16,7 +16,7 @@ struct Festplattenwerkstatt: App {
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
-        .commands { StorageCommands() }
+        .commands { StorageCommands(browser: browser) }
 
         WindowGroup("Disk", for: AttachmentID.self) { $target in
             DiskWindow(browser: browser, initialSelection: target)
@@ -43,6 +43,7 @@ struct Festplattenwerkstatt: App {
 }
 
 struct StorageCommands: Commands {
+    let browser: BrowserStore
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -52,6 +53,10 @@ struct StorageCommands: Commands {
             Button("Open Image…") {
                 openImage { openWindow(value: $0) }
             }.keyboardShortcut("o")
+        }
+        CommandMenu("Disk") {
+            Button("Refresh Disks") { browser.refresh() }
+                .keyboardShortcut("r")
         }
         CommandGroup(after: .windowArrangement) {
             Button("Activity") { openWindow(id: "activity") }

@@ -83,6 +83,7 @@ struct DiskWindow: View {
         .toolbar {
             ToolbarItemGroup {
                 DiskActions(node: selected, browser: browser)
+                if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
                 Button("New Disk Image", systemImage: "plus") { openWindow(id: "new-image") }
                 Button("Open Image", systemImage: "folder") { openImage { openWindow(value: $0) } }
                 Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
@@ -174,7 +175,10 @@ private struct DiskBranch: View {
         }
         .tag(node.id)
         .accessibilityIdentifier(node.disk.rawValue)
-        .contextMenu { Button("Open in New Window") { openDisk(node.id) } }
+        .contextMenu {
+            Button("Open in New Window") { openDisk(node.id) }
+            Button("Copy Device Identifier") { DiskClipboard.copy(node.disk.rawValue) }
+        }
     }
 
     private var row: some View {

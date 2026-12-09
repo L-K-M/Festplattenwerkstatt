@@ -331,6 +331,66 @@
         }
       }
     },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy Backing File Path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfad der Abbilddatei kopieren"
+          }
+        }
+      }
+    },
+    "Copy Device Identifier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätekennung kopieren"
+          }
+        }
+      }
+    },
+    "Copy Media UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medien-UUID kopieren"
+          }
+        }
+      }
+    },
+    "Copy Mount Point": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einhängepunkt kopieren"
+          }
+        }
+      }
+    },
+    "Copy Serial Suffix": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seriennummern-Suffix kopieren"
+          }
+        }
+      }
+    },
     "Create Disk Image": {
       "localizations": {
         "de": {
@@ -1161,6 +1221,16 @@
         }
       }
     },
+    "Refresh Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke aktualisieren"
+          }
+        }
+      }
+    },
     "Refresh the image. Verify needs the same read-only attachment with every volume unmounted.": {
       "localizations": {
         "de": {
@@ -1197,6 +1267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reserve"
+          }
+        }
+      }
+    },
+    "Reveal Backing File in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbilddatei im Finder zeigen"
           }
         }
       }
