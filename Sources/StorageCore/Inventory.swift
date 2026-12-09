@@ -159,8 +159,8 @@ public actor Inventory {
             let epoch = eventRevision
             let interval = clock.beginInterval("Refresh inventory")
             let read = self.read
-            async let list = read(ToolSpec(.diskutil, ["list", "-plist"]))
-            async let apfs = read(ToolSpec(.diskutil, ["apfs", "list", "-plist"]))
+            async let list = read(ToolSpec(.diskutil, ["list", "-plist"], maximumOutputBytes: PlistDecoder.maximumBytes))
+            async let apfs = read(ToolSpec(.diskutil, ["apfs", "list", "-plist"], maximumOutputBytes: PlistDecoder.maximumBytes))
             async let groups = read(ToolSpec(.diskutil, ["apfs", "listVolumeGroups", "-plist"]))
             async let images = read(ToolSpec(.hdiutil, ["info", "-plist"]))
             let listed = try? PlistDecoder.list(await list)
