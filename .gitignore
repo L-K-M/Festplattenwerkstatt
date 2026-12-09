@@ -4,3 +4,10 @@ DerivedData/
 Festplattenwerkstatt.xcodeproj/
 *.xcuserstate
 Festplattenwerkstatt-Info.plist
+
+# Local scratch and review notes — never commit tool output or credentials.
+hdi_out.txt
+hdi_err.txt
+info_no.txt
+info_pw.txt
+tmp.md
