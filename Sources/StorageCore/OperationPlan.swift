@@ -263,6 +263,26 @@ public actor OperationExecutor {
         pending.removeAll { $0.id == id }
     }
 
+    /// Drop finished records so the bounded journal cannot fill and start
+    /// refusing new work. Unresolved jobs are kept for recovery, and a
+    /// completed read-only attachment is kept while its image is still managed
+    /// so a scoped Verify can still be prepared from it.
+    @discardableResult
+    public func pruneFinished() -> [UUID] {
+        let removable = records.values.filter { record in
+            guard !record.phase.active, record.phase != .unresolved else { return false }
+            if record.verb == .attachReadOnly, managedImages[record.id] != nil { return false }
+            return true
+        }.map(\.id)
+        guard !removable.isEmpty else { return [] }
+        var next = records
+        for id in removable { next[id] = nil }
+        do { try Self.persist(Array(next.values), to: journal) } catch { return [] }
+        records = next
+        publish()
+        return removable
+    }
+
     private func schedule() {
         var earlier: [PendingOperation] = []
         for operation in pending {

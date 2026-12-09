@@ -91,12 +91,23 @@ final class JobStore {
             catch { journalUnavailable = true }
         }
     }
+
+    func pruneFinished() async {
+        guard let executor else { return }
+        let removed = await executor.pruneFinished()
+        guard !removed.isEmpty else { return }
+        for id in removed { targets[id] = nil }
+    }
 }
 
 struct ActivityWindow: View {
     let jobs: JobStore
     @State private var diagnostics: Data?
     @State private var showingDiagnostics = false
+
+    private var hasFinishedJobs: Bool {
+        jobs.records.contains { !$0.phase.active && $0.phase != .unresolved }
+    }
 
     var body: some View {
         Group {
@@ -134,7 +145,12 @@ struct ActivityWindow: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
-                            Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
+                            if record.phase.active {
+                                ProgressView().controlSize(.small)
+                                    .accessibilityLabel(Text(phase(record.phase, verb: record.verb)))
+                            } else {
+                                Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
+                            }
                         }
                     }
                 }
@@ -142,6 +158,10 @@ struct ActivityWindow: View {
         }
         .frame(minWidth: 475, minHeight: 300)
         .toolbar {
+            Button("Clear Finished Jobs", systemImage: "trash") {
+                Task { await jobs.pruneFinished() }
+            }
+            .disabled(!hasFinishedJobs)
             Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
                 diagnostics = try? JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build)
                 showingDiagnostics = diagnostics != nil

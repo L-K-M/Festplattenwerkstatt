@@ -311,6 +311,16 @@
         }
       }
     },
+    "Clear Finished Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene entfernen"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "de": {

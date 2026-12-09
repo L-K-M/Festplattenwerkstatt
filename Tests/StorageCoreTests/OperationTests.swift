@@ -43,6 +43,25 @@ struct OperationTests {
         }
     }
 
+    @Test func pruningDropsFinishedJobsAndKeepsUnresolvedOnes() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = folder.appending(path: "Operations.json")
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "image.asif"),
+                                                 capability: capability)
+        let finished = JobRecord(id: UUID(), verb: .createImage, started: Date(), requestedBytes: 1, plannedBytes: 1,
+                                 directoryIdentity: plan.directoryIdentity, phase: .completed, result: .verified)
+        let open = JobRecord(id: UUID(), verb: .verifyAPFSContainer, started: Date(), requestedBytes: 1, plannedBytes: 1,
+                             directoryIdentity: plan.directoryIdentity, phase: .unresolved, result: .interrupted)
+        try JSONEncoder().encode([finished, open]).write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        #expect(await executor.pruneFinished() == [finished.id])
+        let remaining = try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal))
+        #expect(remaining.map(\.id) == [open.id])
+        #expect(await executor.pruneFinished().isEmpty)
+    }
+
     @Test func interruptedJournalIsDisplayedAndNeverDispatched() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
