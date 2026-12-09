@@ -331,6 +331,16 @@
         }
       }
     },
+    "Copy Path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfad kopieren"
+          }
+        }
+      }
+    },
     "Create Disk Image": {
       "localizations": {
         "de": {
@@ -861,6 +871,16 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
     "New Disk Image": {
       "localizations": {
         "de": {
@@ -1197,6 +1217,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reserve"
+          }
+        }
+      }
+    },
+    "Retry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Reveal in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
           }
         }
       }
@@ -1591,6 +1631,16 @@
         }
       }
     },
+    "Unnamed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbenannt"
+          }
+        }
+      }
+    },
     "Unresolved": {
       "localizations": {
         "de": {
@@ -1607,6 +1657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wirf dieses Image mit den Systemwerkzeugen aus. Festplattenwerkstatt muss vor dem Auswerfen einen Laufwerkstausch sicher erkennen können."
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegt"
           }
         }
       }

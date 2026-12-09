@@ -46,8 +46,12 @@ struct ImageFileWindow: View {
                 }
                 .monospacedDigit()
                 .textSelection(.enabled)
+                if !observation.metadata.partitions.isEmpty { partitionTable(observation.metadata.partitions) }
             } else if failed {
-                Label("The image could not be read. Choose a local ASIF file that you can access.", systemImage: "exclamationmark.circle")
+                VStack(alignment: .leading, spacing: 8) {
+                    Label("The image could not be read. Choose a local ASIF file that you can access.", systemImage: "exclamationmark.circle")
+                    Button("Retry") { revision += 1 }
+                }
             } else {
                 ProgressView("Reading image…")
             }
@@ -56,8 +60,14 @@ struct ImageFileWindow: View {
             if issue { Text("Attachment could not be queued. Check the image and Activity journal.").foregroundStyle(.secondary) }
             if let record, record.phase == .completed {
                 VerifyImageControl(jobs: jobs, attachment: record.id, name: url.lastPathComponent)
-                Button("Eject Image") {}.disabled(true)
-                Text("Use system disk tools to eject this image. Eject in Festplattenwerkstatt needs a dispatch path that can distinguish a replacement disk.")
+                HStack {
+                    Button("Reveal in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                    Button("Copy Path") {
+                        NSPasteboard.general.clearContents()
+                        NSPasteboard.general.setString(url.path, forType: .string)
+                    }
+                }
+                Text("The image stays attached read-only with its volumes unmounted. Eject it in Disk Utility or with diskutil before removing the file.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 Button("Attach Read-Only…") { prepare() }
@@ -107,6 +117,30 @@ struct ImageFileWindow: View {
         }
     }
     private var record: JobRecord? { jobs.records.first { $0.id == job } }
+
+    private func partitionTable(_ partitions: [ImagePartition]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Volumes").font(.headline).accessibilityAddTraits(.isHeader)
+            Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
+                GridRow {
+                    Text("Name")
+                    Text("Format")
+                    Text("Logical Size").gridColumnAlignment(.trailing)
+                    Text("Used").gridColumnAlignment(.trailing)
+                }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                ForEach(Array(partitions.enumerated()), id: \.offset) { _, partition in
+                    GridRow {
+                        Text(partition.name ?? String(localized: "Unnamed"))
+                        Text(partition.content ?? String(localized: "Unavailable"))
+                        Text(partition.logicalBytes.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
+                        Text(partition.usedBytes.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
+                    }
+                    .monospacedDigit()
+                }
+            }
+        }
+    }
 
     private var isReserved: Bool {
         guard job != nil else { return false }
