@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ requested, %@ written": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angefordert, %@ geschrieben"
+          }
+        }
+      }
+    },
     "%@ to %@": {
       "localizations": {
         "de": {
@@ -307,6 +317,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wähle einen beschreibbaren lokalen Ordner und einen Dateinamen mit der Endung .asif."
+          }
+        }
+      }
+    },
+    "Common sizes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gängige Grössen"
           }
         }
       }
@@ -927,6 +947,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Versatz"
+          }
+        }
+      }
+    },
+    "Only APFS is qualified on this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur APFS ist für diesen Build freigegeben."
+          }
+        }
+      }
+    },
+    "Only Apple Sparse Image (ASIF) is qualified on this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Apple Sparse Image (ASIF) ist für diesen Build freigegeben."
           }
         }
       }
