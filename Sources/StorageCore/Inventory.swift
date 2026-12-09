@@ -186,7 +186,11 @@ public actor Inventory {
                            groups: [DiskID: String]?, images: [ImageAttachment]?) {
         var next = list ?? snapshot.nodes
         if let apfs {
-            next.merge(apfs.nodes) { _, node in node }
+            // Overlay the APFS topology without discarding fields the bulk list
+            // observed for the same node (notably volume size and content).
+            for (id, node) in apfs.nodes {
+                next[id] = next[id]?.merging(node) ?? node
+            }
             snapshot.capacities = apfs.capacities.filter { !removed.contains($0.key) }
         } else {
             for id in snapshot.capacities.keys { snapshot.capacities[id]?.isCurrent = false }
