@@ -42,6 +42,7 @@ public actor Inventory {
     private var refreshQueued = false
     private var refreshRunning = false
     private var details: [AttachmentID: Task<Void, Never>] = [:]
+    private var invalidatedDetails: Set<AttachmentID> = []
     private var queuedDetails: Set<AttachmentID> = []
     private var requestedDetails: Set<AttachmentID> = []
 
@@ -70,11 +71,14 @@ public actor Inventory {
     }
 
     public func receive(_ event: MediaEvent) {
+        let interval = clock.beginInterval("Arbitration event")
+        defer { clock.endInterval("Arbitration event", interval) }
         clock.emitEvent("Disk Arbitration event")
-        eventRevision += 1
         let previous = events[event.disk]
+        if event.kind == .disappeared, let old = event.registryEntry,
+           let live = previous?.registryEntry, old != live { return }
+        eventRevision += 1
         if event.kind == .disappeared {
-            if let old = event.registryEntry, let live = previous?.registryEntry, old != live { return }
             retire(event.disk)
         } else {
             if let old = previous?.registryEntry, let new = event.registryEntry, old != new {
@@ -93,6 +97,7 @@ public actor Inventory {
             }
             apply(event, to: &node)
             snapshot.nodes[event.disk] = node
+            if details[node.id] != nil { invalidatedDetails.insert(node.id) }
             if requestedDetails.contains(where: { $0.generation == node.id.generation }) {
                 requestDetail(node.id)
             }
@@ -186,7 +191,7 @@ public actor Inventory {
                            groups: [DiskID: String]?, images: [ImageAttachment]?) {
         var next = list ?? snapshot.nodes
         if let apfs {
-            next.merge(apfs.nodes) { _, node in node }
+            next = apfs.overlay(on: next)
             snapshot.capacities = apfs.capacities.filter { !removed.contains($0.key) }
         } else {
             for id in snapshot.capacities.keys { snapshot.capacities[id]?.isCurrent = false }
@@ -256,20 +261,20 @@ public actor Inventory {
             guard details[id] == nil else { continue }
             queuedDetails.remove(id)
             guard let node = snapshot.node(id) else { continue }
-            let epoch = eventRevision
             details[id] = Task {
                 let data = try? await read(ToolSpec(.diskutil, ["info", "-plist", id.disk.rawValue]))
                 let detail = data.flatMap { try? PlistDecoder.detail($0) }
-                finishDetail(detail, id: node.id, epoch: epoch)
+                finishDetail(detail, id: node.id)
             }
         }
     }
 
-    private func finishDetail(_ detail: DiskDetail?, id: AttachmentID, epoch: UInt64) {
+    private func finishDetail(_ detail: DiskDetail?, id: AttachmentID) {
         details[id] = nil
+        let wasInvalidated = invalidatedDetails.remove(id) != nil
         defer { pumpDetails() }
         guard var node = snapshot.node(id) else { return }
-        guard epoch == eventRevision else {
+        if wasInvalidated {
             queuedDetails.insert(node.id)
             return
         }

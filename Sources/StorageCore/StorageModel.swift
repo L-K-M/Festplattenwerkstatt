@@ -80,6 +80,31 @@ public struct DiskNode: Identifiable, Sendable {
         self.kind = kind
         self.name = name.flatMap { $0.isEmpty ? nil : $0 } ?? id.disk.rawValue
     }
+
+    /// Overlay `newer` onto this node, keeping a field when the newer node has
+    /// no observation for it. `diskutil apfs list` omits volume capacity and
+    /// content that `diskutil list` supplies, so a wholesale replacement would
+    /// silently discard them.
+    func merging(_ newer: DiskNode) -> DiskNode {
+        var result = newer
+        if result.size == nil { result.size = size }
+        // The APFS decoder supplies a fallback label for volumes; prefer
+        // the content type observed by diskutil list when it has one.
+        result.content = content ?? result.content
+        if result.mediaUUID == nil { result.mediaUUID = mediaUUID }
+        if result.used == nil { result.used = used }
+        if result.quota == nil { result.quota = quota }
+        if result.reserve == nil { result.reserve = reserve }
+        if result.locked == nil { result.locked = locked }
+        if result.roles.isEmpty { result.roles = roles }
+        if result.stores.isEmpty { result.stores = stores }
+        if result.parent == nil { result.parent = parent }
+        if result.container == nil { result.container = container }
+        if result.volumeGroup == nil { result.volumeGroup = volumeGroup }
+        if result.detail.value == nil { result.detail = detail }
+        if result.name == result.disk.rawValue, name != result.disk.rawValue { result.name = name }
+        return result
+    }
 }
 
 public struct DiskDetail: Sendable {

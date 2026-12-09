@@ -76,6 +76,10 @@ public enum PlistDecoder {
     public struct APFS: Sendable {
         public let nodes: [DiskID: DiskNode]
         public let capacities: [DiskID: SharedCapacity]
+
+        func overlay(on listed: [DiskID: DiskNode]) -> [DiskID: DiskNode] {
+            listed.merging(nodes) { $0.merging($1) }
+        }
     }
 
     public static func apfs(_ data: Data, readAt: Date = Date()) throws -> APFS {
@@ -210,7 +214,7 @@ public enum PlistDecoder {
 
         public func snapshot() -> InventorySnapshot {
             var result = InventorySnapshot()
-            result.nodes = list.merging(apfs.nodes) { _, enriched in enriched }
+            result.nodes = apfs.overlay(on: list)
             result.capacities = apfs.capacities
             result.images = attachments
             result.scanning = false

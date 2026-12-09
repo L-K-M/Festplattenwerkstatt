@@ -24,6 +24,23 @@ struct DecoderTests {
         #expect(fixture.attachments.count == 1)
     }
 
+    @Test func apfsMergeKeepsFieldsOnlyTheBulkListReports() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let fixture = try PlistDecoder.fixture(Data(contentsOf: root.appending(path: "fixtures/two-volume-asif.plist")))
+        let merged = fixture.snapshot().nodes
+        let primary = try #require(merged[DiskID("disk71s1")!])
+        #expect(primary.size == 49_999_962_112)
+        #expect(primary.used == 24_576)
+        #expect(primary.content == "APFS")
+        #expect(primary.container == DiskID("disk71"))
+        let quota = try #require(merged[DiskID("disk71s2")!])
+        #expect(quota.size == 49_999_962_112)
+        #expect(quota.quota == 1_000_001_536)
+        // The APFS overlay still wins where it has its own observation.
+        #expect(primary.name == "Fixture Primary")
+    }
+
     @Test func invalidAndOversizedInputFails() throws {
         #expect(throws: ReadError.malformed) { try PlistDecoder.list(Data("<plist><dict>".utf8)) }
         #expect(throws: ReadError.oversized) {
