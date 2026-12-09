@@ -14,6 +14,7 @@ targets:
       path: Festplattenwerkstatt-Info.plist
       properties:
         LSApplicationCategoryType: public.app-category.utilities
+        CFBundleIconName: AppIcon
         CFBundleDocumentTypes:
           - CFBundleTypeName: Apple Sparse Image
             CFBundleTypeRole: Viewer
