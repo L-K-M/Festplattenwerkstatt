@@ -341,6 +341,16 @@
         }
       }
     },
+    "Create a blank disk image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues leeres Disk-Image erstellen"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
@@ -701,6 +711,16 @@
         }
       }
     },
+    "Inspect a disk image file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk-Image-Datei prüfen"
+          }
+        }
+      }
+    },
     "Internal": {
       "localizations": {
         "de": {
@@ -971,6 +991,16 @@
         }
       }
     },
+    "Open the selected disk in its own window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewähltes Laufwerk in eigenem Fenster öffnen"
+          }
+        }
+      }
+    },
     "Opened from a file descriptor": {
       "localizations": {
         "de": {
@@ -1161,6 +1191,16 @@
         }
       }
     },
+    "Refresh the disk list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksliste aktualisieren"
+          }
+        }
+      }
+    },
     "Refresh the image. Verify needs the same read-only attachment with every volume unmounted.": {
       "localizations": {
         "de": {
@@ -1267,6 +1307,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gemeinsamer freier Speicher"
+          }
+        }
+      }
+    },
+    "Show disk operations": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksvorgänge anzeigen"
           }
         }
       }

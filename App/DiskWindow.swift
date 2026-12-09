@@ -84,16 +84,27 @@ struct DiskWindow: View {
             ToolbarItemGroup {
                 DiskActions(node: selected, browser: browser)
                 Button("New Disk Image", systemImage: "plus") { openWindow(id: "new-image") }
+                    .help("Create a blank disk image")
                 Button("Open Image", systemImage: "folder") { openImage { openWindow(value: $0) } }
+                    .help("Inspect a disk image file")
                 Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
+                    .help("Show disk operations")
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
                     if let selected { openWindow(value: selected.id) }
                 }
                 .disabled(selected == nil)
-                Button("Refresh", systemImage: "arrow.clockwise") {
+                .help("Open the selected disk in its own window")
+                Button {
                     browser.refresh()
                     requestDetails()
+                } label: {
+                    if snapshot.scanning {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .help("Refresh the disk list")
             }
         }
         .onChange(of: snapshot.revision, initial: true) {
