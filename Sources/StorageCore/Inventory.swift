@@ -71,10 +71,11 @@ public actor Inventory {
 
     public func receive(_ event: MediaEvent) {
         clock.emitEvent("Disk Arbitration event")
-        eventRevision += 1
         let previous = events[event.disk]
+        if event.kind == .disappeared, let old = event.registryEntry,
+           let live = previous?.registryEntry, old != live { return }
+        eventRevision += 1
         if event.kind == .disappeared {
-            if let old = event.registryEntry, let live = previous?.registryEntry, old != live { return }
             retire(event.disk)
         } else {
             if let old = previous?.registryEntry, let new = event.registryEntry, old != new {

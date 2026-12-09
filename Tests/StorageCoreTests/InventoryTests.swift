@@ -7,7 +7,11 @@ private actor DeferredProbe {
 
     func read(_ spec: ToolSpec) async throws -> Data {
         guard spec.arguments.first == "info" else { throw ReadError.unavailable }
-        return try await withCheckedThrowingContinuation { requests.append($0) }
+        return try await suspend()
+    }
+
+    func suspend() async throws -> Data {
+        try await withCheckedThrowingContinuation { requests.append($0) }
     }
 
     func waitForProbe() async throws {
@@ -19,16 +23,55 @@ private actor DeferredProbe {
     }
 
     func complete(_ disk: DiskID, name: String, mount: String) throws {
-        guard !requests.isEmpty else { throw ReadError.unavailable }
         let response = try PropertyListSerialization.data(
             fromPropertyList: ["DeviceIdentifier": disk.rawValue, "VolumeName": name, "MountPoint": mount],
             format: .binary, options: 0
         )
-        requests.removeFirst().resume(returning: response)
+        try complete(response)
+    }
+
+    func complete(_ data: Data) throws {
+        guard !requests.isEmpty else { throw ReadError.unavailable }
+        requests.removeFirst().resume(returning: data)
     }
 }
 
 struct InventoryTests {
+    @Test func staleDisappearanceDoesNotInvalidateBulkDiscovery() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
+            return try await probe.suspend()
+        })
+        let updates = await inventory.updates()
+        let disk = DiskID("disk43")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        try await probe.waitForProbe()
+        await inventory.receive(MediaEvent(kind: .disappeared, disk: disk, registryEntry: 42))
+        let listed = DiskID("disk44")!
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["AllDisksAndPartitions": [["DeviceIdentifier": listed.rawValue]]],
+            format: .binary, options: 0)
+        try await probe.complete(data)
+
+        let observed = await withTaskGroup(of: Bool.self) { group in
+            group.addTask {
+                for await update in updates where update.nodes[listed] != nil {
+                    return update.nodes[disk]?.id.registryEntry == 43
+                }
+                return false
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return false
+            }
+            let first = await group.next()
+            group.cancelAll()
+            return first == true
+        }
+        #expect(observed)
+    }
+
     @Test func lateDetailsCannotReplaceANewerMountEventOrReusedBSDIdentifier() async throws {
         let probe = DeferredProbe()
         let inventory = Inventory(read: { try await probe.read($0) })
