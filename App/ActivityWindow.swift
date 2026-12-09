@@ -71,7 +71,10 @@ final class JobStore {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
-        targets[plan.id] = plan.destination.lastPathComponent
+        await updateActivity(from: executor)
+        if records.contains(where: { $0.id == plan.id }) {
+            targets[plan.id] = plan.destination.lastPathComponent
+        }
     }
 
     func submit(_ plan: ImageAttachmentPlan) async throws {

@@ -62,16 +62,18 @@ public struct ImageDraft: Sendable {
     public var filesystem = ImageFilesystem.apfs
     public private(set) var exactBytes: UInt64 = 50_000_000_000
     private var committedText = "50"
+    private var committedUnit = ImageUnit.GB
 
     public init() {}
 
     public mutating func commitSize(locale: Locale) throws {
-        guard sizeText != committedText else { return }
+        guard sizeText != committedText || unit != committedUnit else { return }
         let (bytes, explicitUnit) = try Self.parse(sizeText, defaultUnit: unit, locale: locale)
         unit = explicitUnit
         exactBytes = bytes
         sizeText = unit.display(bytes, locale: locale)
         committedText = sizeText
+        committedUnit = unit
     }
 
     public mutating func changeUnit(_ newUnit: ImageUnit, locale: Locale) throws {
@@ -79,6 +81,21 @@ public struct ImageDraft: Sendable {
         unit = newUnit
         sizeText = unit.display(exactBytes, locale: locale)
         committedText = sizeText
+        committedUnit = unit
+    }
+
+    /// Selects an exact size directly, bypassing text parsing. Unlike
+    /// assigning `sizeText` and calling `commitSize`, this takes effect
+    /// even when the new digits match the previously committed text
+    /// under a different unit (for example 50 GiB followed by 50 GB).
+    public mutating func applySize(wholeUnits: UInt64, unit: ImageUnit, locale: Locale) throws {
+        let (bytes, overflow) = wholeUnits.multipliedReportingOverflow(by: unit.multiplier)
+        guard !overflow, bytes > 0 else { throw DraftError.sizeOutOfRange }
+        exactBytes = bytes
+        self.unit = unit
+        sizeText = unit.display(bytes, locale: locale)
+        committedText = sizeText
+        committedUnit = unit
     }
 
     public var alignedBytes: UInt64 { exactBytes - exactBytes % 512 }

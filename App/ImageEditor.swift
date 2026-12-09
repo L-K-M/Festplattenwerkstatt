@@ -15,6 +15,8 @@ struct ImageEditor: View {
     @State private var chosen: ImageCreationPlan?
     @State private var panelOpen = false
     @State private var window: NSWindow?
+    @State private var volumeNameEdited = false
+    @AppStorage("fpw.lastImageDirectory") private var lastImageDirectory = ""
     @FocusState private var field: Field?
 
     private enum Field: Hashable { case filename, volumeName, size }
@@ -24,8 +26,18 @@ struct ImageEditor: View {
             Form {
                 TextField("File Name", text: $draft.filename)
                     .focused($field, equals: .filename)
-                TextField("Volume Name", text: $draft.volumeName)
-                    .focused($field, equals: .volumeName)
+                    .onChange(of: draft.filename) { _, name in
+                        if !volumeNameEdited {
+                            let filename = name as NSString
+                            draft.volumeName = filename.pathExtension.lowercased() == draft.format.fileExtension
+                                ? filename.deletingPathExtension : name
+                        }
+                    }
+                TextField("Volume Name", text: Binding(
+                    get: { draft.volumeName },
+                    set: { draft.volumeName = $0; volumeNameEdited = true }
+                ))
+                .focused($field, equals: .volumeName)
                 LabeledContent("Size") {
                     HStack {
                         TextField("Size", text: $draft.sizeText)
@@ -40,21 +52,38 @@ struct ImageEditor: View {
                         }
                         .labelsHidden()
                         .fixedSize()
+                        Menu("Size Presets") {
+                            ForEach(ImageSizePreset.options) { preset in
+                                Button(preset.label) { applyPreset(preset) }
+                            }
+                        }
+                        .fixedSize()
                     }
+                }
+                if let sizePreview {
+                    Text(sizePreview).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                 }
                 Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
                     Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
-                    Text("Raw Image").tag(ImageFormat.raw)
-                    Text("Sparse Bundle").tag(ImageFormat.sparseBundle)
+                    Text("Raw Image").tag(ImageFormat.raw).disabled(true)
+                    Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
+                }
+                if draft.format != .asif {
+                    Text("Only Apple Sparse Image (ASIF) is qualified on this build.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 Picker("File System", selection: $draft.filesystem) {
                     Text("APFS").tag(ImageFilesystem.apfs)
-                    Text("ExFAT").tag(ImageFilesystem.exfat)
-                    Text("MS-DOS").tag(ImageFilesystem.fat)
-                    Text("None").tag(ImageFilesystem.none)
+                    Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)
+                    Text("MS-DOS").tag(ImageFilesystem.fat).disabled(true)
+                    Text("None").tag(ImageFilesystem.none).disabled(true)
                 }
-                if let unavailable {
-                    Text(unavailable).foregroundStyle(.secondary)
+                if draft.filesystem != .apfs {
+                    Text("Only APFS is qualified on this build.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+                if let capabilityUnavailable {
+                    Text(capabilityUnavailable).foregroundStyle(.secondary)
                 }
                 if let issue {
                     Label(issue, systemImage: "exclamationmark.circle")
@@ -79,7 +108,7 @@ struct ImageEditor: View {
                 Spacer()
                 Button("Save…", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(panelOpen || active != nil || unavailable != nil)
+                    .disabled(panelOpen || active != nil || !canSave)
             }
         }
         .padding(24)
@@ -87,10 +116,17 @@ struct ImageEditor: View {
         .background(WindowReference { window = $0 })
         .defaultFocus($field, .size)
         .task { jobs.start() }
-        .onChange(of: record?.phase) {
-            guard let record, !record.phase.active, active != nil else { return }
-            active = nil
-            restoreFocus(.size)
+        .onChange(of: record?.phase) { previous, current in
+            if previous != nil, current == nil {
+                lastJob = nil
+                lastDestination = nil
+            }
+            if let current, current.active { return }
+            if previous == nil, current == nil { return }
+            if active != nil {
+                active = nil
+                restoreFocus(.size)
+            }
         }
         .sheet(item: $chosen, onDismiss: { restoreFocus(.size) }) { plan in
             CreateImagePreview(plan: plan) {
@@ -101,8 +137,15 @@ struct ImageEditor: View {
                 lastDestination = plan.destination
                 active = plan.id
                 Task {
-                    do { try await jobs.submit(plan) }
-                    catch {
+                    do {
+                        try await jobs.submit(plan)
+                        if record == nil {
+                            active = nil
+                            lastJob = nil
+                            lastDestination = nil
+                            restoreFocus(.size)
+                        }
+                    } catch {
                         issue = String(localized: "The job could not be saved. Check Activity and choose a writable destination.")
                         active = nil
                         restoreFocus(.size)
@@ -117,14 +160,36 @@ struct ImageEditor: View {
         return jobs.records.first { $0.id == id }
     }
 
-    private var unavailable: String? {
-        if jobs.capabilities.status(for: .createImage, target: .localASIF) != .qualified {
+    private var createQualified: Bool {
+        jobs.capabilities.status(for: .createImage, target: .localASIF) == .qualified
+    }
+
+    private var capabilityUnavailable: String? {
+        if !createQualified {
             return String(localized: "Image creation needs qualification for this macOS build and app signing path.")
         }
-        if draft.format != .asif || draft.filesystem != .apfs {
-            return String(localized: "For this build, choose Apple Sparse Image with APFS to create a blank image.")
-        }
         return nil
+    }
+
+    private var canSave: Bool {
+        capabilityUnavailable == nil && draft.format == .asif && draft.filesystem == .apfs
+    }
+
+    private var sizePreview: String? {
+        guard let (bytes, _) = try? ImageDraft.parse(draft.sizeText, defaultUnit: draft.unit, locale: locale),
+              bytes > 0 else { return nil }
+        let aligned = bytes - bytes % 512
+        if aligned == bytes { return DisplayBytes.exact(bytes) }
+        return String(localized: "\(DisplayBytes.exact(bytes)) requested, \(DisplayBytes.exact(aligned)) after alignment")
+    }
+
+    private func applyPreset(_ preset: ImageSizePreset) {
+        let previous = field
+        do {
+            try draft.applySize(wholeUnits: preset.wholeUnits, unit: preset.unit, locale: locale)
+            issue = nil
+            restoreFocus(previous)
+        } catch { showSizeIssue() }
     }
 
     private func changeUnit(_ unit: ImageUnit) {
@@ -160,7 +225,7 @@ struct ImageEditor: View {
     }
 
     private func save() {
-        guard unavailable == nil, active == nil, !panelOpen, let window else { return }
+        guard canSave, active == nil, !panelOpen, let window else { return }
         let previous = field ?? .size
         do { try draft.commitSize(locale: locale) }
         catch { showSizeIssue(); return }
@@ -188,6 +253,12 @@ struct ImageEditor: View {
             panel.allowedContentTypes = [type]
         }
         panel.canCreateDirectories = true
+        if !lastImageDirectory.isEmpty {
+            let directory = URL(fileURLWithPath: lastImageDirectory, isDirectory: true)
+            if (try? directory.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true {
+                panel.directoryURL = directory
+            }
+        }
         #if DEBUG
         if let path = ProcessInfo.processInfo.environment["FPW_TEST_SAVE_DIRECTORY"] {
             panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
@@ -199,6 +270,7 @@ struct ImageEditor: View {
                 restoreFocus(previous)
                 return
             }
+            lastImageDirectory = url.deletingLastPathComponent().path
             let destination = url.pathExtension.isEmpty ? url.appendingPathExtension(expectedExtension) : url
             let draft = draft
             let capability = jobs.capabilities
@@ -216,6 +288,24 @@ struct ImageEditor: View {
             }
         }
     }
+}
+
+private struct ImageSizePreset: Identifiable {
+    let wholeUnits: UInt64
+    let unit: ImageUnit
+
+    static let options = [
+        Self(wholeUnits: 700, unit: .MB),
+        Self(wholeUnits: 1, unit: .GB),
+        Self(wholeUnits: 8, unit: .GB),
+        Self(wholeUnits: 10, unit: .GB),
+        Self(wholeUnits: 25, unit: .GB),
+        Self(wholeUnits: 50, unit: .GB),
+        Self(wholeUnits: 100, unit: .GB)
+    ]
+
+    var id: String { label }
+    var label: String { "\(wholeUnits) \(unit.rawValue)" }
 }
 
 private struct CreateImagePreview: View {

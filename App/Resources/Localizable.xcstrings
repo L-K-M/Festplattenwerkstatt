@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ requested, %@ after alignment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ angefordert, %@ nach Ausrichtung"
+          }
+        }
+      }
+    },
     "%@ to %@": {
       "localizations": {
         "de": {
@@ -981,6 +991,26 @@
         }
       }
     },
+    "Only APFS is qualified on this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur APFS ist für diesen Build freigegeben."
+          }
+        }
+      }
+    },
+    "Only Apple Sparse Image (ASIF) is qualified on this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur Apple Sparse Image (ASIF) ist für diesen Build freigegeben."
+          }
+        }
+      }
+    },
     "Open Disk Image": {
       "localizations": {
         "de": {
@@ -1367,6 +1397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grösse"
+          }
+        }
+      }
+    },
+    "Size Presets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grössenvorgaben"
           }
         }
       }
