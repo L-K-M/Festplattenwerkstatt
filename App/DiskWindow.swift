@@ -69,6 +69,7 @@ struct DiskWindow: View {
                 }
             }
             .navigationTitle(selected?.name ?? lastName ?? String(localized: "Disks"))
+            .navigationSubtitle(selected?.disk.rawValue ?? "")
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "asif" else { return false }
