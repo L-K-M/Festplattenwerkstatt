@@ -57,4 +57,11 @@ struct DecoderTests {
         #expect(result.exitCode != 0)
         #expect(result.stdout.count + result.stderr.count > 0)
     }
+
+    @Test func aSmallOutputBoundMarksTruncation() async throws {
+        let result = await ToolSpec(.diskutil, ["list", "-plist"], maximumOutputBytes: 64).run()
+        #expect(result.succeeded)
+        #expect(result.discardedStdout > 0)
+        #expect(throws: ReadError.oversized) { try result.plist() }
+    }
 }
