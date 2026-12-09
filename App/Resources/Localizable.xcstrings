@@ -261,6 +261,16 @@
         }
       }
     },
+    "Check that the Activity journal is writable, then try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe, ob das Aktivitätsprotokoll beschreibbar ist, und versuche es erneut."
+          }
+        }
+      }
+    },
     "Check the destination and its hidden staging folder before retrying.": {
       "localizations": {
         "de": {
@@ -311,6 +321,16 @@
         }
       }
     },
+    "Clear Finished Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene entfernen"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "de": {
@@ -327,6 +347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindung"
+          }
+        }
+      }
+    },
+    "Couldn’t Clear Finished Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene Aufträge konnten nicht entfernt werden"
           }
         }
       }
@@ -1177,6 +1207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisieren, um nach angeschlossenen Medien zu suchen."
+          }
+        }
+      }
+    },
+    "Remove finished jobs from the Activity journal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene Aufträge aus dem Aktivitätsprotokoll entfernen."
           }
         }
       }

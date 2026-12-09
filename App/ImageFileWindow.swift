@@ -7,6 +7,7 @@ struct ImageFileWindow: View {
     let jobs: JobStore
     @State private var plan: ImageAttachmentPlan?
     @State private var job: UUID?
+    @State private var submittingAttachment = false
     @State private var issue = false
     @State private var inspection: InspectionState = .reading
     @State private var revision = 0
@@ -101,9 +102,16 @@ struct ImageFileWindow: View {
                     Button("Attach Read-Only") {
                         self.plan = nil
                         job = plan.id
+                        submittingAttachment = true
                         Task {
-                            do { try await jobs.submit(plan) }
-                            catch { job = nil; issue = true }
+                            defer { submittingAttachment = false }
+                            do {
+                                try await jobs.submit(plan)
+                                if record == nil { job = nil }
+                            } catch {
+                                job = nil
+                                issue = true
+                            }
                         }
                     }.keyboardShortcut(.defaultAction)
                 }
@@ -112,6 +120,9 @@ struct ImageFileWindow: View {
             .frame(width: 460)
         }
         .task { jobs.start() }
+        .onChange(of: record?.id) { previous, current in
+            if previous != nil, current == nil, !submittingAttachment { job = nil }
+        }
         .task(id: revision) { [revision] in
             guard !Task.isCancelled, revision == self.revision else { return }
             inspection = .reading
@@ -123,8 +134,8 @@ struct ImageFileWindow: View {
     private var record: JobRecord? { jobs.records.first { $0.id == job } }
 
     private var isReserved: Bool {
-        guard job != nil else { return false }
-        guard let record else { return true }
+        if submittingAttachment { return true }
+        guard let record else { return false }
         return switch record.phase {
         case .failed, .cancelled: false
         default: true

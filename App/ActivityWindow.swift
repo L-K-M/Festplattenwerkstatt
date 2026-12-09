@@ -7,6 +7,7 @@ final class JobStore {
     let capabilities: CapabilityContext
     private(set) var records: [JobRecord] = []
     private(set) var journalUnavailable = false
+    private(set) var canPruneFinished = false
     private(set) var targets: [UUID: String] = [:]
     private var executor: OperationExecutor?
     private var startup: Task<OperationExecutor?, Never>?
@@ -56,8 +57,14 @@ final class JobStore {
             }
             self.executor = executor
             Task { await executor.reconcilePublishedImages() }
-            for await update in await executor.updates() { records = update }
+            for await _ in await executor.updates() { await updateActivity(from: executor) }
         }
+    }
+
+    private func updateActivity(from executor: OperationExecutor) async {
+        let activity = await executor.activity()
+        records = activity.records
+        canPruneFinished = activity.canPrune
     }
 
     func submit(_ plan: ImageCreationPlan) async throws {
@@ -71,7 +78,10 @@ final class JobStore {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
-        targets[plan.id] = plan.source.lastPathComponent
+        await updateActivity(from: executor)
+        if records.contains(where: { $0.id == plan.id }) {
+            targets[plan.id] = plan.source.lastPathComponent
+        }
     }
 
     func prepareVerify(_ attachment: UUID) async throws -> ImageVerifyPlan {
@@ -91,12 +101,21 @@ final class JobStore {
             catch { journalUnavailable = true }
         }
     }
+
+    func pruneFinished() async throws {
+        guard let executor else { return }
+        let removed = try await executor.pruneFinished()
+        for id in removed { targets[id] = nil }
+        if !removed.isEmpty { await updateActivity(from: executor) }
+    }
 }
 
 struct ActivityWindow: View {
     let jobs: JobStore
     @State private var diagnostics: Data?
     @State private var showingDiagnostics = false
+
+    @State private var showingPruneFailure = false
 
     var body: some View {
         Group {
@@ -134,6 +153,9 @@ struct ActivityWindow: View {
                                     .foregroundStyle(.secondary)
                             }
                             Spacer()
+                            if record.phase.active && record.phase != .queued {
+                                ProgressView().controlSize(.small).accessibilityHidden(true)
+                            }
                             Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
                         }
                     }
@@ -142,6 +164,14 @@ struct ActivityWindow: View {
         }
         .frame(minWidth: 475, minHeight: 300)
         .toolbar {
+            Button("Clear Finished Jobs", systemImage: "trash") {
+                Task {
+                    do { try await jobs.pruneFinished() }
+                    catch { showingPruneFailure = true }
+                }
+            }
+            .disabled(!jobs.canPruneFinished)
+            .help("Remove finished jobs from the Activity journal.")
             Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
                 diagnostics = try? JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build)
                 showingDiagnostics = diagnostics != nil
@@ -150,6 +180,11 @@ struct ActivityWindow: View {
         }
         .sheet(isPresented: $showingDiagnostics) {
             if let diagnostics { DiagnosticsExport(data: diagnostics) }
+        }
+        .alert("Couldn’t Clear Finished Jobs", isPresented: $showingPruneFailure) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Check that the Activity journal is writable, then try again.")
         }
         .task { jobs.start() }
     }

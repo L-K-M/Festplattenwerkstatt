@@ -100,6 +100,62 @@ struct OperationTests {
         #expect(!report.contains("inode"))
     }
 
+    @Test func pruneFinishedDropsTerminalRecordsAndKeepsUnresolved() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = folder.appending(path: "Operations.json")
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "image.asif"),
+                                                 capability: capability)
+        func record(_ id: UUID, _ phase: JobPhase) -> JobRecord {
+            JobRecord(id: id, verb: .createImage, started: Date(), requestedBytes: plan.requestedBytes,
+                      plannedBytes: plan.logicalBytes, directoryIdentity: plan.directoryIdentity, phase: phase)
+        }
+        let completed = record(UUID(), .completed)
+        let failed = record(UUID(), .failed)
+        let cancelled = record(UUID(), .cancelled)
+        let running = record(UUID(), .running) // becomes unresolved on load
+        try JSONEncoder().encode([completed, failed, cancelled, running]).write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        var stream = await executor.updates().makeAsyncIterator()
+        #expect(await stream.next()?.count == 4)
+        #expect(await executor.activity().canPrune)
+        #expect(Set(try await executor.pruneFinished()) == [completed.id, failed.id, cancelled.id])
+        let remaining = await stream.next()
+        #expect(remaining?.count == 1)
+        #expect(remaining?.first?.phase == .unresolved)
+        let onDisk = try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal))
+        #expect(onDisk.count == 1)
+        #expect(onDisk.first?.phase == .unresolved)
+        // Pruning with nothing removable is a no-op and keeps the journal intact.
+        #expect(await executor.activity().canPrune == false)
+        #expect(try await executor.pruneFinished().isEmpty)
+        #expect(try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal)).count == 1)
+    }
+
+    @Test func failedPruneKeepsRecordsInMemoryAndOnDisk() async throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let journal = folder.appending(path: "Operations.json")
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "test.asif"),
+                                                 capability: capability)
+        let record = JobRecord(id: plan.id, verb: .createImage, started: Date(),
+                               requestedBytes: plan.requestedBytes, plannedBytes: plan.logicalBytes,
+                               directoryIdentity: plan.directoryIdentity, phase: .failed)
+        let before = try JSONEncoder().encode([record])
+        try before.write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: folder.path)
+
+        await #expect(throws: JournalError.self) { try await executor.pruneFinished() }
+        #expect(await executor.activity().records.map(\.id) == [record.id])
+        #expect(try Data(contentsOf: journal) == before)
+
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        #expect(try await executor.pruneFinished() == [record.id])
+    }
+
     @Test func distributionAndUnverifiedBuildsCannotCreate() {
         for context in [CapabilityContext(build: "26A434", access: .distributionStandard),
                         CapabilityContext(build: "unverified", access: .developmentQualification)] {
