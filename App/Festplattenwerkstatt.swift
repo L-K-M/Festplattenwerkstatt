@@ -31,7 +31,7 @@ struct Festplattenwerkstatt: App {
         WindowGroup("Disk Image", for: URL.self) { $url in
             if let url { ImageFileWindow(url: url, jobs: jobs) }
         }
-        .defaultSize(width: 570, height: 380)
+        .defaultSize(width: 570, height: 510)
 
         Window("Activity", id: "activity") {
             ActivityWindow(jobs: jobs)

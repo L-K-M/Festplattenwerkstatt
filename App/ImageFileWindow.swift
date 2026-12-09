@@ -149,7 +149,7 @@ struct ImageFileWindow: View {
     private func partitionTable(_ partitions: [ImagePartition]) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
-            Text("Volumes").font(.headline).accessibilityAddTraits(.isHeader)
+            Text("Partitions and Volumes").font(.headline).accessibilityAddTraits(.isHeader)
             Grid(alignment: .leading, horizontalSpacing: 18, verticalSpacing: 6) {
                 GridRow {
                     Text("Name")
