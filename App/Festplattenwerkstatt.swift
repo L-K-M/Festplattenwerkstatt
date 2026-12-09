@@ -89,6 +89,7 @@ final class BrowserStore {
     private(set) var snapshot = InventorySnapshot()
     private let inventory = Inventory()
     private var started = false
+    private var fixtureMode = false
     private var arbitration: ArbitrationEvents?
     private let signpost = OSSignposter(subsystem: "ch.lkm.Festplattenwerkstatt", category: "Windows")
 
@@ -97,6 +98,9 @@ final class BrowserStore {
         started = true
         #if DEBUG
         if let path = ProcessInfo.processInfo.environment["FPW_FIXTURE"] {
+            // Fixture mode renders a recorded inventory for visual comparison.
+            // Live tools must not replace it, so refresh is a no-op here.
+            fixtureMode = true
             Task {
                 let result = await Task.detached {
                     try? PlistDecoder.fixture(Data(contentsOf: URL(fileURLWithPath: path))).snapshot()
@@ -127,7 +131,10 @@ final class BrowserStore {
         refresh()
     }
 
-    func refresh() { Task { await inventory.refresh() } }
+    func refresh() {
+        guard !fixtureMode else { return }
+        Task { await inventory.refresh() }
+    }
 
     func formattingOptions() async throws -> [FilesystemPersonality] {
         try await inventory.formattingOptions()
