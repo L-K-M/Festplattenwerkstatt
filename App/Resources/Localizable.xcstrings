@@ -311,6 +311,16 @@
         }
       }
     },
+    "Compare with…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vergleichen mit …"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "de": {
@@ -327,6 +337,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindung"
+          }
+        }
+      }
+    },
+    "Copy Device Identifier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätekennung kopieren"
+          }
+        }
+      }
+    },
+    "Copy Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namen kopieren"
           }
         }
       }
@@ -857,6 +887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mounted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingehängt"
           }
         }
       }

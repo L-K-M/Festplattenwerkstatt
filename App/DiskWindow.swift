@@ -31,7 +31,9 @@ struct DiskWindow: View {
                     if let nodes = classified[category], !nodes.isEmpty {
                         Section(category.title) {
                             ForEach(nodes) { node in
-                                DiskBranch(node: node, children: branches, expanded: $expanded) {
+                                DiskBranch(node: node, children: branches, expanded: $expanded,
+                                           isImage: category == .images,
+                                           compareTargets: snapshot.roots.filter { $0.kind == .device && $0.id != node.id }) {
                                     openWindow(value: $0)
                                 }
                             }
@@ -152,6 +154,8 @@ private struct DiskBranch: View {
     let node: DiskNode
     let children: [DiskID: [DiskNode]]
     @Binding var expanded: Set<AttachmentID>
+    let isImage: Bool
+    let compareTargets: [DiskNode]
     let openDisk: (AttachmentID) -> Void
     var path: Set<DiskID> = []
 
@@ -167,6 +171,7 @@ private struct DiskBranch: View {
                 )) {
                     ForEach(branches) { child in
                         DiskBranch(node: child, children: children, expanded: $expanded,
+                                   isImage: isImage, compareTargets: compareTargets,
                                    openDisk: openDisk, path: path.union([node.disk]))
                     }
                 } label: { row }
@@ -174,22 +179,75 @@ private struct DiskBranch: View {
         }
         .tag(node.id)
         .accessibilityIdentifier(node.disk.rawValue)
-        .contextMenu { Button("Open in New Window") { openDisk(node.id) } }
+        .onTapGesture(count: 2) { openDisk(node.id) }
+        .contextMenu {
+            Button("Open in New Window") { openDisk(node.id) }
+            if node.kind == .device, !compareTargets.isEmpty {
+                Menu("Compare with…") {
+                    ForEach(compareTargets) { other in
+                        Button(other.name) { openDisk(other.id) }
+                    }
+                }
+            }
+            Divider()
+            Button("Copy Device Identifier") { copyToPasteboard(node.disk.rawValue) }
+            Button("Copy Name") { copyToPasteboard(node.name) }
+        }
     }
 
     private var row: some View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.name).lineLimit(1)
-                if let size = node.size, node.kind != .volume {
-                    Text(DisplayBytes.short(size)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                if let caption = caption {
+                    Text(caption).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         } icon: {
-            Image(systemName: node.kind == .device ? "externaldrive" : "internaldrive")
+            Image(systemName: icon)
         }
         .help(node.name)
     }
+
+    private var icon: String {
+        if node.locked == true { return "lock.fill" }
+        switch node.kind {
+        case .device:
+            if isImage { return "opticaldiscdrive" }
+            return node.detail.value?.internalMedia == true ? "internaldrive" : "externaldrive"
+        case .partition: return "number.square.fill"
+        case .container: return "cylinder.split.1x2.fill"
+        case .volume:
+            return node.detail.value?.mounted == true
+                ? "externaldrive.connected.to.line.below.fill"
+                : "externaldrive.connected.to.line.below"
+        case .snapshot: return "clock.arrow.circlepath"
+        }
+    }
+
+    private var caption: String? {
+        var parts: [String] = []
+        if node.kind == .volume {
+            if let used = node.used { parts.append(DisplayBytes.short(used)) }
+        } else if let size = node.size {
+            parts.append(DisplayBytes.short(size))
+        }
+        if node.kind == .device, let transport = node.detail.value?.transport, !transport.isEmpty {
+            parts.append(transport)
+        }
+        if node.locked == true {
+            parts.append(String(localized: "Locked"))
+        } else if let mounted = node.detail.value?.mounted {
+            parts.append(mounted ? String(localized: "Mounted") : String(localized: "Unmounted"))
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: " · ")
+    }
+}
+
+private func copyToPasteboard(_ text: String) {
+    let pasteboard = NSPasteboard.general
+    pasteboard.clearContents()
+    pasteboard.setString(text, forType: .string)
 }
 
 enum DisplayBytes {
