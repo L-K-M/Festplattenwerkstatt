@@ -16,3 +16,9 @@ swift test -Xswiftc -warnings-as-errors -Xcc -Werror &&
 ```
 
 Add `--record /path/to/new.plist` to regenerate the golden input. Review the diff for identifying information and verify the changes with the decoder tests.
+
+Pass `--apfs-changes` to exercise rename, repair and deletion in the same disposable two-volume image. The harness rechecks the backing file, APFS container and affected volumes. It confirms that repair restored the mount and that the surviving primary volume retains a known witness file. Pass `--verify` for the original mounted-volume checker test.
+
+Run `scripts/image-format-matrix.py /path/to/private/scratch` to exercise clean blank creation with RAW, ASIF and UDSB, each paired with APFS, ExFAT, MS-DOS and no filesystem. It validates the returned path and observes capacity, format, encryption, partition hints, file length, allocated space and detachment. For ExFAT and MS-DOS the detached metadata on the reference build reported the same Microsoft Basic Data content hint. A release workflow needs independent filesystem identification after creation.
+
+The extended backend probe is `scripts/extended-images.py /path/to/private/scratch`. It checks a generated folder's witness after ASIF-to-RAW conversion and after detached ASIF image-only growth, then verifies both disposable attachments are gone before cleaning up.

@@ -1,0 +1,25 @@
+name: macOS checks
+on:
+  pull_request:
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 20
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          sw_vers
+          xcodebuild -version
+          xcrun --sdk macosx26.5 --show-sdk-path
+          brew install xcodegen
+      - run: swift test --sdk "$(xcrun --sdk macosx26.5 --show-sdk-path)" -Xswiftc -warnings-as-errors -Xcc -Werror
+      - run: |
+          xcodegen generate
+          xcodebuild -scheme Festplattenwerkstatt -configuration Debug -sdk macosx26.5 \
+            -derivedDataPath "$RUNNER_TEMP/Festplattenwerkstatt" CODE_SIGNING_ALLOWED=NO build
