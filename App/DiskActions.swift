@@ -13,30 +13,30 @@ struct DiskActions: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let node, readOptions {
+                            Button("Back") { readOptions = false }
                             StorageLimitsView(node: node, browser: browser)
                         } else if let node {
                             Text(node.name).font(.headline)
-                            if node.kind == .volume {
-                                unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
-                                unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
-                                unavailable("Unmount", reason: "Unmount needs a qualified lifecycle path for this volume.")
-                                unavailable("Repair Volume", reason: "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.")
-                                if node.container != nil {
-                                    unavailable("Rename APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
-                                    unavailable("Delete APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
-                                }
-                                unavailable("Erase Volume", reason: "Erase requires a qualified external target and format.")
-                            } else if node.kind == .device {
-                                unavailable("Eject", reason: "Eject needs a qualified lifecycle path for this device.")
-                                unavailable("Verify Partition Map", reason: "Partition-map Verify needs a qualified checker and device scope.")
-                                unavailable("Erase Device", reason: "Erase requires a qualified external target and format.")
-                                unavailable("Partition Device", reason: "Partitioning needs a qualified device and format.")
+                            // Available now: read-only inspection of limits.
+                            if node.kind == .device {
                                 Button("Read Format Limits") { readOptions = true }
                             } else if node.kind == .container {
-                                unavailable("Add APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
-                                unavailable("Resize APFS Container", reason: "Resize needs verified bounds, storage alignment and a qualified target.")
                                 Button("Read Resize Limits") { readOptions = true }
-                            } else {
+                            }
+                            switch node.kind {
+                            case .volume:
+                                gated(["Verify Volume", "Mount", "Unmount", "Repair Volume",
+                                       node.container != nil ? "Rename APFS Volume" : nil,
+                                       node.container != nil ? "Delete APFS Volume" : nil,
+                                       "Erase Volume"],
+                                      reason: "These changes need a qualified checker and an identity-safe dispatch path for this volume. For startup volumes, run First Aid in macOS Recovery.")
+                            case .device:
+                                gated(["Eject", "Verify Partition Map", "Erase Device", "Partition Device"],
+                                      reason: "These changes need a qualified lifecycle path and device scope for this media.")
+                            case .container:
+                                gated(["Add APFS Volume", "Resize APFS Container"],
+                                      reason: "APFS changes require fresh identity and postcondition qualification. Resize also needs verified bounds and storage alignment.")
+                            case .partition, .snapshot:
                                 Text("Select a whole device, APFS container or volume.")
                             }
                         } else {
@@ -52,9 +52,17 @@ struct DiskActions: View {
             .onChange(of: node?.id) { readOptions = false }
     }
 
-    private func unavailable(_ action: LocalizedStringKey, reason: LocalizedStringKey) -> some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Button(action) {}.disabled(true)
+    /// Gated actions shown as one compact, muted group with a single
+    /// scope-specific explanation instead of a reason per action.
+    private func gated(_ actions: [LocalizedStringKey?], reason: LocalizedStringKey) -> some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Divider()
+            Text("Needs Qualification").font(.caption.weight(.semibold)).foregroundStyle(.secondary)
+            VStack(alignment: .leading, spacing: 3) {
+                ForEach(Array(actions.compactMap { $0 }.enumerated()), id: \.offset) { _, action in
+                    Button(action) {}.disabled(true).font(.callout)
+                }
+            }
             Text(reason).font(.callout).foregroundStyle(.secondary)
         }
     }

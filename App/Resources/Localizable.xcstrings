@@ -71,6 +71,16 @@
         }
       }
     },
+    "APFS changes require fresh identity and postcondition qualification. Resize also needs verified bounds and storage alignment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Änderungen erfordern eine neue Identitäts- und Nachbedingungs-Qualifizierung. Größenänderungen brauchen außerdem verifizierte Grenzen und Speicherausrichtung."
+          }
+        }
+      }
+    },
     "APFS container topology": {
       "localizations": {
         "de": {
@@ -197,6 +207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Einbindung konnte nicht vorgemerkt werden. Prüfe das Image und das Aktivitätsprotokoll."
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
           }
         }
       }
@@ -861,6 +881,16 @@
         }
       }
     },
+    "Needs Qualification": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualifizierung erforderlich"
+          }
+        }
+      }
+    },
     "New Disk Image": {
       "localizations": {
         "de": {
@@ -1517,6 +1547,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Werkzeug lief länger als erwartet."
+          }
+        }
+      }
+    },
+    "These changes need a qualified checker and an identity-safe dispatch path for this volume. For startup volumes, run First Aid in macOS Recovery.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Änderungen brauchen einen qualifizierten Prüfer und einen identitätssicheren Ausführungsweg für dieses Volume. Für Startvolumes führe Erste Hilfe im macOS-Recovery-Modus aus."
+          }
+        }
+      }
+    },
+    "These changes need a qualified lifecycle path and device scope for this media.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Änderungen brauchen einen qualifizierten Lebenszyklus-Weg und Medienumfang für dieses Medium."
           }
         }
       }
