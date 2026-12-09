@@ -33,7 +33,7 @@ struct ImageEditor: View {
                             .focused($field, equals: .size)
                             .accessibilityIdentifier("image-size")
                             .monospacedDigit()
-                        Picker("Unit", selection: Binding(get: { draft.unit }, set: changeUnit)) {
+                        Picker("Unit", selection: Binding(get: { draft.unit }, set: { changeUnit($0) })) {
                             ForEach(ImageUnit.allCases, id: \.self) { unit in
                                 Text(unit.rawValue).tag(unit)
                             }
@@ -42,7 +42,7 @@ struct ImageEditor: View {
                         .fixedSize()
                     }
                 }
-                Picker("Image Format", selection: Binding(get: { draft.format }, set: setFormat)) {
+                Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
                     Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
                     Text("Raw Image").tag(ImageFormat.raw)
                     Text("Sparse Bundle").tag(ImageFormat.sparseBundle)
