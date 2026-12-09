@@ -53,7 +53,7 @@ struct DiskInspector: View {
                     if let detail = node.detail.value {
                         if let transport = detail.transport { field("Connection", transport) }
                         if let mount = detail.mountPoint { field("Mount Point", mount) }
-                        else if node.kind == .volume, detail.mounted == false {
+                        else if node.kind == .volume || detail.filesystem != nil, detail.mounted == false {
                             field("Mount State", String(localized: "Unmounted"))
                         }
                         if let location = detail.location { field("Location", location) }
