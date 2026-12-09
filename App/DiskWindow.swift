@@ -31,7 +31,7 @@ struct DiskWindow: View {
                     if let nodes = classified[category], !nodes.isEmpty {
                         Section(category.title) {
                             ForEach(nodes) { node in
-                                DiskBranch(node: node, children: branches, expanded: $expanded) {
+                                DiskBranch(node: node, children: branches, expanded: $expanded, snapshot: snapshot) {
                                     openWindow(value: $0)
                                 }
                             }
@@ -152,6 +152,7 @@ private struct DiskBranch: View {
     let node: DiskNode
     let children: [DiskID: [DiskNode]]
     @Binding var expanded: Set<AttachmentID>
+    let snapshot: InventorySnapshot
     let openDisk: (AttachmentID) -> Void
     var path: Set<DiskID> = []
 
@@ -166,7 +167,7 @@ private struct DiskBranch: View {
                     set: { if $0 { expanded.insert(node.id) } else { expanded.remove(node.id) } }
                 )) {
                     ForEach(branches) { child in
-                        DiskBranch(node: child, children: children, expanded: $expanded,
+                        DiskBranch(node: child, children: children, expanded: $expanded, snapshot: snapshot,
                                    openDisk: openDisk, path: path.union([node.disk]))
                     }
                 } label: { row }
@@ -181,14 +182,77 @@ private struct DiskBranch: View {
         Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(node.name).lineLimit(1)
-                if let size = node.size, node.kind != .volume {
-                    Text(DisplayBytes.short(size)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                if let subtitle {
+                    Text(subtitle).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         } icon: {
-            Image(systemName: node.kind == .device ? "externaldrive" : "internaldrive")
+            Image(systemName: symbol)
         }
         .help(node.name)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(node.name))
+        .accessibilityValue(Text(accessibilityValue))
+    }
+
+    /// A transport- and kind-aware glyph so devices, partitions, containers and
+    /// volumes are distinguishable at a glance instead of sharing one drive icon.
+    private var symbol: String {
+        switch node.kind {
+        case .device:
+            if isDiskImage { return "externaldrive" }
+            return isInternal ? "internaldrive" : "externaldrive"
+        case .partition: return "rectangle.split.2x1"
+        case .container: return "square.stack.3d.up"
+        case .volume:
+            if node.locked == true { return "lock.fill" }
+            return isInternal ? "internaldrive.fill" : "externaldrive.fill"
+        case .snapshot: return "clock.arrow.circlepath"
+        }
+    }
+
+    private var isInternal: Bool {
+        for ancestor in snapshot.ancestors(of: node).reversed() {
+            if let internalMedia = ancestor.detail.value?.internalMedia { return internalMedia }
+        }
+        return node.detail.value?.internalMedia ?? false
+    }
+
+    private var isDiskImage: Bool {
+        node.detail.value?.transport == "Disk Image"
+            || snapshot.images.contains { $0.whole == node.disk }
+    }
+
+    private var subtitle: String? {
+        switch node.kind {
+        case .volume:
+            var parts: [String] = []
+            if node.locked == true {
+                parts.append(String(localized: "Locked"))
+            } else if let mounted = node.detail.value?.mounted {
+                parts.append(mounted ? String(localized: "Mounted") : String(localized: "Unmounted"))
+            }
+            if let content = node.content, !content.isEmpty { parts.append(content) }
+            return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        default:
+            var parts: [String] = []
+            if let size = node.size { parts.append(DisplayBytes.short(size)) }
+            if node.kind == .device, let transport = node.detail.value?.transport, !isDiskImage {
+                parts.append(transport)
+            }
+            return parts.isEmpty ? nil : parts.joined(separator: ", ")
+        }
+    }
+
+    private var accessibilityValue: String {
+        let kind = switch node.kind {
+        case .device: String(localized: "Device")
+        case .partition: String(localized: "Partition")
+        case .container: String(localized: "APFS Container")
+        case .volume: String(localized: "Volume")
+        case .snapshot: String(localized: "Snapshot")
+        }
+        return [kind, subtitle].compactMap { $0 }.joined(separator: ", ")
     }
 }
 

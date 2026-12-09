@@ -361,6 +361,16 @@
         }
       }
     },
+    "Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät"
+          }
+        }
+      }
+    },
     "Device Identifier": {
       "localizations": {
         "de": {
@@ -861,6 +871,16 @@
         }
       }
     },
+    "Mounted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingebunden"
+          }
+        }
+      }
+    },
     "New Disk Image": {
       "localizations": {
         "de": {
@@ -1291,6 +1311,16 @@
         }
       }
     },
+    "Snapshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschuss"
+          }
+        }
+      }
+    },
     "Snapshots": {
       "localizations": {
         "de": {
@@ -1687,6 +1717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird geprüft"
+          }
+        }
+      }
+    },
+    "Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
           }
         }
       }
