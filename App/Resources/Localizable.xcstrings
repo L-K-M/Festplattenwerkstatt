@@ -11,6 +11,16 @@
         }
       }
     },
+    "%@ of %@ used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@ belegt"
+          }
+        }
+      }
+    },
     "%@ requested, %@ after alignment": {
       "localizations": {
         "de": {
@@ -27,6 +37,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ bis %@"
+          }
+        }
+      }
+    },
+    "%@ used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ belegt"
+          }
+        }
+      }
+    },
+    "%@ used, %@ free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ belegt, %@ frei"
           }
         }
       }
@@ -111,6 +141,16 @@
         }
       }
     },
+    "Add": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinzufügen"
+          }
+        }
+      }
+    },
     "All checked volumes remain unmounted.": {
       "localizations": {
         "de": {
@@ -127,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein ungeklärter Auftrag hält dieses Laufwerk. Prüfe die Aktivität und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Apple Partition Map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple-Partitionstabelle"
           }
         }
       }
@@ -207,6 +257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Einbindung konnte nicht vorgemerkt werden. Prüfe das Image und das Aktivitätsprotokoll."
+          }
+        }
+      }
+    },
+    "Back": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zurück"
           }
         }
       }
@@ -331,6 +391,16 @@
         }
       }
     },
+    "Clear Filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter löschen"
+          }
+        }
+      }
+    },
     "Clear Finished Jobs": {
       "localizations": {
         "de": {
@@ -351,6 +421,16 @@
         }
       }
     },
+    "Connect a drive or open a disk image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schließe ein Laufwerk an oder öffne ein Festplattenabbild."
+          }
+        }
+      }
+    },
     "Connection": {
       "localizations": {
         "de": {
@@ -361,12 +441,82 @@
         }
       }
     },
+    "Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopieren"
+          }
+        }
+      }
+    },
+    "Copy Backing File Path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfad der Abbilddatei kopieren"
+          }
+        }
+      }
+    },
+    "Copy Device Identifier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätekennung kopieren"
+          }
+        }
+      }
+    },
+    "Copy Media UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medien-UUID kopieren"
+          }
+        }
+      }
+    },
+    "Copy Mount Point": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einhängepunkt kopieren"
+          }
+        }
+      }
+    },
+    "Copy Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Namen kopieren"
+          }
+        }
+      }
+    },
     "Copy Path": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Pfad kopieren"
+          }
+        }
+      }
+    },
+    "Copy Serial Suffix": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seriennummern-Suffix kopieren"
           }
         }
       }
@@ -391,6 +541,26 @@
         }
       }
     },
+    "Create a blank disk image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues leeres Disk-Image erstellen"
+          }
+        }
+      }
+    },
+    "Create or open a disk image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenabbild erstellen oder öffnen"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
@@ -407,6 +577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktuelle Grösse"
+          }
+        }
+      }
+    },
+    "Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät"
           }
         }
       }
@@ -537,6 +717,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image auswerfen"
+          }
+        }
+      }
+    },
+    "Ejectable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswerfbar"
+          }
+        }
+      }
+    },
+    "Enclosing Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergeordnete Datenträger"
           }
         }
       }
@@ -681,6 +881,16 @@
         }
       }
     },
+    "Filter Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke filtern"
+          }
+        }
+      }
+    },
     "For this build, choose Apple Sparse Image with APFS to create a blank image.": {
       "localizations": {
         "de": {
@@ -697,6 +907,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Format"
+          }
+        }
+      }
+    },
+    "GUID Partition Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GUID-Partitionstabelle"
           }
         }
       }
@@ -747,6 +967,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image prüfen"
+          }
+        }
+      }
+    },
+    "Inspect a disk image file": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Disk-Image-Datei prüfen"
           }
         }
       }
@@ -861,12 +1091,32 @@
         }
       }
     },
+    "Master Boot Record": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master Boot Record"
+          }
+        }
+      }
+    },
     "Maximum Size": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Maximale Grösse"
+          }
+        }
+      }
+    },
+    "Media UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medien-UUID"
           }
         }
       }
@@ -911,12 +1161,32 @@
         }
       }
     },
+    "Mounted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingebunden"
+          }
+        }
+      }
+    },
     "Name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Name"
+          }
+        }
+      }
+    },
+    "Needs Qualification": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Qualifizierung erforderlich"
           }
         }
       }
@@ -937,6 +1207,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neues Festplattenimage …"
+          }
+        }
+      }
+    },
+    "No": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nein"
           }
         }
       }
@@ -1051,6 +1331,16 @@
         }
       }
     },
+    "Open the selected disk in its own window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgewähltes Laufwerk in eigenem Fenster öffnen"
+          }
+        }
+      }
+    },
     "Opened from a file descriptor": {
       "localizations": {
         "de": {
@@ -1067,6 +1357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partition"
+          }
+        }
+      }
+    },
+    "Partition Map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionstabelle"
           }
         }
       }
@@ -1107,6 +1407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorbereitung"
+          }
+        }
+      }
+    },
+    "Purgeable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschbar"
           }
         }
       }
@@ -1241,6 +1551,26 @@
         }
       }
     },
+    "Refresh Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke aktualisieren"
+          }
+        }
+      }
+    },
+    "Refresh the disk list": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksliste aktualisieren"
+          }
+        }
+      }
+    },
     "Refresh the image. Verify needs the same read-only attachment with every volume unmounted.": {
       "localizations": {
         "de": {
@@ -1297,6 +1627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Reveal Backing File in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbilddatei im Finder zeigen"
           }
         }
       }
@@ -1381,6 +1721,26 @@
         }
       }
     },
+    "Show disk actions and their requirements": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträgeraktionen und ihre Voraussetzungen anzeigen"
+          }
+        }
+      }
+    },
+    "Show disk operations": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksvorgänge anzeigen"
+          }
+        }
+      }
+    },
     "Show in Finder": {
       "localizations": {
         "de": {
@@ -1417,6 +1777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grössengrenzen nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Snapshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschuss"
           }
         }
       }
@@ -1487,6 +1857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das dynamische Abbild belegt %@ auf dem Datenträger bei einer Dateilänge von %@."
+          }
+        }
+      }
+    },
+    "System Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System-Image"
           }
         }
       }
@@ -1761,6 +2141,16 @@
         }
       }
     },
+    "Updated %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiert %@"
+          }
+        }
+      }
+    },
     "Use system disk tools to eject this image. Eject in Festplattenwerkstatt needs a dispatch path that can distinguish a replacement disk.": {
       "localizations": {
         "de": {
@@ -1861,12 +2251,32 @@
         }
       }
     },
+    "Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Volume Name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Volume-Name"
+          }
+        }
+      }
+    },
+    "Volume UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-UUID"
           }
         }
       }
@@ -1897,6 +2307,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf Auftrag %@"
+          }
+        }
+      }
+    },
+    "Writable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibbar"
+          }
+        }
+      }
+    },
+    "Yes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ja"
           }
         }
       }

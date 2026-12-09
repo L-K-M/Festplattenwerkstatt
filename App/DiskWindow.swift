@@ -140,7 +140,7 @@ struct DiskWindow: View {
         .toolbar {
             ToolbarItemGroup {
                 DiskActions(node: selected, browser: browser)
-                    .help("Show available and qualified disk actions")
+                    .help("Show disk actions and their requirements")
                 if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
                 Menu("Add", systemImage: "plus") {
                     Button("New Disk Image…") { openWindow(id: "new-image") }

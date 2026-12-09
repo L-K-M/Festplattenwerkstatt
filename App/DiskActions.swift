@@ -13,9 +13,24 @@ struct DiskActions: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: 12) {
                         if let node, readOptions {
+                            Button("Back") { readOptions = false }
                             StorageLimitsView(node: node, browser: browser)
                         } else if let node {
-                            Text(node.name).font(.headline)
+                            Text(browser.snapshot.displayName(for: node)).font(.headline)
+                            if node.kind == .device {
+                                Button("Read Format Limits") { readOptions = true }
+                            } else if node.kind == .container {
+                                Button("Read Resize Limits") { readOptions = true }
+                            }
+                            switch node.kind {
+                            case .volume, .device, .container:
+                                Divider()
+                                Text("Needs Qualification")
+                                    .font(.caption.weight(.semibold))
+                                    .foregroundStyle(.secondary)
+                            case .partition, .snapshot:
+                                break
+                            }
                             if node.kind == .volume {
                                 unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
                                 unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
@@ -31,11 +46,9 @@ struct DiskActions: View {
                                 unavailable("Verify Partition Map", reason: "Partition-map Verify needs a qualified checker and device scope.")
                                 unavailable("Erase Device", reason: "Erase requires a qualified external target and format.")
                                 unavailable("Partition Device", reason: "Partitioning needs a qualified device and format.")
-                                Button("Read Format Limits") { readOptions = true }
                             } else if node.kind == .container {
                                 unavailable("Add APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
                                 unavailable("Resize APFS Container", reason: "Resize needs verified bounds, storage alignment and a qualified target.")
-                                Button("Read Resize Limits") { readOptions = true }
                             } else {
                                 Text("Select a whole device, APFS container or volume.")
                             }
