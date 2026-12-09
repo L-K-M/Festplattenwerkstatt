@@ -94,6 +94,7 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolSignal: Int32?
     public var toolTimedOut: Bool?
     public var toolOutputDiscarded: UInt64?
+    var publicationRecovery: PublicationRecovery?
 }
 
 public enum JournalError: Error {
@@ -135,6 +136,19 @@ public actor OperationExecutor {
         }
         records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         if hadActive { try Self.persist(all, to: journal) }
+    }
+
+    public func reconcilePublishedImages() async {
+        let interrupted = records.values.filter { $0.phase == .unresolved && $0.publicationRecovery != nil }
+        for var record in interrupted {
+            guard let probe = record.publicationRecovery, let observed = await probe.observe(),
+                  records[record.id]?.phase == .unresolved else { continue }
+            record.phase = .completed
+            record.result = .verified
+            record.observation = observed
+            record.publicationRecovery = nil
+            finalize(record)
+        }
     }
 
     public var hasActiveJobs: Bool { records.values.contains { $0.phase.active } }
@@ -392,7 +406,7 @@ public actor OperationExecutor {
         do {
             record.phase = .running
             try store(record)
-            try transaction.revalidate()
+            try transaction.validateDispatch()
         } catch {
             transaction.cleanupEmptyStage()
             record.phase = .failed
@@ -412,7 +426,11 @@ public actor OperationExecutor {
         record.phase = .reconciling
         do {
             try store(record)
-            let result = try await transaction.reconcile(reply)
+            let result = try await transaction.reconcile(reply) { checkpoint in
+                record.publicationRecovery = checkpoint
+                try store(record)
+            }
+            record.publicationRecovery = nil
             record.observation = result
             record.phase = .completed
             record.result = .verified

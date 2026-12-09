@@ -36,7 +36,7 @@ struct VerifyImageControl: View {
                     Button("Verify APFS Container") {
                         self.plan = nil
                         Task {
-                            do { try await jobs.submit(plan) }
+                            do { try await jobs.submit(plan, name: name) }
                             catch { failed = true }
                         }
                     }

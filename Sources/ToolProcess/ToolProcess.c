@@ -71,31 +71,32 @@ close_pipes:
     if (result.error) goto finish;
 
     result.pid = pid;
-    int status = 0;
-    bool reaped = false;
+    bool exited = false;
     struct pollfd fds[] = {{stdout_pipe[0], POLLIN, 0}, {stderr_pipe[0], POLLIN, 0}};
     int64_t deadline = now_ms() + deadline_ms;
     int64_t drain_until = INT64_MAX;
     for (;;) {
-        if (!reaped) {
-            pid_t waited = waitpid(pid, &status, WNOHANG);
-            if (waited == pid) {
-                reaped = true;
+        if (!exited) {
+            siginfo_t info = {0};
+            int waited = waitid(P_PID, (id_t)pid, &info, WEXITED | WNOHANG | WNOWAIT);
+            if (waited == 0 && info.si_pid == pid) {
+                // Keep the child waitable until we finish draining so its PID
+                // cannot be reused if we need to stop inherited writers.
+                exited = true;
                 drain_until = now_ms() + 250;
-                if (WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
-                if (WIFSIGNALED(status)) result.signal = WTERMSIG(status);
             } else if (waited < 0 && errno != EINTR) {
                 result.error = errno;
                 break;
             }
         }
-        if (reaped && fds[0].fd == -1 && fds[1].fd == -1) break;
+        if (exited && fds[0].fd == -1 && fds[1].fd == -1) break;
         int64_t current = now_ms();
-        if (reaped && current >= drain_until) {
+        if (exited && current >= drain_until) {
             result.incomplete_output = true;
+            if (interruptible) kill(-pid, SIGKILL);
             break;
         }
-        if (!reaped && !result.timed_out && current >= deadline) {
+        if (!exited && !result.timed_out && current >= deadline) {
             result.timed_out = true;
             // Read-only tools can be stopped as a group. Writes retain the worker
             // and reservations until exit because termination is not a rollback.
@@ -107,6 +108,17 @@ close_pipes:
         }
         if (fds[0].revents && !drain(fds[0].fd, out, out_limit, &result.out)) fds[0].fd = -1;
         if (fds[1].revents && !drain(fds[1].fd, err, err_limit, &result.err)) fds[1].fd = -1;
+    }
+    if (exited) {
+        int status = 0;
+        pid_t waited;
+        do { waited = waitpid(pid, &status, 0); } while (waited < 0 && errno == EINTR);
+        if (waited == pid) {
+            if (WIFEXITED(status)) result.exit_code = WEXITSTATUS(status);
+            if (WIFSIGNALED(status)) result.signal = WTERMSIG(status);
+        } else {
+            result.error = errno;
+        }
     }
 finish:
     if (stdout_pipe[0] != -1) close(stdout_pipe[0]);

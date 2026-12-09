@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum StorageVerb: String, Codable, Sendable, CaseIterable {
@@ -28,6 +29,21 @@ public struct CapabilityContext: Sendable {
         self.access = access
     }
 
+    public static func localApp(allowDevelopmentOperations: Bool) -> Self {
+        // Administrator is the built-in macOS group with GID 80.
+        let groupCount = getgroups(0, nil)
+        var administrator = getgid() == 80
+        if groupCount > 0 && groupCount <= 1_024 {
+            var groupIDs = [gid_t](repeating: 0, count: Int(groupCount))
+            let count = getgroups(groupCount, &groupIDs)
+            if count > 0 { administrator = administrator || groupIDs.prefix(Int(count)).contains(80) }
+        }
+        if administrator, allowDevelopmentOperations, getuid() != 0, getuid() == geteuid() {
+            return current(access: .developmentQualification)
+        }
+        return current(access: administrator ? .distributionAdministrator : .distributionStandard)
+    }
+
     public static func current(access: AccessPath) -> Self {
         var count = 0
         guard sysctlbyname("kern.osversion", nil, &count, nil, 0) == 0, (1...128).contains(count) else {
@@ -39,7 +55,7 @@ public struct CapabilityContext: Sendable {
     }
 
     public func status(for verb: StorageVerb, target: TargetType) -> CapabilityStatus {
-        if verb == .inspect { return .qualified }
+        if verb == .inspect { return build == "26A434" ? .qualified : .untested }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
         guard build == "26A434", target == .localASIF else { return .untested }
         switch (verb, access) {

@@ -64,6 +64,25 @@ struct OperationTests {
         }
     }
 
+    @Test func diagnosticsExcludePrivateRecoveryState() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let destination = folder.appending(path: "private-witness.asif")
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: destination, capability: capability)
+        let record = JobRecord(id: plan.id, verb: .createImage, started: Date(),
+                               requestedBytes: plan.requestedBytes, plannedBytes: plan.logicalBytes,
+                               directoryIdentity: plan.directoryIdentity, phase: .unresolved,
+                               publicationRecovery: PublicationRecovery(destination: destination,
+                                                                        publishedIdentity: plan.directoryIdentity,
+                                                                        logicalBytes: plan.logicalBytes))
+        let report = String(decoding: try JobDiagnostics.report(records: [record], build: "26A434"), as: UTF8.self)
+        #expect(report.contains("createImage"))
+        #expect(report.contains("unresolved"))
+        #expect(!report.contains("private-witness"))
+        #expect(!report.contains(plan.id.uuidString))
+        #expect(!report.contains("inode"))
+    }
+
     @Test func distributionAndUnverifiedBuildsCannotCreate() {
         for context in [CapabilityContext(build: "26A434", access: .distributionStandard),
                         CapabilityContext(build: "unverified", access: .developmentQualification)] {

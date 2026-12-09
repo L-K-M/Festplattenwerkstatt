@@ -71,6 +71,11 @@ struct ImageCreationTransaction: Sendable {
         try Self.requireMissing(parent, plan.destination.lastPathComponent)
     }
 
+    func validateDispatch() throws {
+        try revalidate()
+        try Self.requireMissing(stage, file.lastPathComponent)
+    }
+
     func create() -> ToolSpec {
         ToolSpec(.diskutil, ["image", "--plist", "create", "blank", "--size", String(plan.logicalBytes),
                             "--format", plan.format.rawValue, "--volumeName", plan.volumeName,
@@ -78,7 +83,8 @@ struct ImageCreationTransaction: Sendable {
                  milliseconds: 60_000, interruptible: false)
     }
 
-    func reconcile(_ reply: ToolResult) async throws -> JobObservation {
+    func reconcile(_ reply: ToolResult, isolation: isolated (any Actor)? = #isolation,
+                   beforePublication: (PublicationRecovery) throws -> Void) async throws -> JobObservation {
         var observation = JobObservation(published: false)
         let name = file.lastPathComponent
         var st = stat()
@@ -128,6 +134,11 @@ struct ImageCreationTransaction: Sendable {
                                      observation: observation, unresolved: true)
         }
         let output = plan.destination.lastPathComponent
+        try beforePublication(PublicationRecovery(destination: plan.destination,
+                                                  publishedIdentity: id, logicalBytes: plan.logicalBytes))
+        do { try revalidate() } catch {
+            throw TransactionFailure(result: .destinationChanged, observation: observation, unresolved: true)
+        }
         // Same-directory link publishes atomically with no replacement.
         guard linkat(stage, name, parent, output, 0) == 0 else {
             throw TransactionFailure(result: Self.failure(errno).result, observation: observation, unresolved: true)

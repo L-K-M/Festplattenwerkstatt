@@ -7,18 +7,17 @@ final class JobStore {
     let capabilities: CapabilityContext
     private(set) var records: [JobRecord] = []
     private(set) var journalUnavailable = false
+    private(set) var targets: [UUID: String] = [:]
     private var executor: OperationExecutor?
     private var startup: Task<OperationExecutor?, Never>?
 
     init() {
-        let access: AccessPath
         #if DEBUG
-        access = ProcessInfo.processInfo.environment["FPW_LOCAL_QUALIFICATION"] == "1"
-            ? .developmentQualification : .distributionAdministrator
+        let development = ProcessInfo.processInfo.environment["FPW_LOCAL_QUALIFICATION"] == "1"
         #else
-        access = .distributionAdministrator
+        let development = false
         #endif
-        capabilities = .current(access: access)
+        capabilities = .localApp(allowDevelopmentOperations: development)
     }
 
     var hasStarted: Bool { startup != nil }
@@ -56,6 +55,7 @@ final class JobStore {
                 return
             }
             self.executor = executor
+            Task { await executor.reconcilePublishedImages() }
             for await update in await executor.updates() { records = update }
         }
     }
@@ -64,12 +64,14 @@ final class JobStore {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
+        targets[plan.id] = plan.destination.lastPathComponent
     }
 
     func submit(_ plan: ImageAttachmentPlan) async throws {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
+        targets[plan.id] = plan.source.lastPathComponent
     }
 
     func prepareVerify(_ attachment: UUID) async throws -> ImageVerifyPlan {
@@ -77,9 +79,10 @@ final class JobStore {
         return try await executor.prepareVerify(attachmentJob: attachment)
     }
 
-    func submit(_ plan: ImageVerifyPlan) async throws {
+    func submit(_ plan: ImageVerifyPlan, name: String) async throws {
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
+        targets[plan.id] = name
     }
 
     func cancel(_ id: UUID) async {
@@ -122,6 +125,11 @@ struct ActivityWindow: View {
                         HStack {
                             VStack(alignment: .leading) {
                                 Text(jobTitle(record.verb))
+                                if let name = jobs.targets[record.id] {
+                                    Text(name).lineLimit(1)
+                                } else if let disk = record.observation?.attachedDisk {
+                                    Text(disk.rawValue)
+                                }
                                 Text(record.started.formatted(date: .abbreviated, time: .standard))
                                     .foregroundStyle(.secondary)
                             }
@@ -163,7 +171,7 @@ struct ImageJobSummary: View {
                 if let size = observed.allocatedBytes { LabeledContent("Space on Disk", value: DisplayBytes.exact(UInt64(max(0, size)))) }
             }
             if record.phase == .unresolved {
-                Text(record.verb == .attachReadOnly ? "Check the disk list for the image before retrying." : "Check the destination and its hidden staging folder before retrying.")
+                Text(record.verb == .createImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
                     .foregroundStyle(.secondary)
             }
         }

@@ -8,6 +8,6 @@ let package = Package(
     targets: [
         .target(name: "ToolProcess"),
         .target(name: "StorageCore", dependencies: ["ToolProcess"]),
-        .testTarget(name: "StorageCoreTests", dependencies: ["StorageCore"])
+        .testTarget(name: "StorageCoreTests", dependencies: ["StorageCore", "ToolProcess"])
     ]
 )
