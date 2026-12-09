@@ -18,6 +18,19 @@ struct DraftTests {
         #expect(draft.sizeText == "50")
     }
 
+    @Test func displayedSizesCanBePastedIntoAnotherDraft() throws {
+        for identifier in ["en_US", "de_DE", "ar_EG"] {
+            let locale = Locale(identifier: identifier)
+            for unit in ImageUnit.allCases {
+                for bytes: UInt64 in [1, 128_000_001, 50_000_000_000, .max] {
+                    let text = unit.display(bytes, locale: locale)
+                    let parsed = try ImageDraft.parse(text, defaultUnit: unit, locale: locale)
+                    #expect(parsed.0 == bytes)
+                }
+            }
+        }
+    }
+
     @Test func fractionalBytesAreRejectedAndAlignmentIsExplicit() throws {
         let english = Locale(identifier: "en_US")
         let exact = try ImageDraft.parse("1.234567 MB", defaultUnit: .GB, locale: english)

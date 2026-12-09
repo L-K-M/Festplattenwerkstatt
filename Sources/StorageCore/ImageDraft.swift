@@ -13,13 +13,18 @@ public enum ImageUnit: String, Codable, CaseIterable, Sendable {
     }
 
     public func display(_ bytes: UInt64, locale: Locale) -> String {
-        let value = Decimal(bytes) / Decimal(multiplier)
-        let formatter = NumberFormatter()
-        formatter.locale = locale
-        formatter.numberStyle = .decimal
-        formatter.usesGroupingSeparator = false
-        formatter.maximumFractionDigits = 30
-        return formatter.string(from: NSDecimalNumber(decimal: value)) ?? ""
+        let integerStyle = IntegerFormatStyle<UInt64>(locale: locale).grouping(.never)
+        var result = (bytes / multiplier).formatted(integerStyle)
+        var remainder = bytes % multiplier
+        guard remainder != 0 else { return result }
+        result += locale.decimalSeparator ?? "."
+        // These units divide by powers of two or ten, so long division terminates.
+        while remainder != 0 {
+            remainder *= 10
+            result += (remainder / multiplier).formatted(integerStyle)
+            remainder %= multiplier
+        }
+        return result
     }
 }
 
@@ -111,10 +116,6 @@ public struct ImageDraft: Sendable {
                 return String(digit)
             }.joined()
         }
-        guard digits.reduce(0, { $0 + $1.count }) <= 38,
-              let value = Decimal(string: digits.joined(separator: "."), locale: Locale(identifier: "en_US_POSIX")) else {
-            throw DraftError.sizeOutOfRange
-        }
         // Scale the fractional component separately so a large whole value
         // cannot round away a non-integral byte (e.g. 50000000000.0000000001 MB).
         guard let whole = UInt64(digits[0]) else { throw DraftError.sizeOutOfRange }
@@ -136,7 +137,7 @@ public struct ImageDraft: Sendable {
         NSDecimalRound(&integral, &fraction, 0, .plain)
         guard integral == fraction else { throw DraftError.fractionalByte }
         let (bytes, additionOverflow) = wholeBytes.addingReportingOverflow(NSDecimalNumber(decimal: integral).uint64Value)
-        guard !additionOverflow, bytes > 0, value > 0 else { throw DraftError.sizeOutOfRange }
+        guard !additionOverflow, bytes > 0 else { throw DraftError.sizeOutOfRange }
         return (bytes, chosenUnit)
     }
 }
