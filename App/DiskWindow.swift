@@ -33,6 +33,8 @@ struct DiskWindow: View {
                             ForEach(nodes) { node in
                                 DiskBranch(node: node, children: branches, expanded: $expanded) {
                                     openWindow(value: $0)
+                                } displayName: {
+                                    snapshot.displayName(for: $0)
                                 }
                             }
                         }
@@ -68,7 +70,7 @@ struct DiskWindow: View {
                     }
                 }
             }
-            .navigationTitle(selected?.name ?? lastName ?? String(localized: "Disks"))
+            .navigationTitle(selected.map(snapshot.displayName) ?? lastName ?? String(localized: "Disks"))
         }
         .dropDestination(for: URL.self) { urls, _ in
             guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "asif" else { return false }
@@ -103,11 +105,11 @@ struct DiskWindow: View {
                     if selection == nil, snapshot.node(root.id) != nil { selection = root.id }
                 }
             }
-            if let selected { lastName = selected.name }
+            if let selected { lastName = snapshot.displayName(for: selected) }
         }
         .onChange(of: selection, initial: true) {
             guard let selected else { return }
-            lastName = selected.name
+            lastName = snapshot.displayName(for: selected)
             expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
             requestDetails()
         }
@@ -153,6 +155,7 @@ private struct DiskBranch: View {
     let children: [DiskID: [DiskNode]]
     @Binding var expanded: Set<AttachmentID>
     let openDisk: (AttachmentID) -> Void
+    let displayName: (DiskNode) -> String
     var path: Set<DiskID> = []
 
     var body: some View {
@@ -167,7 +170,7 @@ private struct DiskBranch: View {
                 )) {
                     ForEach(branches) { child in
                         DiskBranch(node: child, children: children, expanded: $expanded,
-                                   openDisk: openDisk, path: path.union([node.disk]))
+                                   openDisk: openDisk, displayName: displayName, path: path.union([node.disk]))
                     }
                 } label: { row }
             }
@@ -178,9 +181,10 @@ private struct DiskBranch: View {
     }
 
     private var row: some View {
-        Label {
+        let name = displayName(node)
+        return Label {
             VStack(alignment: .leading, spacing: 2) {
-                Text(node.name).lineLimit(1)
+                Text(name).lineLimit(1)
                 if let size = node.size, node.kind != .volume {
                     Text(DisplayBytes.short(size)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
                 }
@@ -188,7 +192,18 @@ private struct DiskBranch: View {
         } icon: {
             Image(systemName: node.kind == .device ? "externaldrive" : "internaldrive")
         }
-        .help(node.name)
+        .help(name)
+    }
+}
+
+extension InventorySnapshot {
+    func displayName(for node: DiskNode) -> String {
+        guard node.kind == .device, node.name == node.disk.rawValue,
+              let image = images.first(where: { $0.whole == node.disk }), !image.path.hasPrefix("/dev/fd/") else {
+            return node.name
+        }
+        let filename = URL(fileURLWithPath: image.path).lastPathComponent
+        return filename.isEmpty ? node.name : filename
     }
 }
 

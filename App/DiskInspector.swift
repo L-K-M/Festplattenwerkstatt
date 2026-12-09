@@ -13,13 +13,27 @@ struct DiskInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(snapshot.ancestors(of: node).map(\.name).joined(separator: " › "))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Text(node.name)
-                    .font(.largeTitle.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .textSelection(.enabled)
+                let ancestors = snapshot.ancestors(of: node)
+                let attachment = snapshot.images.first { $0.whole == ancestors.first?.disk }
+                VStack(alignment: .leading, spacing: 5) {
+                    if ancestors.count > 1 {
+                        Text(ancestors.dropLast().map(snapshot.displayName).joined(separator: " › "))
+                            .font(.subheadline)
+                            .foregroundStyle(.secondary)
+                            .textSelection(.enabled)
+                    }
+                    Text(snapshot.displayName(for: node))
+                        .font(.largeTitle.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .textSelection(.enabled)
+                    if let size = node.size, node.kind == .device {
+                        Text(DisplayBytes.short(size))
+                            .font(.title3.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Capacity")
+                            .accessibilityValue(DisplayBytes.short(size))
+                    }
+                }
                 if snapshot.incomplete {
                     Label("Some disk information is unavailable. Refresh to retry.", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.secondary)
@@ -27,7 +41,11 @@ struct DiskInspector: View {
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                     field("Device Identifier", node.disk.rawValue)
                     if let size = node.size { field("Capacity", DisplayBytes.exact(size)) }
-                    if let content = node.content, !content.isEmpty { field("Format", content) }
+                    if let scheme = partitionScheme {
+                        field("Partition Map", scheme)
+                    } else if let format = node.detail.value?.filesystem ?? node.content, !format.isEmpty {
+                        field("Format", format)
+                    }
                     if let used = node.used { field("Volume Used", DisplayBytes.exact(used)) }
                     if let quota = node.quota { field("Quota", quota == 0 ? String(localized: "None") : DisplayBytes.exact(quota)) }
                     if let reserve = node.reserve { field("Reserve", reserve == 0 ? String(localized: "None") : DisplayBytes.exact(reserve)) }
@@ -35,16 +53,18 @@ struct DiskInspector: View {
                     if let detail = node.detail.value {
                         if let transport = detail.transport { field("Connection", transport) }
                         if let mount = detail.mountPoint { field("Mount Point", mount) }
-                        else if detail.mounted == false { field("Mount State", String(localized: "Unmounted")) }
+                        else if node.kind == .volume, detail.mounted == false {
+                            field("Mount State", String(localized: "Unmounted"))
+                        }
                         if let location = detail.location { field("Location", location) }
                         if let serial = detail.serial { field("Serial Suffix", String(serial.suffix(8))) }
                     }
                     if node.locked == true { field("Encryption", String(localized: "Locked")) }
-                    if let attached = snapshot.images.first(where: { $0.whole == snapshot.ancestors(of: node).first?.disk }) {
+                    if let attached = attachment {
                         if !attached.path.hasPrefix("/dev/fd/") { field("Backing File", attached.path) }
                         else { field("Attachment", String(localized: "Opened from a file descriptor")) }
                     }
-                    if node.kind == .device {
+                    if node.kind == .device, attachment == nil, node.detail.value?.transport != "Disk Image" {
                         field("SMART Status", node.detail.value?.health ?? String(localized: "Unavailable"))
                     }
                 }
@@ -56,6 +76,16 @@ struct DiskInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+    }
+
+    private var partitionScheme: String? {
+        guard node.kind == .device else { return nil }
+        switch node.content {
+        case "GUID_partition_scheme": return String(localized: "GUID Partition Table")
+        case "FDisk_partition_scheme": return String(localized: "Master Boot Record")
+        case "Apple_partition_scheme": return String(localized: "Apple Partition Map")
+        default: return nil
+        }
     }
 
     private var snapshotSection: some View {

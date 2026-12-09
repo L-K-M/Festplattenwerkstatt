@@ -121,6 +121,16 @@
         }
       }
     },
+    "Apple Partition Map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple-Partitionstabelle"
+          }
+        }
+      }
+    },
     "Apple Sparse Image (ASIF)": {
       "localizations": {
         "de": {
@@ -651,6 +661,16 @@
         }
       }
     },
+    "GUID Partition Table": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "GUID-Partitionstabelle"
+          }
+        }
+      }
+    },
     "Image Format": {
       "localizations": {
         "de": {
@@ -821,6 +841,16 @@
         }
       }
     },
+    "Master Boot Record": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Master Boot Record"
+          }
+        }
+      }
+    },
     "Minimum Without Guard": {
       "localizations": {
         "de": {
@@ -987,6 +1017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partition"
+          }
+        }
+      }
+    },
+    "Partition Map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionstabelle"
           }
         }
       }
