@@ -451,6 +451,16 @@
         }
       }
     },
+    "Disk UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträger-UUID"
+          }
+        }
+      }
+    },
     "Disk operations appear here.": {
       "localizations": {
         "de": {
@@ -487,6 +497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image auswerfen"
+          }
+        }
+      }
+    },
+    "Ejectable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswerfbar"
           }
         }
       }
@@ -647,6 +667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Format"
+          }
+        }
+      }
+    },
+    "Free %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei %@"
           }
         }
       }
@@ -881,6 +911,16 @@
         }
       }
     },
+    "No": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nein"
+          }
+        }
+      }
+    },
     "No Activity": {
       "localizations": {
         "de": {
@@ -1027,6 +1067,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorbereitung"
+          }
+        }
+      }
+    },
+    "Purgeable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Löschbar"
           }
         }
       }
@@ -1351,6 +1401,16 @@
         }
       }
     },
+    "System Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "System-Image"
+          }
+        }
+      }
+    },
     "The APFS checker could not establish a clean result.": {
       "localizations": {
         "de": {
@@ -1611,6 +1671,26 @@
         }
       }
     },
+    "Used %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegt %@"
+          }
+        }
+      }
+    },
+    "Used Capacity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegte Kapazität"
+          }
+        }
+      }
+    },
     "Verify APFS Container": {
       "localizations": {
         "de": {
@@ -1701,6 +1781,16 @@
         }
       }
     },
+    "Volume UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-UUID"
+          }
+        }
+      }
+    },
     "Volume Used": {
       "localizations": {
         "de": {
@@ -1727,6 +1817,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf Auftrag %@"
+          }
+        }
+      }
+    },
+    "Writable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibbar"
+          }
+        }
+      }
+    },
+    "Yes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ja"
           }
         }
       }
