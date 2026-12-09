@@ -12,10 +12,11 @@ public struct MediaEvent: Sendable {
     public let mountPoint: String?
     public let mountable: Bool?
     public let transport: String?
+    public let internalMedia: Bool?
 
     public init(kind: Kind, disk: DiskID, registryEntry: UInt64? = nil, whole: Bool = false,
                 name: String? = nil, size: UInt64? = nil, mountPoint: String? = nil,
-                mountable: Bool? = nil, transport: String? = nil) {
+                mountable: Bool? = nil, transport: String? = nil, internalMedia: Bool? = nil) {
         self.kind = kind
         self.disk = disk
         self.registryEntry = registryEntry
@@ -25,6 +26,7 @@ public struct MediaEvent: Sendable {
         self.mountPoint = mountPoint
         self.mountable = mountable
         self.transport = transport
+        self.internalMedia = internalMedia
     }
 }
 
@@ -131,12 +133,14 @@ public actor Inventory {
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport ?? detail.transport
+            detail.internalMedia = event.internalMedia ?? detail.internalMedia
             node.detail = .lastKnown(detail, Date())
         } else {
             var detail = DiskDetail(disk: node.disk)
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport
+            detail.internalMedia = event.internalMedia
             node.detail = .lastKnown(detail, Date())
         }
     }
@@ -216,6 +220,15 @@ public actor Inventory {
         var result = node
         result.id = id
         return result
+    }
+
+    public func snapshots(for id: AttachmentID) async throws -> [VolumeSnapshot] {
+        guard let node = snapshot.node(id), node.kind == .volume, node.container != nil,
+              node.locked == false, node.detail.value?.mounted == true else { throw ReadError.unavailable }
+        let epoch = eventRevision
+        let data = try await read(ToolSpec(.diskutil, ["apfs", "listSnapshots", "-plist", id.disk.rawValue]))
+        guard eventRevision == epoch, snapshot.node(id)?.kind == .volume else { throw ReadError.mismatchedIdentity }
+        return try PlistDecoder.snapshots(data)
     }
 
     public func requestDetail(_ id: AttachmentID) {

@@ -149,11 +149,67 @@ def record(target, path, name, quota_name, scope_result, metadata):
     target.write_bytes(plistlib.dumps(redact(filtered, replacements)))
 
 
+def apfs_changes(path, identity, primary_uuid, extra_uuid, name):
+    """Exercise changes on the original attachment while observing a sibling."""
+    def current():
+        result = scope(path, identity)
+        by_uuid = {vol["APFSVolumeUUID"]: vol for vol in result[2]["Volumes"]}
+        require(len(by_uuid) == len(result[2]["Volumes"]), "duplicate volume identity")
+        require(primary_uuid in by_uuid, "primary volume missing")
+        return result, by_uuid
+
+    def volume_scope(volumes):
+        return {identity: {key: row.get(key) for key in (
+            "DeviceIdentifier", "Name", "Roles", "CapacityQuota", "CapacityReserve", "Locked", "Encryption"
+        )} for identity, row in volumes.items()}
+
+    before, volumes = current()
+    require(set(volumes) == {primary_uuid, extra_uuid}, "unexpected APFS children")
+    primary = disk_id(volumes[primary_uuid]["DeviceIdentifier"])
+    extra = disk_id(volumes[extra_uuid]["DeviceIdentifier"])
+    mount = run(DISK, "info", "-plist", primary, structured=True).get("MountPoint")
+    require(isinstance(mount, str) and mount.startswith("/Volumes/FPW Primary "), "unexpected primary mount")
+    witness = Path(mount) / "FPW integration witness.txt"
+    payload = b"Festplattenwerkstatt disposable-image witness\\n"
+    with witness.open("xb") as stream:
+        stream.write(payload)
+    check, confirmed = current()
+    require(check[1] == before[1] and check[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and volume_scope(confirmed) == volume_scope(volumes), "rename scope changed")
+    run(DISK, "renameVolume", extra, name, write=True)
+    renamed, volumes = current()
+    require(renamed[1] == before[1] and renamed[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and set(volumes) == {primary_uuid, extra_uuid}
+            and volumes[extra_uuid]["Name"] == name, "rename postcondition failed")
+    primary_before = run(DISK, "info", "-plist", primary, structured=True)
+    check, confirmed = current()
+    require(check[1] == before[1] and check[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and volume_scope(confirmed) == volume_scope(volumes), "repair scope changed")
+    run(DISK, "repairVolume", primary, write=True)
+    repaired, volumes = current()
+    primary_after = run(DISK, "info", "-plist", primary, structured=True)
+    require(repaired[1] == before[1] and repaired[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and set(volumes) == {primary_uuid, extra_uuid}
+            and primary_before.get("VolumeUUID") == primary_after.get("VolumeUUID")
+            and primary_after.get("MountPoint") == mount and witness.read_bytes() == payload,
+            "repair scope, mount or witness changed")
+    check, confirmed = current()
+    require(check[1] == before[1] and check[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and volume_scope(confirmed) == volume_scope(volumes) and volumes[extra_uuid]["DeviceIdentifier"] == extra, "delete scope changed")
+    run(DISK, "apfs", "deleteVolume", extra, write=True)
+    deleted, survivors = current()
+    require(deleted[1] == before[1] and deleted[2]["APFSContainerUUID"] == before[2]["APFSContainerUUID"]
+            and set(survivors) == {primary_uuid} and witness.read_bytes() == payload,
+            "delete did not remove exactly the extra volume or survivor changed")
+    print("apfs_changes=rename,repair,delete witness=unchanged mount=restored")
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("scratch_root", type=Path)
     parser.add_argument("--record", type=Path, help="write an anonymized fixture to a new pathname")
     parser.add_argument("--verify", action="store_true", help="verify the original disposable volume")
+    parser.add_argument("--apfs-changes", action="store_true", help="rename, repair and delete on the private disposable image")
     args = parser.parse_args()
     require(os.getuid() != 0, "run as a local user without elevation")
     if args.record is not None:
@@ -170,6 +226,7 @@ def main():
     identity = None
     attachment_attempted = False
     safe_to_remove = False
+    interrupted = False
     try:
         reply = run(DISK, "image", "--plist", "create", "blank", "--size", str(CAPACITY),
                     "--format", "ASIF", "--volumeName", name, "--fs", "APFS", str(path),
@@ -214,8 +271,13 @@ def main():
             print("verify=exit-zero mount_state=restored")
         if args.record:
             record(args.record, path, name, quota_name, post, metadata)
+        if args.apfs_changes:
+            apfs_changes(path, identity, original, quota[0]["APFSVolumeUUID"], quota_name + " Renamed")
+    except KeyboardInterrupt:
+        interrupted = True
+        raise
     finally:
-        if identity is not None:
+        if identity is not None and not interrupted:
             try:
                 attached = owned_attachment(path, identity)
                 if attached is not None and attachment_attempted:

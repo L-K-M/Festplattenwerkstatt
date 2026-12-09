@@ -39,6 +39,15 @@ public struct AttachmentID: Hashable, Sendable, Codable {
     public let generation: UUID
     public let registryEntry: UInt64?
 
+    public static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.disk == rhs.disk && lhs.generation == rhs.generation
+    }
+
+    public func hash(into hasher: inout Hasher) {
+        hasher.combine(disk)
+        hasher.combine(generation)
+    }
+
     public init(disk: DiskID, generation: UUID = UUID(), registryEntry: UInt64? = nil) {
         self.disk = disk
         self.generation = generation
@@ -92,6 +101,13 @@ public struct DiskDetail: Sendable {
     public var ejectable: Bool?
     public var writable: Bool?
     public var imagePath: String?
+}
+
+public struct VolumeSnapshot: Identifiable, Sendable {
+    public let id: String
+    public let name: String
+    public let transaction: UInt64?
+    public let purgeable: Bool?
 }
 
 public struct SharedCapacity: Sendable {

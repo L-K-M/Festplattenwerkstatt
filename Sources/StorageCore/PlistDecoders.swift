@@ -120,6 +120,16 @@ public enum PlistDecoder {
         return result
     }
 
+    public static func snapshots(_ data: Data) throws -> [VolumeSnapshot] {
+        var seen: Set<String> = []
+        return try children("Snapshots", in: dictionary(data)).map { row in
+            guard let id = row["SnapshotUUID"] as? String, let name = row["SnapshotName"] as? String,
+                  seen.insert(id).inserted else { throw ReadError.malformed }
+            return VolumeSnapshot(id: id, name: name, transaction: bytes("SnapshotXID", row),
+                                  purgeable: flag("Purgeable", row))
+        }
+    }
+
     public static func detail(_ data: Data) throws -> DiskDetail {
         let row = try dictionary(data)
         let mount = (row["MountPoint"] as? String).flatMap { $0.isEmpty ? nil : $0 }
