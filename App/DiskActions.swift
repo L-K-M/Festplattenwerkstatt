@@ -22,14 +22,11 @@ struct DiskActions: View {
                             } else if node.kind == .container {
                                 Button("Read Resize Limits") { readOptions = true }
                             }
-                            switch node.kind {
-                            case .volume, .device, .container:
+                            if node.kind == .volume || node.kind == .device || node.kind == .container {
                                 Divider()
                                 Text("Needs Qualification")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
-                            case .partition, .snapshot:
-                                break
                             }
                             if node.kind == .volume {
                                 unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
