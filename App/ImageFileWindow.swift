@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import StorageCore
 import SwiftUI
@@ -46,6 +47,11 @@ struct ImageFileWindow: View {
                 }
                 .monospacedDigit()
                 .textSelection(.enabled)
+                if let allocated = observation.allocatedBytes, observation.fileLength > 0,
+                   allocated < observation.fileLength {
+                    Text("Sparse image: \(DisplayBytes.short(allocated)) allocated of \(DisplayBytes.short(observation.fileLength)) logical.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
             } else if failed {
                 Label("The image could not be read. Choose a local ASIF file that you can access.", systemImage: "exclamationmark.circle")
             } else {
@@ -75,6 +81,10 @@ struct ImageFileWindow: View {
         .frame(minWidth: 480, minHeight: 300, alignment: .topLeading)
         .navigationTitle(url.lastPathComponent)
         .toolbar {
+            Button("Show in Finder", systemImage: "finder") {
+                NSWorkspace.shared.selectFile(url.path, inFileViewerRootedAtPath: "")
+            }
+            .help("Reveal the image file in Finder")
             Button("Refresh", systemImage: "arrow.clockwise") { revision += 1 }
         }
         .sheet(item: $plan) { plan in

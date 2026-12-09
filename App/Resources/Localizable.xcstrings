@@ -211,6 +211,26 @@
         }
       }
     },
+    "Blu-ray": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Blu-ray"
+          }
+        }
+      }
+    },
+    "CD": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "CD"
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "de": {
@@ -361,6 +381,16 @@
         }
       }
     },
+    "DVD-sized": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "DVD-Größe"
+          }
+        }
+      }
+    },
     "Device Identifier": {
       "localizations": {
         "de": {
@@ -477,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Dual-layer Blu-ray": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dual-Layer-Blu-ray"
           }
         }
       }
@@ -1031,6 +1071,16 @@
         }
       }
     },
+    "Presets": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorlagen"
+          }
+        }
+      }
+    },
     "Queued": {
       "localizations": {
         "de": {
@@ -1151,6 +1201,16 @@
         }
       }
     },
+    "Reference size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Referenzgröße"
+          }
+        }
+      }
+    },
     "Refresh": {
       "localizations": {
         "de": {
@@ -1197,6 +1257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reserve"
+          }
+        }
+      }
+    },
+    "Reveal the image file in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image-Datei im Finder zeigen"
           }
         }
       }
@@ -1271,6 +1341,16 @@
         }
       }
     },
+    "Show in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
+          }
+        }
+      }
+    },
     "Size": {
       "localizations": {
         "de": {
@@ -1287,6 +1367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grössengrenzen nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Small image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kleines Image"
           }
         }
       }
@@ -1347,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sparsebundle"
+          }
+        }
+      }
+    },
+    "Sparse image: %@ allocated of %@ logical.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparse-Image: %@ belegt von %@ logisch."
           }
         }
       }

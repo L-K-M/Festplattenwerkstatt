@@ -42,16 +42,24 @@ struct ImageEditor: View {
                         .fixedSize()
                     }
                 }
+                LabeledContent("Presets") {
+                    HStack(spacing: 6) {
+                        ForEach(ImageSizePreset.allCases) { preset in
+                            Button(preset.label) { applyPreset(preset) }
+                                .help(preset.detail)
+                        }
+                    }
+                }
                 Picker("Image Format", selection: Binding(get: { draft.format }, set: setFormat)) {
                     Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
-                    Text("Raw Image").tag(ImageFormat.raw)
-                    Text("Sparse Bundle").tag(ImageFormat.sparseBundle)
+                    Text("Raw Image").tag(ImageFormat.raw).disabled(createQualified)
+                    Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(createQualified)
                 }
                 Picker("File System", selection: $draft.filesystem) {
                     Text("APFS").tag(ImageFilesystem.apfs)
-                    Text("ExFAT").tag(ImageFilesystem.exfat)
-                    Text("MS-DOS").tag(ImageFilesystem.fat)
-                    Text("None").tag(ImageFilesystem.none)
+                    Text("ExFAT").tag(ImageFilesystem.exfat).disabled(createQualified)
+                    Text("MS-DOS").tag(ImageFilesystem.fat).disabled(createQualified)
+                    Text("None").tag(ImageFilesystem.none).disabled(createQualified)
                 }
                 if let unavailable {
                     Text(unavailable).foregroundStyle(.secondary)
@@ -118,13 +126,30 @@ struct ImageEditor: View {
     }
 
     private var unavailable: String? {
-        if jobs.capabilities.status(for: .createImage, target: .localASIF) != .qualified {
+        if !createQualified {
             return String(localized: "Image creation needs qualification for this macOS build and app signing path.")
         }
         if draft.format != .asif || draft.filesystem != .apfs {
             return String(localized: "For this build, choose Apple Sparse Image with APFS to create a blank image.")
         }
         return nil
+    }
+
+    /// Only the ASIF + APFS combination is qualified for creation in this
+    /// build path, so the other picker options are disabled once creation
+    /// itself is qualified.
+    private var createQualified: Bool {
+        jobs.capabilities.status(for: .createImage, target: .localASIF) == .qualified
+    }
+
+    private func applyPreset(_ preset: ImageSizePreset) {
+        draft.unit = preset.unit
+        draft.sizeText = String(preset.wholeUnits)
+        do {
+            try draft.commitSize(locale: locale)
+            issue = nil
+        } catch { showSizeIssue() }
+        restoreFocus(.size)
     }
 
     private func changeUnit(_ unit: ImageUnit) {
@@ -214,6 +239,52 @@ struct ImageEditor: View {
                     restoreFocus(previous)
                 }
             }
+        }
+    }
+}
+
+private enum ImageSizePreset: CaseIterable, Identifiable {
+    case cd700MB, gb1, gb8, bd25, gb50, gb100
+
+    var id: Self { self }
+
+    var label: String {
+        switch self {
+        case .cd700MB: return "700 MB"
+        case .gb1: return "1 GB"
+        case .gb8: return "8 GB"
+        case .bd25: return "25 GB"
+        case .gb50: return "50 GB"
+        case .gb100: return "100 GB"
+        }
+    }
+
+    var detail: LocalizedStringKey {
+        switch self {
+        case .cd700MB: "CD"
+        case .gb1: "Small image"
+        case .gb8: "DVD-sized"
+        case .bd25: "Blu-ray"
+        case .gb50: "Reference size"
+        case .gb100: "Dual-layer Blu-ray"
+        }
+    }
+
+    var unit: ImageUnit {
+        switch self {
+        case .cd700MB: .MB
+        default: .GB
+        }
+    }
+
+    var wholeUnits: Int {
+        switch self {
+        case .cd700MB: 700
+        case .gb1: 1
+        case .gb8: 8
+        case .bd25: 25
+        case .gb50: 50
+        case .gb100: 100
         }
     }
 }
