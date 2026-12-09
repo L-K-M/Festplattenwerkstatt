@@ -70,6 +70,8 @@ public actor Inventory {
     }
 
     public func receive(_ event: MediaEvent) {
+        let interval = clock.beginInterval("Arbitration event")
+        defer { clock.endInterval("Arbitration event", interval) }
         clock.emitEvent("Disk Arbitration event")
         eventRevision += 1
         let previous = events[event.disk]
