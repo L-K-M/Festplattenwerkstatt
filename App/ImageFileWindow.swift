@@ -100,6 +100,7 @@ struct ImageFileWindow: View {
             .frame(width: 460)
         }
         .task(id: revision) {
+            jobs.start()
             failed = false
             observation = nil
             do { observation = try await ImageFileInspection.read(url) }
