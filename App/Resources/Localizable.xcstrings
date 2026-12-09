@@ -11,12 +11,32 @@
         }
       }
     },
+    "%@ of %@ used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ von %@ belegt"
+          }
+        }
+      }
+    },
     "%@ to %@": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ bis %@"
+          }
+        }
+      }
+    },
+    "%@ used, %@ free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ belegt, %@ frei"
           }
         }
       }
@@ -357,6 +377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktuelle Grösse"
+          }
+        }
+      }
+    },
+    "Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät"
           }
         }
       }
@@ -817,6 +847,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Maximale Grösse"
+          }
+        }
+      }
+    },
+    "Media UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Medien-UUID"
           }
         }
       }
@@ -1291,6 +1331,16 @@
         }
       }
     },
+    "Snapshot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschuss"
+          }
+        }
+      }
+    },
     "Snapshots": {
       "localizations": {
         "de": {
@@ -1691,12 +1741,32 @@
         }
       }
     },
+    "Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume"
+          }
+        }
+      }
+    },
     "Volume Name": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Volume-Name"
+          }
+        }
+      }
+    },
+    "Volume UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-UUID"
           }
         }
       }
