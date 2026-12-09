@@ -42,17 +42,40 @@ struct InventoryTests {
         await inventory.receive(MediaEvent(kind: .appeared, disk: other, registryEntry: 44, whole: true))
         try await probe.complete(disk, name: "Ready", mount: "/Volumes/Ready")
 
+        let snapshot = try await observedSnapshot(for: attachment, in: inventory)
+        #expect(snapshot.node(attachment)?.detail.value?.mountPoint == "/Volumes/Ready")
+        #expect(snapshot.nodes[other] != nil)
+    }
+
+    @Test func changedAttachmentReceivesFreshDetailAfterStaleReply() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { try await probe.read($0) })
+        let disk = DiskID("disk43")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let attachment = try #require(await updates.next()?.nodes[disk]?.id)
+        await inventory.requestDetail(attachment)
+        try await probe.waitForProbe()
+        await inventory.receive(MediaEvent(kind: .changed, disk: disk, registryEntry: 43, whole: true,
+                                           name: "New", mountPoint: "/Volumes/New", mountable: true))
+        try await probe.complete(disk, name: "Old", mount: "/Volumes/Old")
+        try await probe.waitForProbe()
+        try await probe.complete(disk, name: "New", mount: "/Volumes/New")
+
+        let snapshot = try await observedSnapshot(for: attachment, in: inventory)
+        #expect(snapshot.node(attachment)?.detail.value?.mountPoint == "/Volumes/New")
+    }
+
+    private func observedSnapshot(for attachment: AttachmentID, in inventory: Inventory) async throws -> InventorySnapshot {
         for _ in 0..<100 {
             var current = await inventory.updates().makeAsyncIterator()
             if let snapshot = await current.next(), let node = snapshot.node(attachment),
-               case let .observed(detail, _) = node.detail {
-                #expect(detail.mountPoint == "/Volumes/Ready")
-                #expect(snapshot.nodes[other] != nil)
-                return
+               case .observed = node.detail {
+                return snapshot
             }
             try await Task.sleep(for: .milliseconds(10))
         }
-        Issue.record("An unrelated event prevented the detail from being published")
+        throw ReadError.unavailable
     }
 
     @Test func lateDetailsCannotReplaceANewerMountEventOrReusedBSDIdentifier() async throws {

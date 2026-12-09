@@ -270,9 +270,11 @@ public actor Inventory {
         details[id] = nil
         let wasInvalidated = invalidatedDetails.remove(id) != nil
         defer { pumpDetails() }
-        // A newer event already queued a read for this attachment. A removal
-        // or replacement invalidates the generation even without such a read.
-        guard !wasInvalidated, var node = snapshot.node(id) else { return }
+        guard var node = snapshot.node(id) else { return }
+        if wasInvalidated {
+            queuedDetails.insert(node.id)
+            return
+        }
         if let detail, detail.disk == id.disk {
             node.detail = .observed(detail, Date())
             if let name = detail.name { node.name = name }
