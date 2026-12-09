@@ -52,13 +52,30 @@ struct OperationTests {
         let record = JobRecord(id: plan.id, verb: .createImage, started: Date(),
                                requestedBytes: plan.requestedBytes, plannedBytes: plan.logicalBytes,
                                directoryIdentity: plan.directoryIdentity, phase: .running)
-        try JSONEncoder().encode([record]).write(to: journal)
+        let queuedPlan = try ImageCreationPlan.prepare(
+            draft: ImageDraft(), destination: folder.appending(path: "queued.asif"), capability: capability
+        )
+        let queued = JobRecord(id: queuedPlan.id, verb: .createImage, started: Date(),
+                               requestedBytes: queuedPlan.requestedBytes, plannedBytes: queuedPlan.logicalBytes,
+                               directoryIdentity: queuedPlan.directoryIdentity, phase: .queued, blockedBy: record.id)
+        try JSONEncoder().encode([record, queued]).write(to: journal)
         try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
         let executor = try OperationExecutor(journal: journal, capabilities: capability)
         var stream = await executor.updates().makeAsyncIterator()
-        #expect(await stream.next()?.first?.phase == .unresolved)
+        let recovered = try #require(await stream.next())
+        #expect(recovered.first { $0.id == record.id }?.phase == .unresolved)
+        let cancelled = try #require(recovered.first { $0.id == queued.id })
+        #expect(cancelled.phase == .cancelled)
+        #expect(cancelled.result == .cancelled)
+        #expect(cancelled.blockedBy == nil)
+        #expect(await !executor.hasActiveJobs)
+        let persisted = try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal))
+        #expect(persisted.first { $0.id == queued.id }?.phase == .cancelled)
+        #expect(persisted.first { $0.id == record.id }?.phase == .unresolved)
         #expect(try await executor.submit(plan).result == .interrupted)
+        #expect(try await executor.submit(queuedPlan).result == .cancelled)
         #expect(!FileManager.default.fileExists(atPath: plan.destination.path))
+        #expect(!FileManager.default.fileExists(atPath: queuedPlan.destination.path))
         #expect(throws: JournalError.self) {
             _ = try OperationExecutor(journal: journal, capabilities: capability)
         }
