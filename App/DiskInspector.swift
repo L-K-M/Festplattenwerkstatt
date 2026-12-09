@@ -5,6 +5,10 @@ struct DiskInspector: View {
     let node: DiskNode
     let snapshot: InventorySnapshot
     let select: (AttachmentID) -> Void
+    let loadSnapshots: () async throws -> [VolumeSnapshot]
+    @State private var snapshots: [VolumeSnapshot]?
+    @State private var loadingSnapshots = false
+    @State private var snapshotReadFailed = false
 
     var body: some View {
         ScrollView {
@@ -37,7 +41,8 @@ struct DiskInspector: View {
                     }
                     if node.locked == true { field("Encryption", String(localized: "Locked")) }
                     if let attached = snapshot.images.first(where: { $0.whole == snapshot.ancestors(of: node).first?.disk }) {
-                        field("Backing File", attached.path)
+                        if !attached.path.hasPrefix("/dev/fd/") { field("Backing File", attached.path) }
+                        else { field("Attachment", String(localized: "Opened from a file descriptor")) }
                     }
                     if node.kind == .device {
                         field("SMART Status", node.detail.value?.health ?? String(localized: "Unavailable"))
@@ -45,11 +50,43 @@ struct DiskInspector: View {
                 }
                 if let capacity = snapshot.sharedCapacity(for: node) { container(capacity) }
                 partitionMap
+                if node.kind == .volume && node.container != nil { snapshotSection }
             }
             .padding(24)
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+    }
+
+    private var snapshotSection: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Divider()
+            Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
+            if node.detail.value?.mounted != true || node.locked != false {
+                Text("Mount and unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            } else {
+                Button("Read Snapshots") {
+                    loadingSnapshots = true
+                    snapshotReadFailed = false
+                    Task {
+                        do { snapshots = try await loadSnapshots() }
+                        catch { snapshots = nil; snapshotReadFailed = true }
+                        loadingSnapshots = false
+                    }
+                }
+                .disabled(loadingSnapshots)
+                if loadingSnapshots { ProgressView() }
+                if snapshotReadFailed {
+                    Text("Snapshots are unavailable. Refresh the disk and retry.").foregroundStyle(.secondary)
+                }
+                if let snapshots {
+                    if snapshots.isEmpty { Text("No Snapshots").foregroundStyle(.secondary) }
+                    ForEach(snapshots) { snapshot in
+                        Text(snapshot.name).textSelection(.enabled)
+                    }
+                }
+            }
+        }
     }
 
     private func field(_ name: LocalizedStringKey, _ value: String) -> some View {

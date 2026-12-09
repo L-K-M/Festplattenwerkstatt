@@ -1,0 +1,142 @@
+import Foundation
+
+public enum ImageUnit: String, Codable, CaseIterable, Sendable {
+    case MB, GB, MiB, GiB
+
+    var multiplier: UInt64 {
+        switch self {
+        case .MB: 1_000_000
+        case .GB: 1_000_000_000
+        case .MiB: 1_048_576
+        case .GiB: 1_073_741_824
+        }
+    }
+
+    public func display(_ bytes: UInt64, locale: Locale) -> String {
+        let value = Decimal(bytes) / Decimal(multiplier)
+        let formatter = NumberFormatter()
+        formatter.locale = locale
+        formatter.numberStyle = .decimal
+        formatter.usesGroupingSeparator = false
+        formatter.maximumFractionDigits = 30
+        return formatter.string(from: NSDecimalNumber(decimal: value)) ?? ""
+    }
+}
+
+public enum ImageFormat: String, Codable, CaseIterable, Sendable {
+    case asif = "ASIF"
+    case raw = "RAW"
+    case sparseBundle = "UDSB"
+
+    public var fileExtension: String {
+        switch self {
+        case .asif: "asif"
+        case .raw: "img"
+        case .sparseBundle: "sparsebundle"
+        }
+    }
+}
+
+public enum ImageFilesystem: String, Codable, CaseIterable, Sendable {
+    case apfs = "APFS"
+    case exfat = "ExFAT"
+    case fat = "MS-DOS"
+    case none = "None"
+}
+
+public enum DraftError: Error, Equatable {
+    case invalidSize, fractionalByte, sizeOutOfRange, invalidName, unqualifiedCombination, invalidDestination
+}
+
+public struct ImageDraft: Sendable {
+    public var filename = "Untitled"
+    public var volumeName = "Untitled"
+    public var sizeText = "50"
+    public var unit = ImageUnit.GB
+    public var format = ImageFormat.asif
+    public var filesystem = ImageFilesystem.apfs
+    public private(set) var exactBytes: UInt64 = 50_000_000_000
+    private var committedText = "50"
+
+    public init() {}
+
+    public mutating func commitSize(locale: Locale) throws {
+        guard sizeText != committedText else { return }
+        let (bytes, explicitUnit) = try Self.parse(sizeText, defaultUnit: unit, locale: locale)
+        unit = explicitUnit
+        exactBytes = bytes
+        sizeText = unit.display(bytes, locale: locale)
+        committedText = sizeText
+    }
+
+    public mutating func changeUnit(_ newUnit: ImageUnit, locale: Locale) throws {
+        try commitSize(locale: locale)
+        unit = newUnit
+        sizeText = unit.display(exactBytes, locale: locale)
+        committedText = sizeText
+    }
+
+    public var alignedBytes: UInt64 { exactBytes - exactBytes % 512 }
+
+    public func validateName() throws {
+        guard !filename.isEmpty, !filename.contains("/"), filename != ".", filename != "..",
+              !volumeName.isEmpty, !volumeName.hasPrefix("-"), !volumeName.contains("/"),
+              volumeName.utf8.count <= 255, !volumeName.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
+              !filename.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
+            throw DraftError.invalidName
+        }
+    }
+
+    public static func parse(_ text: String, defaultUnit: ImageUnit,
+                             locale: Locale) throws -> (UInt64, ImageUnit) {
+        guard text.utf8.count <= 100 else { throw DraftError.invalidSize }
+        var input = text.trimmingCharacters(in: .whitespaces)
+        let unit = ImageUnit.allCases.first { input.lowercased().hasSuffix($0.rawValue.lowercased()) }
+        if let unit {
+            input = String(input.dropLast(unit.rawValue.count)).trimmingCharacters(in: .whitespaces)
+        }
+        let chosenUnit = unit ?? defaultUnit
+        let decimal = locale.decimalSeparator ?? "."
+        let parts = input.components(separatedBy: decimal)
+        guard (1...2).contains(parts.count), parts.allSatisfy({ !$0.isEmpty }) else {
+            throw DraftError.invalidSize
+        }
+        let digits = try parts.map { part in
+            try part.map { character in
+                guard character.unicodeScalars.count == 1,
+                      character.unicodeScalars.first?.properties.numericType == .decimal,
+                      let digit = character.wholeNumberValue, digit <= 9 else {
+                    throw DraftError.invalidSize
+                }
+                return String(digit)
+            }.joined()
+        }
+        guard digits.reduce(0, { $0 + $1.count }) <= 38,
+              let value = Decimal(string: digits.joined(separator: "."), locale: Locale(identifier: "en_US_POSIX")) else {
+            throw DraftError.sizeOutOfRange
+        }
+        // Scale the fractional component separately so a large whole value
+        // cannot round away a non-integral byte (e.g. 50000000000.0000000001 MB).
+        guard let whole = UInt64(digits[0]) else { throw DraftError.sizeOutOfRange }
+        let (wholeBytes, overflow) = whole.multipliedReportingOverflow(by: chosenUnit.multiplier)
+        guard !overflow else { throw DraftError.sizeOutOfRange }
+        var fraction = Decimal.zero
+        if digits.count == 2 {
+            guard digits[1].count <= 30,
+                  let fractional = Decimal(string: "0." + digits[1], locale: Locale(identifier: "en_US_POSIX")) else {
+                throw DraftError.invalidSize
+            }
+            var multiplicand = fractional
+            var multiplier = Decimal(chosenUnit.multiplier)
+            guard NSDecimalMultiply(&fraction, &multiplicand, &multiplier, .plain) == .noError else {
+                throw DraftError.fractionalByte
+            }
+        }
+        var integral = Decimal.zero
+        NSDecimalRound(&integral, &fraction, 0, .plain)
+        guard integral == fraction else { throw DraftError.fractionalByte }
+        let (bytes, additionOverflow) = wholeBytes.addingReportingOverflow(NSDecimalNumber(decimal: integral).uint64Value)
+        guard !additionOverflow, bytes > 0, value > 0 else { throw DraftError.sizeOutOfRange }
+        return (bytes, chosenUnit)
+    }
+}

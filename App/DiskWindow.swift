@@ -6,7 +6,7 @@ struct DiskWindow: View {
     let browser: BrowserStore
     @State private var selection: AttachmentID?
     @State private var lastName: String?
-    @State private var expanded: Set<DiskID> = []
+    @State private var expanded: Set<AttachmentID> = []
     @Environment(\.openWindow) private var openWindow
 
     init(browser: BrowserStore, initialSelection: AttachmentID?) {
@@ -26,9 +26,16 @@ struct DiskWindow: View {
         NavigationSplitView {
             List(selection: $selection) {
                 let branches = children
-                ForEach(snapshot.roots) { node in
-                    DiskBranch(node: node, children: branches, expanded: $expanded) {
-                        openWindow(value: $0)
+                let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
+                ForEach(DiskCategory.allCases) { category in
+                    if let nodes = classified[category], !nodes.isEmpty {
+                        Section(category.title) {
+                            ForEach(nodes) { node in
+                                DiskBranch(node: node, children: branches, expanded: $expanded) {
+                                    openWindow(value: $0)
+                                }
+                            }
+                        }
                     }
                 }
             }
@@ -38,7 +45,9 @@ struct DiskWindow: View {
         } detail: {
             Group {
                 if let selected {
-                    DiskInspector(node: selected, snapshot: snapshot) { selection = $0 }
+                    DiskInspector(node: selected, snapshot: snapshot, select: { selection = $0 },
+                                  loadSnapshots: { try await browser.snapshots(for: selected.id) })
+                        .id(selected.id)
                 } else if selection != nil {
                     ContentUnavailableView("Disk Disconnected", systemImage: "externaldrive.badge.xmark",
                                            description: Text(lastName ?? selection?.disk.rawValue ?? ""))
@@ -50,13 +59,33 @@ struct DiskWindow: View {
                         systemImage: "externaldrive",
                         description: Text("Refresh to check for connected media.")
                     )
+                    .overlay(alignment: .bottom) {
+                        HStack {
+                            Button("Open Image…") { openImage { openWindow(value: $0) } }
+                            Button("New Disk Image…") { openWindow(id: "new-image") }
+                        }
+                        .padding()
+                    }
                 }
             }
             .navigationTitle(selected?.name ?? lastName ?? String(localized: "Disks"))
         }
+        .dropDestination(for: URL.self) { urls, _ in
+            guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "asif" else { return false }
+            openWindow(value: url)
+            return true
+        }
+        .onOpenURL { url in
+            guard url.isFileURL, url.pathExtension.lowercased() == "asif" else { return }
+            openWindow(value: url)
+        }
         .frame(minWidth: 650, minHeight: 420)
         .toolbar {
             ToolbarItemGroup {
+                DiskActions(node: selected, browser: browser)
+                Button("New Disk Image", systemImage: "plus") { openWindow(id: "new-image") }
+                Button("Open Image", systemImage: "folder") { openImage { openWindow(value: $0) } }
+                Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
                     if let selected { openWindow(value: selected.id) }
                 }
@@ -68,14 +97,30 @@ struct DiskWindow: View {
             }
         }
         .onChange(of: snapshot.revision, initial: true) {
-            if selection == nil, let root = snapshot.roots.first(where: { $0.kind == .device }) { selection = root.id }
+            if selection == nil, !snapshot.scanning, let root = snapshot.roots.first(where: { $0.kind == .device }) {
+                Task { @MainActor in
+                    await Task.yield()
+                    if selection == nil, snapshot.node(root.id) != nil { selection = root.id }
+                }
+            }
             if let selected { lastName = selected.name }
         }
         .onChange(of: selection, initial: true) {
             guard let selected else { return }
             lastName = selected.name
-            expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.disk))
+            expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
             requestDetails()
+        }
+    }
+
+    private func category(for node: DiskNode) -> DiskCategory {
+        if node.detail.value?.transport == "Disk Image" || snapshot.images.contains(where: { $0.whole == node.disk }) {
+            return .images
+        }
+        switch node.detail.value?.internalMedia {
+        case true?: return .internalDevices
+        case false?: return .externalDevices
+        case nil: return .devices
         }
     }
 
@@ -88,10 +133,25 @@ struct DiskWindow: View {
     }
 }
 
+private enum DiskCategory: CaseIterable, Identifiable {
+    case internalDevices, externalDevices, images, devices
+
+    var id: Self { self }
+
+    var title: LocalizedStringKey {
+        switch self {
+        case .internalDevices: "Internal"
+        case .externalDevices: "External"
+        case .images: "Disk Images"
+        case .devices: "Devices"
+        }
+    }
+}
+
 private struct DiskBranch: View {
     let node: DiskNode
     let children: [DiskID: [DiskNode]]
-    @Binding var expanded: Set<DiskID>
+    @Binding var expanded: Set<AttachmentID>
     let openDisk: (AttachmentID) -> Void
     var path: Set<DiskID> = []
 
@@ -102,8 +162,8 @@ private struct DiskBranch: View {
                 row
             } else {
                 DisclosureGroup(isExpanded: Binding(
-                    get: { expanded.contains(node.disk) },
-                    set: { if $0 { expanded.insert(node.disk) } else { expanded.remove(node.disk) } }
+                    get: { expanded.contains(node.id) },
+                    set: { if $0 { expanded.insert(node.id) } else { expanded.remove(node.id) } }
                 )) {
                     ForEach(branches) { child in
                         DiskBranch(node: child, children: children, expanded: $expanded,

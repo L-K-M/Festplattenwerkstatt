@@ -10,6 +10,15 @@ targets:
     type: application
     platform: macOS
     sources: [App]
+    info:
+      path: Festplattenwerkstatt-Info.plist
+      properties:
+        LSApplicationCategoryType: public.app-category.utilities
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: Apple Sparse Image
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            CFBundleTypeExtensions: [asif]
     dependencies:
       - package: Storage
         product: StorageCore

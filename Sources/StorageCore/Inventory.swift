@@ -222,6 +222,18 @@ public actor Inventory {
         return result
     }
 
+    public func formattingOptions() async throws -> [FilesystemPersonality] {
+        try PlistDecoder.filesystems(await read(ToolSpec(.diskutil, ["listFilesystems", "-plist"])))
+    }
+
+    public func resizeLimits(for id: AttachmentID) async throws -> ResizeLimits {
+        guard snapshot.node(id)?.kind == .container else { throw ReadError.unavailable }
+        let epoch = eventRevision
+        let data = try await read(ToolSpec(.diskutil, ["apfs", "resizeContainer", id.disk.rawValue, "limits", "-plist"]))
+        guard eventRevision == epoch, snapshot.node(id)?.kind == .container else { throw ReadError.mismatchedIdentity }
+        return try PlistDecoder.resizeLimits(data)
+    }
+
     public func snapshots(for id: AttachmentID) async throws -> [VolumeSnapshot] {
         guard let node = snapshot.node(id), node.kind == .volume, node.container != nil,
               node.locked == false, node.detail.value?.mounted == true else { throw ReadError.unavailable }

@@ -1,0 +1,1736 @@
+{
+  "sourceLanguage": "en",
+  "strings": {
+    "%@ bytes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ Byte"
+          }
+        }
+      }
+    },
+    "%@ to %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ bis %@"
+          }
+        }
+      }
+    },
+    "A file already exists there. Choose a different name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dort ist bereits eine Datei vorhanden. Wähle einen anderen Namen."
+          }
+        }
+      }
+    },
+    "A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Sparse-Image wächst mit seinem Inhalt. Stelle sicher, dass auf dem Laufwerk mit dem Image genügend freier Speicher vorhanden ist."
+          }
+        }
+      }
+    },
+    "APFS Container": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Container"
+          }
+        }
+      }
+    },
+    "APFS Resize Limits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Grössengrenzen"
+          }
+        }
+      }
+    },
+    "APFS Roles": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Rollen"
+          }
+        }
+      }
+    },
+    "APFS container topology": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Containertopologie"
+          }
+        }
+      }
+    },
+    "Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität"
+          }
+        }
+      }
+    },
+    "Activity Unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität nicht verfügbar"
+          }
+        }
+      }
+    },
+    "All checked volumes remain unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle geprüften Volumes sind weiterhin ausgehängt."
+          }
+        }
+      }
+    },
+    "An unresolved job is holding this disk. Check Activity before retrying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein ungeklärter Auftrag hält dieses Laufwerk. Prüfe die Aktivität und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Apple Sparse Image (ASIF)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Sparse Image (ASIF)"
+          }
+        }
+      }
+    },
+    "Attach Read-Only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibgeschützt einbinden"
+          }
+        }
+      }
+    },
+    "Attach Read-Only Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image schreibgeschützt einbinden"
+          }
+        }
+      }
+    },
+    "Attach Read-Only…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schreibgeschützt einbinden …"
+          }
+        }
+      }
+    },
+    "Attached Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingebundenes Gerät"
+          }
+        }
+      }
+    },
+    "Attaching": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird eingebunden"
+          }
+        }
+      }
+    },
+    "Attachment": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einbindung"
+          }
+        }
+      }
+    },
+    "Attachment could not be queued. Check the image and Activity journal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Einbindung konnte nicht vorgemerkt werden. Prüfe das Image und das Aktivitätsprotokoll."
+          }
+        }
+      }
+    },
+    "Backing File": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagedatei"
+          }
+        }
+      }
+    },
+    "Cancel": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abbrechen"
+          }
+        }
+      }
+    },
+    "Cancel Job": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftrag abbrechen"
+          }
+        }
+      }
+    },
+    "Cancelled": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgebrochen"
+          }
+        }
+      }
+    },
+    "Capacity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kapazität"
+          }
+        }
+      }
+    },
+    "Check access to the app’s Activity journal.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe den Zugriff auf das Aktivitätsprotokoll der App."
+          }
+        }
+      }
+    },
+    "Check the destination and its hidden staging folder before retrying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe das Ziel und seinen versteckten Zwischenordner, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Check the disk list for the image before retrying.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Suche das Image in der Laufwerksliste, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
+    "Checking Result": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ergebnis wird geprüft"
+          }
+        }
+      }
+    },
+    "Choose a new filename. This operation preserves existing files.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen neuen Dateinamen. Bestehende Dateien bleiben erhalten."
+          }
+        }
+      }
+    },
+    "Choose a writable local folder and a file name ending in .asif.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen beschreibbaren lokalen Ordner und einen Dateinamen mit der Endung .asif."
+          }
+        }
+      }
+    },
+    "Completed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossen"
+          }
+        }
+      }
+    },
+    "Connection": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verbindung"
+          }
+        }
+      }
+    },
+    "Create Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenimage erstellen"
+          }
+        }
+      }
+    },
+    "Creating": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird erstellt"
+          }
+        }
+      }
+    },
+    "Current Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktuelle Grösse"
+          }
+        }
+      }
+    },
+    "Device Identifier": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerätekennung"
+          }
+        }
+      }
+    },
+    "Devices": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geräte"
+          }
+        }
+      }
+    },
+    "Discarded Output": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verworfene Ausgabe"
+          }
+        }
+      }
+    },
+    "Disk": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerk"
+          }
+        }
+      }
+    },
+    "Disk Actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksaktionen"
+          }
+        }
+      }
+    },
+    "Disk Disconnected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerk getrennt"
+          }
+        }
+      }
+    },
+    "Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenimage"
+          }
+        }
+      }
+    },
+    "Disk Images": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenimages"
+          }
+        }
+      }
+    },
+    "Disk Operations Are Running": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksaktionen werden ausgeführt"
+          }
+        }
+      }
+    },
+    "Disk operations appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksaktionen werden hier angezeigt."
+          }
+        }
+      }
+    },
+    "Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke"
+          }
+        }
+      }
+    },
+    "Done": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Eject Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image auswerfen"
+          }
+        }
+      }
+    },
+    "Encrypted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselt"
+          }
+        }
+      }
+    },
+    "Encrypted attachment is unavailable for this image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses verschlüsselte Image kann derzeit nicht eingebunden werden."
+          }
+        }
+      }
+    },
+    "Encryption": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsselung"
+          }
+        }
+      }
+    },
+    "Enter a file name and an APFS volume name without slashes or control characters.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen Datei- und APFS-Volume-Namen ohne Schrägstriche oder Steuerzeichen ein."
+          }
+        }
+      }
+    },
+    "Enter a size in whole bytes using GB, GiB, MB or MiB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine Grösse in ganzen Byte an. Verwende GB, GiB, MB oder MiB."
+          }
+        }
+      }
+    },
+    "Enter at least 128 MB for this APFS image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib für dieses APFS-Image mindestens 128 MB ein."
+          }
+        }
+      }
+    },
+    "Export Diagnostics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnose exportieren"
+          }
+        }
+      }
+    },
+    "Export Diagnostics…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnose exportieren …"
+          }
+        }
+      }
+    },
+    "External": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Extern"
+          }
+        }
+      }
+    },
+    "Failed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Fehlgeschlagen"
+          }
+        }
+      }
+    },
+    "File Length": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateilänge"
+          }
+        }
+      }
+    },
+    "File Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateiname"
+          }
+        }
+      }
+    },
+    "File System": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateisystem"
+          }
+        }
+      }
+    },
+    "File System Limits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dateisystemgrenzen"
+          }
+        }
+      }
+    },
+    "For this build, choose Apple Sparse Image with APFS to create a blank image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle in diesem Build Apple Sparse Image mit APFS, um ein leeres Image zu erstellen."
+          }
+        }
+      }
+    },
+    "Format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Format"
+          }
+        }
+      }
+    },
+    "Image Format": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image-Format"
+          }
+        }
+      }
+    },
+    "Image attached read-only with no mounted volumes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image schreibgeschützt eingebunden. Keine Volumes eingehängt."
+          }
+        }
+      }
+    },
+    "Image creation needs qualification for this macOS build and app signing path.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Erstellen von Images ist für diesen macOS-Build und diese App-Signierung noch nicht geprüft."
+          }
+        }
+      }
+    },
+    "Image saved and inspected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image gesichert und geprüft."
+          }
+        }
+      }
+    },
+    "Inspect Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image prüfen"
+          }
+        }
+      }
+    },
+    "Internal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Intern"
+          }
+        }
+      }
+    },
+    "Inventory Incomplete": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksübersicht unvollständig"
+          }
+        }
+      }
+    },
+    "Job cancelled before dispatch.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftrag vor der Ausführung abgebrochen."
+          }
+        }
+      }
+    },
+    "Keep Festplattenwerkstatt open or quit after the active jobs finish.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Lass Festplattenwerkstatt geöffnet oder beende die App, sobald die laufenden Aufträge abgeschlossen sind."
+          }
+        }
+      }
+    },
+    "Keep Open": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnet lassen"
+          }
+        }
+      }
+    },
+    "Last Known At": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt gelesen um"
+          }
+        }
+      }
+    },
+    "Length": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Länge"
+          }
+        }
+      }
+    },
+    "Limits are unavailable. Refresh the disk and retry.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Grenzen sind nicht verfügbar. Aktualisiere das Laufwerk und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Location": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Anschlussort"
+          }
+        }
+      }
+    },
+    "Locked": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesperrt"
+          }
+        }
+      }
+    },
+    "Logical Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Logische Grösse"
+          }
+        }
+      }
+    },
+    "Maximum Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maximale Grösse"
+          }
+        }
+      }
+    },
+    "Minimum Without Guard": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mindestgrösse ohne Reserve"
+          }
+        }
+      }
+    },
+    "Mount Point": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einhängepunkt"
+          }
+        }
+      }
+    },
+    "Mount State": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einbindungsstatus"
+          }
+        }
+      }
+    },
+    "Mount and unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "New Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Festplattenimage"
+          }
+        }
+      }
+    },
+    "New Disk Image…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Festplattenimage …"
+          }
+        }
+      }
+    },
+    "No Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Aktivität"
+          }
+        }
+      }
+    },
+    "No Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Laufwerke"
+          }
+        }
+      }
+    },
+    "No Snapshots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine Schnappschüsse"
+          }
+        }
+      }
+    },
+    "None": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine"
+          }
+        }
+      }
+    },
+    "Offset": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Versatz"
+          }
+        }
+      }
+    },
+    "Open Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenimage öffnen"
+          }
+        }
+      }
+    },
+    "Open Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image öffnen"
+          }
+        }
+      }
+    },
+    "Open Image…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image öffnen …"
+          }
+        }
+      }
+    },
+    "Open in New Window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In neuem Fenster öffnen"
+          }
+        }
+      }
+    },
+    "Opened from a file descriptor": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Dateideskriptor geöffnet"
+          }
+        }
+      }
+    },
+    "Partition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partition"
+          }
+        }
+      }
+    },
+    "Partitions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionen"
+          }
+        }
+      }
+    },
+    "Physical Stores": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physische Speicher"
+          }
+        }
+      }
+    },
+    "Preferred Minimum": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Empfohlene Mindestgrösse"
+          }
+        }
+      }
+    },
+    "Preparing": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorbereitung"
+          }
+        }
+      }
+    },
+    "Queued": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgemerkt"
+          }
+        }
+      }
+    },
+    "Quit After Jobs Finish": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nach Abschluss beenden"
+          }
+        }
+      }
+    },
+    "Quota": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontingent"
+          }
+        }
+      }
+    },
+    "Raw Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Rohimage"
+          }
+        }
+      }
+    },
+    "Read At": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gelesen um"
+          }
+        }
+      }
+    },
+    "Read Format Limits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Formatgrenzen lesen"
+          }
+        }
+      }
+    },
+    "Read Resize Limits": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grössengrenzen lesen"
+          }
+        }
+      }
+    },
+    "Read Snapshots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschüsse lesen"
+          }
+        }
+      }
+    },
+    "Read-only attachment needs qualification for this macOS build and app signing path.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die schreibgeschützte Einbindung ist für diesen macOS-Build und diese App-Signierung noch nicht geprüft."
+          }
+        }
+      }
+    },
+    "Reading disks…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerke werden gelesen …"
+          }
+        }
+      }
+    },
+    "Reading image…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image wird gelesen …"
+          }
+        }
+      }
+    },
+    "Reading limits…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grenzen werden gelesen …"
+          }
+        }
+      }
+    },
+    "Refresh": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisieren"
+          }
+        }
+      }
+    },
+    "Refresh the image. Verify needs the same read-only attachment with every volume unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere das Image. Die Prüfung benötigt dieselbe schreibgeschützte Einbindung, ohne eingehängte Volumes."
+          }
+        }
+      }
+    },
+    "Refresh to check for connected media.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisieren, um nach angeschlossenen Medien zu suchen."
+          }
+        }
+      }
+    },
+    "Requested Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeforderte Grösse"
+          }
+        }
+      }
+    },
+    "Reserve": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserve"
+          }
+        }
+      }
+    },
+    "SMART Status": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "SMART-Status"
+          }
+        }
+      }
+    },
+    "Save Diagnostics…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnose sichern …"
+          }
+        }
+      }
+    },
+    "Save Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenimage sichern"
+          }
+        }
+      }
+    },
+    "Save…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sichern …"
+          }
+        }
+      }
+    },
+    "Select the paired APFS volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gekoppeltes APFS-Volume auswählen"
+          }
+        }
+      }
+    },
+    "Serial Suffix": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende der Seriennummer"
+          }
+        }
+      }
+    },
+    "Shared Free Space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gemeinsamer freier Speicher"
+          }
+        }
+      }
+    },
+    "Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grösse"
+          }
+        }
+      }
+    },
+    "Size limits unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Grössengrenzen nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Snapshots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschüsse"
+          }
+        }
+      }
+    },
+    "Snapshots are unavailable. Refresh the disk and retry.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschüsse sind nicht verfügbar. Aktualisiere das Laufwerk und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Some disk information is unavailable. Refresh to retry.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einige Laufwerksinformationen sind nicht verfügbar. Aktualisiere die Ansicht, um es erneut zu versuchen."
+          }
+        }
+      }
+    },
+    "Source": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Quelle"
+          }
+        }
+      }
+    },
+    "Space on Disk": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz auf dem Laufwerk"
+          }
+        }
+      }
+    },
+    "Sparse Bundle": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparsebundle"
+          }
+        }
+      }
+    },
+    "The APFS checker could not establish a clean result.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die APFS-Prüfung konnte keinen fehlerfreien Zustand bestätigen."
+          }
+        }
+      }
+    },
+    "The APFS checker reported a clean container.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die APFS-Prüfung meldet einen fehlerfreien Container."
+          }
+        }
+      }
+    },
+    "The app could not confirm publication or record the final state.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App konnte die Ausgabe oder den Endzustand nicht bestätigen."
+          }
+        }
+      }
+    },
+    "The app stopped before the result could be verified.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die App wurde beendet, bevor das Ergebnis geprüft werden konnte."
+          }
+        }
+      }
+    },
+    "The checker will read the container and all its volumes. They will stay unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Prüfung liest den Container und alle seine Volumes. Sie bleiben ausgehängt."
+          }
+        }
+      }
+    },
+    "The destination changed. Choose it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Ziel hat sich geändert. Wähle es erneut aus."
+          }
+        }
+      }
+    },
+    "The destination denied access. Choose a writable local folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zugriff auf das Ziel verweigert. Wähle einen beschreibbaren lokalen Ordner."
+          }
+        }
+      }
+    },
+    "The destination is out of space. Choose another disk.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am Ziel ist kein Speicherplatz frei. Wähle ein anderes Laufwerk."
+          }
+        }
+      }
+    },
+    "The export contains operation states and tool status codes. Volume names, paths, device identifiers and raw tool output are excluded.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Export enthält Auftragszustände und Statuscodes. Volume-Namen, Pfade, Gerätekennungen und unverarbeitete Werkzeugausgaben fehlen."
+          }
+        }
+      }
+    },
+    "The image could not be read. Choose a local ASIF file that you can access.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image konnte nicht gelesen werden. Wähle eine lokale ASIF-Datei, auf die du Zugriff hast."
+          }
+        }
+      }
+    },
+    "The image tool did not complete successfully.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Werkzeug konnte den Auftrag nicht erfolgreich abschliessen."
+          }
+        }
+      }
+    },
+    "The image will appear in Disks. Its volumes will stay unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image erscheint unter Laufwerke. Seine Volumes bleiben ausgehängt."
+          }
+        }
+      }
+    },
+    "The job could not be saved. Check Activity and choose a writable destination.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Auftrag konnte nicht gesichert werden. Prüfe die Aktivität und wähle ein beschreibbares Ziel."
+          }
+        }
+      }
+    },
+    "The observed image did not match the plan.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das geprüfte Image entspricht nicht der Vorschau."
+          }
+        }
+      }
+    },
+    "The private staging folder could not be prepared.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der private Zwischenordner konnte nicht vorbereitet werden."
+          }
+        }
+      }
+    },
+    "The report could not be saved. Choose a new name in a writable folder.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Bericht konnte nicht gesichert werden. Wähle einen neuen Namen in einem beschreibbaren Ordner."
+          }
+        }
+      }
+    },
+    "The tool exceeded its expected duration.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Werkzeug lief länger als erwartet."
+          }
+        }
+      }
+    },
+    "This device’s capacity is outside the reported range.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Kapazität dieses Geräts liegt ausserhalb des gemeldeten Bereichs."
+          }
+        }
+      }
+    },
+    "Tool Exit Code": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Exit-Code"
+          }
+        }
+      }
+    },
+    "Tool Signal": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prozesssignal"
+          }
+        }
+      }
+    },
+    "Unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Unencrypted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unverschlüsselt"
+          }
+        }
+      }
+    },
+    "Unit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unmounted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht eingebunden"
+          }
+        }
+      }
+    },
+    "Unresolved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ungeklärt"
+          }
+        }
+      }
+    },
+    "Use system disk tools to eject this image. Eject in Festplattenwerkstatt needs a dispatch path that can distinguish a replacement disk.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wirf dieses Image mit den Systemwerkzeugen aus. Festplattenwerkstatt muss vor dem Auswerfen einen Laufwerkstausch sicher erkennen können."
+          }
+        }
+      }
+    },
+    "Verify APFS Container": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Container prüfen"
+          }
+        }
+      }
+    },
+    "Verify APFS Container…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Container prüfen …"
+          }
+        }
+      }
+    },
+    "Verify Partition Map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionstabelle prüfen"
+          }
+        }
+      }
+    },
+    "Verify Unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfung nicht verfügbar"
+          }
+        }
+      }
+    },
+    "Verify Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume prüfen"
+          }
+        }
+      }
+    },
+    "Verify needs the same read-only attachment with every volume unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Prüfung benötigt dieselbe schreibgeschützte Einbindung, ohne eingehängte Volumes."
+          }
+        }
+      }
+    },
+    "Verify the unmounted container and its volumes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ausgehängten Container und seine Volumes prüfen"
+          }
+        }
+      }
+    },
+    "Verifying": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird geprüft"
+          }
+        }
+      }
+    },
+    "Volume Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-Name"
+          }
+        }
+      }
+    },
+    "Volume Used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume belegt"
+          }
+        }
+      }
+    },
+    "Volumes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volumes"
+          }
+        }
+      }
+    },
+    "Waiting for job %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wartet auf Auftrag %@"
+          }
+        }
+      }
+    }
+  },
+  "version": "1.0"
+}

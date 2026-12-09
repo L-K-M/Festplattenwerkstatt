@@ -64,7 +64,8 @@ final class ArbitrationEvents {
             size: detail[kDADiskDescriptionMediaSizeKey as String] as? UInt64,
             mountPoint: (detail[kDADiskDescriptionVolumePathKey as String] as? URL)?.path,
             mountable: detail[kDADiskDescriptionVolumeMountableKey as String] as? Bool,
-            transport: detail[kDADiskDescriptionDeviceProtocolKey as String] as? String
+            transport: detail[kDADiskDescriptionDeviceProtocolKey as String] as? String,
+            internalMedia: detail[kDADiskDescriptionDeviceInternalKey as String] as? Bool
         )
         Unmanaged<CallbackContext>.fromOpaque(context).takeUnretainedValue().continuation.yield(event)
     }

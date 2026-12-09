@@ -118,10 +118,18 @@ public struct SharedCapacity: Sendable {
     public var isCurrent = true
 }
 
+public struct ImagePartition: Sendable {
+    public let content: String?
+    public let name: String?
+    public let logicalBytes: UInt64?
+    public let usedBytes: UInt64?
+}
+
 public struct ImageMetadata: Sendable {
     public let format: String?
     public let logicalBytes: UInt64?
     public let encrypted: Bool?
+    public let partitions: [ImagePartition]
 }
 
 public struct ImageAttachment: Sendable, Equatable {

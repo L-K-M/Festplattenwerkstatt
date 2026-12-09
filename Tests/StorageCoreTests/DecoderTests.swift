@@ -19,6 +19,8 @@ struct DecoderTests {
         #expect(fixture.image.logicalBytes == 50_000_000_000)
         #expect(fixture.image.format == "ASIF")
         #expect(fixture.image.encrypted == false)
+        #expect(fixture.image.partitions.first?.usedBytes == nil)
+        #expect(fixture.image.partitions.contains { $0.content == "Apple_APFS_Volume" && $0.name == "Fixture Primary" })
         #expect(fixture.attachments.count == 1)
     }
 

@@ -1,0 +1,493 @@
+import Darwin
+import Foundation
+import OSLog
+
+public struct FileIdentity: Codable, Sendable, Equatable {
+    public let device: Int32
+    public let inode: UInt64
+    public let owner: UInt32
+
+    init(_ info: stat) {
+        device = info.st_dev
+        inode = info.st_ino
+        owner = info.st_uid
+    }
+}
+
+public struct ImageCreationPlan: Identifiable, Sendable {
+    public let id: UUID
+    public let destination: URL
+    public let directoryIdentity: FileIdentity
+    public let volumeName: String
+    public let requestedBytes: UInt64
+    public let logicalBytes: UInt64
+    public let format: ImageFormat
+    public let filesystem: ImageFilesystem
+
+    public static func prepare(draft: ImageDraft, destination: URL,
+                               capability: CapabilityContext) throws -> Self {
+        try draft.validateName()
+        guard capability.status(for: .createImage, target: .localASIF) == .qualified,
+              capability.access == .developmentQualification,
+              draft.format == .asif, draft.filesystem == .apfs else {
+            throw DraftError.unqualifiedCombination
+        }
+        // The qualified image combination uses a whole number of 512-byte
+        // sectors. Formatted images need room for their partition map and APFS.
+        guard draft.alignedBytes >= 128_000_000 else { throw DraftError.sizeOutOfRange }
+        let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
+        guard destination.isFileURL, folder.isFileURL, !folder.path.utf8.contains(0),
+              destination.pathExtension.lowercased() == draft.format.fileExtension,
+              !destination.lastPathComponent.utf8.contains(0) else { throw DraftError.invalidDestination }
+        let realDestination = folder.appending(path: destination.lastPathComponent)
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else {
+            throw DraftError.invalidDestination
+        }
+        return Self(id: UUID(), destination: realDestination, directoryIdentity: FileIdentity(info),
+                    volumeName: draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
+                    format: draft.format, filesystem: draft.filesystem)
+    }
+
+    var resource: Int32 { directoryIdentity.device }
+}
+
+public enum JobPhase: String, Codable, Sendable, CaseIterable {
+    case queued, staging, running, reconciling, completed, failed, cancelled, unresolved
+
+    public var active: Bool {
+        switch self {
+        case .queued, .staging, .running, .reconciling: true
+        default: false
+        }
+    }
+}
+
+public enum JobResult: String, Codable, Sendable {
+    case verified, destinationChanged, destinationExists, noSpace, denied, stageFailed
+    case toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive
+}
+
+public struct JobObservation: Codable, Sendable {
+    public var logicalBytes: UInt64?
+    public var fileLength: Int64?
+    public var allocatedBytes: Int64?
+    public var format: ImageFormat?
+    public var encrypted: Bool?
+    public var published: Bool?
+    public var attachedDisk: DiskID?
+    public var mountsUnchanged: Bool?
+}
+
+public struct JobRecord: Identifiable, Codable, Sendable {
+    public let id: UUID
+    public let verb: StorageVerb
+    public let started: Date
+    public let requestedBytes: UInt64
+    public let plannedBytes: UInt64
+    public let directoryIdentity: FileIdentity
+    public var phase: JobPhase
+    public var blockedBy: UUID?
+    public var result: JobResult?
+    public var observation: JobObservation?
+    public var toolExit: Int32?
+    public var toolSignal: Int32?
+    public var toolTimedOut: Bool?
+    public var toolOutputDiscarded: UInt64?
+}
+
+public enum JournalError: Error {
+    case invalid, full, persistenceFailed, unresolved
+}
+
+public actor OperationExecutor {
+    private let logger = Logger(subsystem: "ch.lkm.Festplattenwerkstatt", category: "Operations")
+    private let lock: JournalLock
+    private let journal: URL
+    private let capabilities: CapabilityContext
+    private var records: [UUID: JobRecord]
+    private var pending: [PendingOperation] = []
+    private var activeReservations: [UUID: PendingOperation] = [:]
+    private var reservedAliases: Set<Int32> = []
+    private var managedImages: [UUID: ManagedImage] = [:]
+    private var watchers: [UUID: AsyncStream<[JobRecord]>.Continuation] = [:]
+
+    public init(journal: URL, capabilities: CapabilityContext) throws {
+        lock = try JournalLock(folder: journal.deletingLastPathComponent())
+        self.journal = journal
+        self.capabilities = capabilities
+        var all: [JobRecord] = []
+        var file = stat()
+        if lstat(journal.path, &file) == 0 {
+            guard file.st_mode & S_IFMT == S_IFREG, file.st_size <= 512 * 1024, file.st_uid == getuid(), file.st_mode & 0o077 == 0 else {
+                throw JournalError.invalid
+            }
+            all = try JSONDecoder().decode([JobRecord].self, from: Data(contentsOf: journal))
+            guard all.count <= 512, Set(all.map(\.id)).count == all.count else { throw JournalError.invalid }
+        } else if errno != ENOENT {
+            throw JournalError.invalid
+        }
+        let hadActive = all.contains(where: { $0.phase.active })
+        for index in all.indices where all[index].phase.active {
+            all[index].phase = .unresolved
+            all[index].result = .interrupted
+            all[index].blockedBy = nil
+        }
+        records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
+        if hadActive { try Self.persist(all, to: journal) }
+    }
+
+    public var hasActiveJobs: Bool { records.values.contains { $0.phase.active } }
+
+    public func updates() -> AsyncStream<[JobRecord]> {
+        let token = UUID()
+        let (stream, observer) = AsyncStream<[JobRecord]>.makeStream(bufferingPolicy: .bufferingNewest(1))
+        observer.onTermination = { [weak self] _ in Task { await self?.unsubscribe(token) } }
+        watchers[token] = observer
+        observer.yield(sorted)
+        return stream
+    }
+
+    private func unsubscribe(_ token: UUID) { watchers[token] = nil }
+    private var sorted: [JobRecord] { records.values.sorted { $0.started > $1.started } }
+
+    private func store(_ record: JobRecord) throws {
+        var next = records
+        next[record.id] = record
+        try Self.persist(Array(next.values), to: journal)
+        records = next
+        logger.info("Operation \(record.verb.rawValue, privacy: .public) entered \(record.phase.rawValue, privacy: .public)")
+        publish()
+    }
+
+    private func publish() {
+        for watcher in watchers.values { watcher.yield(sorted) }
+    }
+
+    private static func persist(_ records: [JobRecord], to url: URL) throws {
+        let fm = FileManager.default
+        let folder = url.deletingLastPathComponent()
+        try fm.createDirectory(at: folder, withIntermediateDirectories: true, attributes: [.posixPermissions: 0o700])
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              info.st_mode & 0o077 == 0, info.st_uid == getuid() else { throw JournalError.invalid }
+        let data = try JSONEncoder().encode(records)
+        guard data.count <= 512 * 1024 else { throw JournalError.full }
+        let temporary = folder.appending(path: UUID().uuidString)
+        let fd = Darwin.open(temporary.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW, 0o600)
+        guard fd >= 0 else { throw JournalError.persistenceFailed }
+        defer { close(fd); unlink(temporary.path) }
+        let handle = FileHandle(fileDescriptor: fd, closeOnDealloc: false)
+        try handle.write(contentsOf: data)
+        try handle.synchronize()
+        guard rename(temporary.path, url.path) == 0 else { throw JournalError.persistenceFailed }
+        let dir = Darwin.open(folder.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard dir >= 0 else { throw JournalError.persistenceFailed }
+        defer { close(dir) }
+        guard fsync(dir) == 0 else { throw JournalError.persistenceFailed }
+    }
+
+    @discardableResult
+    public func submit(_ plan: ImageCreationPlan) throws -> JobRecord {
+        if let existing = records[plan.id] { return existing }
+        guard capabilities.access == .developmentQualification,
+              capabilities.status(for: .createImage, target: .localASIF) == .qualified,
+              plan.filesystem == .apfs, plan.format == .asif else { throw DraftError.unqualifiedCombination }
+        return try enqueue(.create(plan), requested: plan.requestedBytes, expected: plan.logicalBytes)
+    }
+
+    @discardableResult
+    public func submit(_ plan: ImageAttachmentPlan) throws -> JobRecord {
+        if let existing = records[plan.id] { return existing }
+        guard capabilities.access == .developmentQualification,
+              capabilities.status(for: .attachReadOnly, target: .localASIF) == .qualified else {
+            throw DraftError.unqualifiedCombination
+        }
+        return try enqueue(.attach(plan), requested: plan.logicalBytes, expected: plan.logicalBytes)
+    }
+
+    public func prepareVerify(attachmentJob: UUID) async throws -> ImageVerifyPlan {
+        guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
+              records[attachmentJob]?.phase == .completed,
+              let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
+        return try await ImageVerifyPlan(attachment: attachment)
+    }
+
+    @discardableResult
+    public func submit(_ plan: ImageVerifyPlan) throws -> JobRecord {
+        if let existing = records[plan.id] { return existing }
+        guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
+              managedImages.values.contains(where: { $0.registryID == plan.attachment.registryID }) else {
+            throw ReadError.unavailable
+        }
+        return try enqueue(.verify(plan), requested: plan.attachment.logicalBytes,
+                           expected: plan.attachment.logicalBytes)
+    }
+
+    private func enqueue(_ operation: PendingOperation, requested: UInt64, expected: UInt64) throws -> JobRecord {
+        let device = operation.resource.device
+        guard !records.values.contains(where: { $0.phase == .unresolved && $0.directoryIdentity.device == device })
+        else { throw JournalError.unresolved }
+        guard records.count < 512 else { throw JournalError.full }
+        let blockers = (Array(activeReservations.values) + pending).filter { operation.conflicts(with: $0) }
+        let blocker = blockers.compactMap { records[$0.id] }.min { $0.started < $1.started }?.id
+        let record = JobRecord(id: operation.id, verb: operation.verb, started: Date(),
+                               requestedBytes: requested, plannedBytes: expected,
+                               directoryIdentity: operation.resource, phase: .queued, blockedBy: blocker)
+        try store(record)
+        pending.append(operation)
+        schedule()
+        return records[record.id] ?? record
+    }
+
+    public func cancel(_ id: UUID) throws {
+        guard var record = records[id], record.phase == .queued else { return }
+        record.phase = .cancelled
+        record.result = .cancelled
+        record.blockedBy = nil
+        try store(record)
+        pending.removeAll { $0.id == id }
+    }
+
+    private func schedule() {
+        var earlier: [PendingOperation] = []
+        for operation in pending {
+            let blocker = activeReservations.values.first { operation.conflicts(with: $0) }
+                ?? earlier.first { operation.conflicts(with: $0) }
+            if let blocker {
+                if var record = records[operation.id], record.blockedBy != blocker.id {
+                    record.blockedBy = blocker.id
+                    // Recompute waiting information when the previous holder exits.
+                    try? store(record)
+                }
+                earlier.append(operation)
+                continue
+            }
+            activeReservations[operation.id] = operation
+            pending.removeAll { $0.id == operation.id }
+            Task {
+                switch operation {
+                case let .create(plan): await execute(plan)
+                case let .attach(plan): await executeAttachment(plan)
+                case let .verify(plan): await executeVerify(plan)
+                }
+            }
+        }
+    }
+
+    private func executeVerify(_ plan: ImageVerifyPlan) async {
+        guard var record = records[plan.id] else { return }
+        defer { releaseResource(plan.attachment.source.device, after: plan.id) }
+        guard record.phase == .queued else { return }
+        var dispatched = false
+        do {
+            record.phase = .staging
+            record.blockedBy = nil
+            try store(record)
+            try await plan.validate()
+            record.phase = .running
+            try store(record)
+            #if DEBUG
+            if let value = ProcessInfo.processInfo.environment["FPW_TEST_VERIFY_DELAY"],
+               let seconds = Int(value), (1...15).contains(seconds) {
+                try await Task.sleep(for: .seconds(seconds))
+                try await plan.validate()
+            }
+            #endif
+            let fd = try plan.openStore()
+            defer { close(fd) }
+            let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated,
+                                                                  reason: "Verifying an APFS container")
+            defer { ProcessInfo.processInfo.endActivity(assertion) }
+            dispatched = true
+            let tool = await plan.run(fd)
+            record.toolExit = tool.exitCode
+            record.toolSignal = tool.signal
+            record.toolTimedOut = tool.timedOut
+            record.toolOutputDiscarded = tool.discardedStdout + tool.discardedStderr
+            record.phase = .reconciling
+            try store(record)
+            do {
+                try await plan.validate()
+                record.observation = JobObservation(attachedDisk: plan.disk, mountsUnchanged: true)
+                record.phase = tool.succeeded ? .completed : .failed
+                record.result = tool.succeeded ? .verified : .checkerInconclusive
+            } catch {
+                record.observation = JobObservation(attachedDisk: plan.disk)
+                record.phase = .unresolved
+                record.result = .outputMismatch
+            }
+        } catch {
+            record.phase = dispatched ? .unresolved : .failed
+            record.result = (error as? TransactionFailure)?.result ?? .outputMismatch
+        }
+        finalize(record)
+    }
+
+    private func executeAttachment(_ plan: ImageAttachmentPlan) async {
+        guard var record = records[plan.id] else { return }
+        defer {
+            releaseResource(plan.identity.device, after: plan.id)
+        }
+        guard record.phase == .queued else { return }
+        var dispatched = false
+        do {
+            record.phase = .staging
+            record.blockedBy = nil
+            try store(record)
+            let fd = try plan.openSource()
+            defer { close(fd) }
+            let alias = try await plan.freshAlias(fd)
+            guard reservedAliases.insert(alias).inserted else { throw ReadError.unavailable }
+            defer { reservedAliases.remove(alias) }
+            record.phase = .running
+            try store(record)
+            try plan.validate(fd)
+            let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated,
+                                                                  reason: "Attaching a disk image")
+            defer { ProcessInfo.processInfo.endActivity(assertion) }
+            dispatched = true
+            let tool = await plan.attach(fd, alias: alias)
+            record.toolExit = tool.exitCode
+            record.toolSignal = tool.signal
+            record.toolTimedOut = tool.timedOut
+            record.toolOutputDiscarded = tool.discardedStdout + tool.discardedStderr
+            record.phase = .reconciling
+            try store(record)
+            let (observation, attachment) = try await plan.observe(tool, alias: alias)
+            record.observation = observation
+            managedImages[plan.id] = attachment
+            record.phase = .completed
+            record.result = .verified
+        } catch let error as TransactionFailure {
+            record.observation = error.observation
+            record.phase = dispatched || error.unresolved ? .unresolved : .failed
+            record.result = error.result
+        } catch {
+            record.phase = dispatched ? .unresolved : .failed
+            record.result = dispatched ? .outputMismatch : .stageFailed
+        }
+        finalize(record)
+    }
+
+    private func execute(_ plan: ImageCreationPlan) async {
+        guard var record = records[plan.id] else { return }
+        defer {
+            releaseResource(plan.resource, after: plan.id)
+        }
+        guard record.phase == .queued else { return }
+        let transaction: ImageCreationTransaction
+        do {
+            record.phase = .staging
+            record.blockedBy = nil
+            try store(record)
+            transaction = try ImageCreationTransaction(plan: plan)
+        } catch {
+            record.phase = .failed
+            record.result = (error as? TransactionFailure)?.result ?? .stageFailed
+            finalize(record)
+            return
+        }
+        defer { transaction.closeDescriptors() }
+        do {
+            record.phase = .running
+            try store(record)
+            try transaction.revalidate()
+        } catch {
+            transaction.cleanupEmptyStage()
+            record.phase = .failed
+            record.result = (error as? TransactionFailure)?.result ?? .stageFailed
+            finalize(record)
+            return
+        }
+        let assertion = ProcessInfo.processInfo.beginActivity(
+            options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating a disk image"
+        )
+        defer { ProcessInfo.processInfo.endActivity(assertion) }
+        let reply = await transaction.create().run()
+        record.toolExit = reply.exitCode
+        record.toolSignal = reply.signal
+        record.toolTimedOut = reply.timedOut
+        record.toolOutputDiscarded = reply.discardedStdout + reply.discardedStderr
+        record.phase = .reconciling
+        do {
+            try store(record)
+            let result = try await transaction.reconcile(reply)
+            record.observation = result
+            record.phase = .completed
+            record.result = .verified
+        } catch let failure as TransactionFailure {
+            record.observation = failure.observation
+            record.phase = failure.unresolved ? .unresolved : .failed
+            record.result = failure.result
+        } catch {
+            record.phase = .unresolved
+            record.result = .publicationUncertain
+        }
+        finalize(record)
+    }
+
+    private func releaseResource(_ resource: Int32, after id: UUID) {
+        if records[id]?.phase == .unresolved {
+            let blocked = records.values.filter { $0.phase == .queued && $0.directoryIdentity.device == resource }
+            for var item in blocked {
+                item.phase = .failed
+                item.blockedBy = nil
+                item.result = .blockedByUnresolved
+                finalize(item)
+                pending.removeAll { $0.id == item.id }
+            }
+        }
+        activeReservations[id] = nil
+        schedule()
+    }
+
+    private func finalize(_ record: JobRecord) {
+        do {
+            try store(record)
+        } catch {
+            var unknown = record
+            unknown.phase = .unresolved
+            unknown.result = .publicationUncertain
+            records[unknown.id] = unknown
+            publish()
+        }
+    }
+}
+
+private enum PendingOperation {
+    case create(ImageCreationPlan)
+    case attach(ImageAttachmentPlan)
+    case verify(ImageVerifyPlan)
+
+    var id: UUID {
+        switch self {
+        case let .create(plan): plan.id
+        case let .attach(plan): plan.id
+        case let .verify(plan): plan.id
+        }
+    }
+
+    var resource: FileIdentity {
+        switch self {
+        case let .create(plan): plan.directoryIdentity
+        case let .attach(plan): plan.identity
+        case let .verify(plan): plan.attachment.source
+        }
+    }
+
+    func conflicts(with other: Self) -> Bool {
+        guard resource.device == other.resource.device else { return false }
+        // Creation reserves the destination filesystem. Read-only attach and
+        // Verify can share a host while serializing work on the same source.
+        return verb == .createImage || other.verb == .createImage || resource == other.resource
+    }
+
+    var verb: StorageVerb {
+        switch self {
+        case .create: .createImage
+        case .attach: .attachReadOnly
+        case .verify: .verifyAPFSContainer
+        }
+    }
+}

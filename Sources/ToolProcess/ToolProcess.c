@@ -37,7 +37,7 @@ static bool drain(int fd, uint8_t *retained, size_t limit, FPWOutput *output) {
 }
 
 FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interruptible,
-                          uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
+                          int inherited_fd, int child_fd, uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
     FPWToolResult result = {.exit_code = -1};
     int stdout_pipe[2] = {-1, -1}, stderr_pipe[2] = {-1, -1};
     posix_spawn_file_actions_t actions;
@@ -54,6 +54,10 @@ FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interr
         (result.error = posix_spawn_file_actions_addchdir(&actions, "/")) ||
         (result.error = posix_spawnattr_setpgroup(&attrs, 0)) ||
         (result.error = posix_spawnattr_setflags(&attrs, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))) {
+        goto destroy_attrs;
+    }
+    if (inherited_fd >= 0 &&
+        (result.error = posix_spawn_file_actions_adddup2(&actions, inherited_fd, child_fd))) {
         goto destroy_attrs;
     }
     result.error = posix_spawn(&pid, argv[0], &actions, &attrs, (char *const *)argv, environment);

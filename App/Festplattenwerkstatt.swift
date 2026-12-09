@@ -2,10 +2,13 @@ import AppKit
 import OSLog
 import StorageCore
 import SwiftUI
+import UniformTypeIdentifiers
 
 @main
 struct Festplattenwerkstatt: App {
     @State private var browser = BrowserStore()
+    @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
+    private var jobs: JobStore { delegate.jobs }
 
     var body: some Scene {
         WindowGroup("Disks", id: "disks") {
@@ -13,12 +16,70 @@ struct Festplattenwerkstatt: App {
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
+        .commands { StorageCommands() }
 
         WindowGroup("Disk", for: AttachmentID.self) { $target in
             DiskWindow(browser: browser, initialSelection: target)
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
+        WindowGroup("New Disk Image", id: "new-image") {
+            ImageEditor(jobs: jobs)
+        }
+        .defaultSize(width: 610, height: 400)
+
+        WindowGroup("Disk Image", for: URL.self) { $url in
+            if let url { ImageFileWindow(url: url, jobs: jobs) }
+        }
+        .defaultSize(width: 570, height: 380)
+
+        Window("Activity", id: "activity") {
+            ActivityWindow(jobs: jobs)
+        }
+        .defaultSize(width: 620, height: 420)
+
+
+    }
+}
+
+struct StorageCommands: Commands {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some Commands {
+        CommandGroup(after: .newItem) {
+            Button("New Disk Image…") { openWindow(id: "new-image") }
+                .keyboardShortcut("n", modifiers: [.command, .option])
+            Button("Open Image…") {
+                openImage { openWindow(value: $0) }
+            }.keyboardShortcut("o")
+        }
+        CommandGroup(after: .windowArrangement) {
+            Button("Activity") { openWindow(id: "activity") }
+                .keyboardShortcut("0", modifiers: [.command, .option])
+        }
+    }
+}
+
+@MainActor
+func openImage(_ open: @escaping (URL) -> Void) {
+    let panel = NSOpenPanel()
+    panel.title = String(localized: "Open Disk Image")
+    if let type = UTType(filenameExtension: "asif") { panel.allowedContentTypes = [type] }
+    #if DEBUG
+    if let path = ProcessInfo.processInfo.environment["FPW_TEST_SAVE_DIRECTORY"] {
+        panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)
+    }
+    #endif
+    panel.canChooseDirectories = false
+    panel.allowsMultipleSelection = false
+    if let window = NSApp.keyWindow {
+        panel.beginSheetModal(for: window) { response in
+            if response == .OK, let url = panel.url { open(url) }
+        }
+    } else {
+        panel.begin { response in
+            if response == .OK, let url = panel.url { open(url) }
+        }
     }
 }
 
@@ -67,6 +128,18 @@ final class BrowserStore {
     }
 
     func refresh() { Task { await inventory.refresh() } }
+
+    func formattingOptions() async throws -> [FilesystemPersonality] {
+        try await inventory.formattingOptions()
+    }
+
+    func resizeLimits(for id: AttachmentID) async throws -> ResizeLimits {
+        try await inventory.resizeLimits(for: id)
+    }
+
+    func snapshots(for id: AttachmentID) async throws -> [VolumeSnapshot] {
+        try await inventory.snapshots(for: id)
+    }
 
     func details(_ ids: [AttachmentID]) {
         Task {

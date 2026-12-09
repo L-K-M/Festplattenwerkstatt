@@ -1,0 +1,34 @@
+import Foundation
+
+public enum JobDiagnostics {
+    public static func report(records: [JobRecord], build: String, now: Date = Date()) throws -> Data {
+        struct Record: Encodable {
+            let verb: StorageVerb
+            let phase: JobPhase
+            let result: JobResult?
+            let exitCode: Int32?
+            let signal: Int32?
+            let exceededDeadline: Bool?
+            let discardedOutputBytes: UInt64?
+            let checkedVolumesStayedUnmounted: Bool?
+        }
+
+        struct Report: Encodable {
+            let version = 1
+            let osBuild: String
+            let generatedAt: Date
+            let jobs: [Record]
+        }
+
+        let jobs = records.prefix(512).map {
+            Record(verb: $0.verb, phase: $0.phase, result: $0.result, exitCode: $0.toolExit,
+                   signal: $0.toolSignal, exceededDeadline: $0.toolTimedOut,
+                   discardedOutputBytes: $0.toolOutputDiscarded,
+                   checkedVolumesStayedUnmounted: $0.observation?.mountsUnchanged)
+        }
+        let encoder = JSONEncoder()
+        encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
+        encoder.dateEncodingStrategy = .iso8601
+        return try encoder.encode(Report(osBuild: build, generatedAt: now, jobs: jobs))
+    }
+}

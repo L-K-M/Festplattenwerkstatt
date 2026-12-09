@@ -4,6 +4,7 @@ import ToolProcess
 public enum SystemTool: String, Sendable {
     case diskutil = "/usr/sbin/diskutil"
     case hdiutil = "/usr/bin/hdiutil"
+    case fsckAPFS = "/sbin/fsck_apfs"
 }
 
 public struct ToolResult: Sendable {
@@ -44,14 +45,18 @@ public struct ToolSpec: Sendable {
     }
 
     public func run() async -> ToolResult {
+        await run(inheriting: nil, as: nil)
+    }
+
+    func run(inheriting source: Int32?, as child: Int32?) async -> ToolResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: runBlocking())
+                continuation.resume(returning: runBlocking(source: source, child: child))
             }
         }
     }
 
-    private func runBlocking() -> ToolResult {
+    private func runBlocking(source: Int32?, child: Int32?) -> ToolResult {
         let strings = [tool.rawValue] + arguments
         let copies = strings.map { strdup($0) }
         defer { copies.forEach { free($0) } }
@@ -64,7 +69,7 @@ public struct ToolSpec: Sendable {
         var err = Data(count: 64 * 1024)
         let result = out.withUnsafeMutableBytes { outBuffer in
             err.withUnsafeMutableBytes { errBuffer in
-                fpw_run_tool(argv, deadlineMilliseconds, interruptible,
+                fpw_run_tool(argv, deadlineMilliseconds, interruptible, source ?? -1, child ?? -1,
                              outBuffer.bindMemory(to: UInt8.self).baseAddress, outBuffer.count,
                              errBuffer.bindMemory(to: UInt8.self).baseAddress, errBuffer.count)
             }

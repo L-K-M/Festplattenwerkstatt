@@ -7,12 +7,18 @@ public enum ReadError: Error, Equatable {
 
 public enum PlistDecoder {
     public static let maximumBytes = 8 * 1024 * 1024
-    private typealias Dict = [String: Any]
+    typealias Dict = [String: Any]
 
-    private static func dictionary(_ data: Data) throws -> Dict {
+    static func root(_ data: Data) throws -> Any {
         guard data.count <= maximumBytes else { throw ReadError.oversized }
-        guard let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil),
-              let dictionary = parsed as? Dict else { throw ReadError.malformed }
+        guard let parsed = try? PropertyListSerialization.propertyList(from: data, format: nil) else {
+            throw ReadError.malformed
+        }
+        return parsed
+    }
+
+    static func dictionary(_ data: Data) throws -> Dict {
+        guard let dictionary = try root(data) as? Dict else { throw ReadError.malformed }
         return dictionary
     }
 
@@ -30,12 +36,12 @@ public enum PlistDecoder {
         return value
     }
 
-    private static func bytes(_ field: String, _ dict: Dict) -> UInt64? {
+    static func bytes(_ field: String, _ dict: Dict) -> UInt64? {
         guard let value = dict[field] as? NSNumber, CFGetTypeID(value) != CFBooleanGetTypeID() else { return nil }
         return UInt64(value.stringValue)
     }
 
-    private static func flag(_ field: String, _ dict: Dict) -> Bool? {
+    static func flag(_ field: String, _ dict: Dict) -> Bool? {
         guard let value = dict[field] as? NSNumber, CFGetTypeID(value) == CFBooleanGetTypeID() else { return nil }
         return value.boolValue
     }
@@ -159,19 +165,39 @@ public enum PlistDecoder {
         return ImageMetadata(
             format: (row["Image Format"] ?? row["Format"]) as? String,
             logicalBytes: bytes("Total Bytes", sizes),
-            encrypted: encrypted ?? flag("Encrypted", row)
+            encrypted: encrypted ?? flag("Encrypted", row),
+            partitions: (try? children("Partitions", in: row))?.map { partition in
+                ImagePartition(content: partition["content-hint"] as? String,
+                               name: (partition["volume-name"] as? String).flatMap { $0 == "N/A" ? nil : $0 },
+                               logicalBytes: bytes("total-space", partition), usedBytes: bytes("used-space", partition))
+            } ?? []
         )
+    }
+
+    static func createdImagePath(_ data: Data) throws -> String {
+        guard let path = try dictionary(data)["image-path"] as? String, path.hasPrefix("/") else {
+            throw ReadError.missingField("image-path")
+        }
+        return path
     }
 
     public static func attachments(_ data: Data) throws -> [ImageAttachment] {
         try children("images", in: dictionary(data)).compactMap { row in
             guard let path = row["image-path"] as? String, path.hasPrefix("/") else { return nil }
-            let entities = try children("system-entities", in: row).compactMap { entity in
-                (entity["dev-entry"] as? String).flatMap { entry in
-                    entry.hasPrefix("/dev/") ? DiskID(String(entry.dropFirst(5))) : nil
-                }
-            }
+            let entities = try devices(row)
             return ImageAttachment(path: path, entities: entities)
+        }
+    }
+
+    static func attachedDevices(_ data: Data) throws -> [DiskID] {
+        try devices(dictionary(data))
+    }
+
+    private static func devices(_ dict: Dict) throws -> [DiskID] {
+        try children("system-entities", in: dict).compactMap { entity in
+            (entity["dev-entry"] as? String).flatMap { entry in
+                DiskID(entry.hasPrefix("/dev/") ? String(entry.dropFirst(5)) : entry)
+            }
         }
     }
 

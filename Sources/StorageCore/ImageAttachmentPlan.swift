@@ -1,0 +1,107 @@
+import Darwin
+import Foundation
+
+public struct ImageAttachmentPlan: Identifiable, Sendable {
+    public let id: UUID
+    public let source: URL
+    public let identity: FileIdentity
+    public let logicalBytes: UInt64
+    let version: FileVersion
+
+    public static func prepare(source: URL, inspection: ImageFileInspection,
+                               capability: CapabilityContext) throws -> Self {
+        guard capability.access == .developmentQualification,
+              capability.status(for: .attachReadOnly, target: .localASIF) == .qualified,
+              source.isFileURL, source.pathExtension.lowercased() == "asif", !source.path.utf8.contains(0),
+              inspection.metadata.format == ImageFormat.asif.rawValue, inspection.metadata.encrypted == false,
+              let bytes = inspection.metadata.logicalBytes, bytes > 0 else { throw DraftError.unqualifiedCombination }
+        return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes, version: inspection.version)
+    }
+
+    func openSource() throws -> Int32 {
+        let fd = Darwin.open(source.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
+        guard fd >= 0 else { throw TransactionFailure(result: .denied) }
+        do {
+            try validate(fd)
+            return fd
+        } catch {
+            close(fd)
+            throw error
+        }
+    }
+
+    func validate(_ fd: Int32) throws {
+        var info = stat()
+        var current = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
+              FileVersion(info) == version, lstat(source.path, &current) == 0,
+              current.st_mode & S_IFMT == S_IFREG, FileVersion(current) == version else {
+            throw TransactionFailure(result: .destinationChanged)
+        }
+        var fs = statfs()
+        guard fstatfs(fd, &fs) == 0, fs.f_flags & UInt32(MNT_LOCAL) != 0 else {
+            throw TransactionFailure(result: .denied)
+        }
+    }
+
+    func freshAlias(_ fd: Int32) async throws -> Int32 {
+        let images = try await Self.attachments()
+        // The pathname is visible in hdiutil after attachment. Avoid any alias
+        // already in use and corroborate the tool reply with the new device.
+        let child = (64...255).shuffled().first { candidate in
+            candidate != Int(fd) && !images.contains { $0.path == "/dev/fd/\(candidate)" }
+        }
+        guard let child else { throw ReadError.unavailable }
+        let path = "/dev/fd/\(child)"
+        let tool = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", path])
+        let result = try PlistDecoder.image(await tool.run(inheriting: fd, as: Int32(child)).plist())
+        guard result.format == ImageFormat.asif.rawValue, result.logicalBytes == logicalBytes,
+              result.encrypted == false else { throw ReadError.mismatchedIdentity }
+        return Int32(child)
+    }
+
+    static func attachments() async throws -> [ImageAttachment] {
+        try PlistDecoder.attachments(await ToolSpec(.hdiutil, ["info", "-plist"]).run().plist())
+    }
+
+    func attach(_ fd: Int32, alias: Int32) async -> ToolResult {
+        await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
+                                  "--readOnly", "--mountPolicy", "noMount", "/dev/fd/\(alias)"],
+                       milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias)
+    }
+
+    func observe(_ tool: ToolResult, alias: Int32) async throws -> (JobObservation, ManagedImage) {
+        let rows = try await Self.attachments().filter { $0.path == "/dev/fd/\(alias)" }
+        var observation = JobObservation()
+        guard let attached = rows.first, rows.count == 1, let whole = attached.whole else {
+            throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
+        }
+        let detail = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", whole.rawValue]).run().plist())
+        observation.logicalBytes = detail.size
+        observation.attachedDisk = detail.disk
+        let typed = try? PlistDecoder.attachedDevices(tool.plist())
+        guard detail.disk == whole, detail.size == logicalBytes, detail.transport == "Disk Image",
+              detail.writable == false, detail.systemImage == false, detail.internalMedia == false,
+              Set(typed ?? []) == Set(attached.entities) else {
+            throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
+        }
+        guard let registry = MediaRegistry.registryID(for: whole) else {
+            throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
+        }
+        for disk in attached.entities where disk != whole {
+            let volume = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
+            guard volume.disk == disk, volume.mountPoint == nil, volume.mounted != true else {
+                throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
+            }
+        }
+        observation.format = .asif
+        observation.encrypted = false
+        guard MediaRegistry.registryID(for: whole) == registry,
+              try await Self.attachments().contains(attached) else {
+            throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
+        }
+        return (observation, ManagedImage(source: identity, alias: attached.path, disk: whole,
+                                          registryID: registry, logicalBytes: logicalBytes,
+                                          entities: Set(attached.entities)))
+    }
+}

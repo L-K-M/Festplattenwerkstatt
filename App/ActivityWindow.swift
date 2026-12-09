@@ -1,0 +1,222 @@
+import StorageCore
+import SwiftUI
+
+@MainActor
+@Observable
+final class JobStore {
+    let capabilities: CapabilityContext
+    private(set) var records: [JobRecord] = []
+    private(set) var journalUnavailable = false
+    private var executor: OperationExecutor?
+    private var startup: Task<OperationExecutor?, Never>?
+
+    init() {
+        let access: AccessPath
+        #if DEBUG
+        access = ProcessInfo.processInfo.environment["FPW_LOCAL_QUALIFICATION"] == "1"
+            ? .developmentQualification : .distributionAdministrator
+        #else
+        access = .distributionAdministrator
+        #endif
+        capabilities = .current(access: access)
+    }
+
+    var hasStarted: Bool { startup != nil }
+
+    func hasActiveJobs() async -> Bool {
+        guard let executor = await startup?.value else { return false }
+        return await executor.hasActiveJobs
+    }
+
+    func waitForJobs() async {
+        guard let executor = await startup?.value else { return }
+        for await jobs in await executor.updates() {
+            if !jobs.contains(where: { $0.phase.active }) { return }
+        }
+    }
+
+    func start() {
+        guard startup == nil else { return }
+        let home = URL.applicationSupportDirectory
+        var folder = home.appending(path: "Festplattenwerkstatt")
+        #if DEBUG
+        if let path = ProcessInfo.processInfo.environment["FPW_TEST_JOURNAL_DIRECTORY"] {
+            folder = URL(fileURLWithPath: path, isDirectory: true)
+        }
+        #endif
+        let path = folder.appending(path: "Operations.json")
+        let capabilities = capabilities
+        let task = Task.detached(priority: .userInitiated) {
+            try? OperationExecutor(journal: path, capabilities: capabilities)
+        }
+        startup = task
+        Task {
+            guard let executor = await task.value else {
+                journalUnavailable = true
+                return
+            }
+            self.executor = executor
+            for await update in await executor.updates() { records = update }
+        }
+    }
+
+    func submit(_ plan: ImageCreationPlan) async throws {
+        start()
+        guard let executor = await startup?.value else { throw JournalError.invalid }
+        _ = try await executor.submit(plan)
+    }
+
+    func submit(_ plan: ImageAttachmentPlan) async throws {
+        start()
+        guard let executor = await startup?.value else { throw JournalError.invalid }
+        _ = try await executor.submit(plan)
+    }
+
+    func prepareVerify(_ attachment: UUID) async throws -> ImageVerifyPlan {
+        guard let executor = await startup?.value else { throw ReadError.unavailable }
+        return try await executor.prepareVerify(attachmentJob: attachment)
+    }
+
+    func submit(_ plan: ImageVerifyPlan) async throws {
+        guard let executor = await startup?.value else { throw JournalError.invalid }
+        _ = try await executor.submit(plan)
+    }
+
+    func cancel(_ id: UUID) async {
+        if let executor {
+            do { try await executor.cancel(id) }
+            catch { journalUnavailable = true }
+        }
+    }
+}
+
+struct ActivityWindow: View {
+    let jobs: JobStore
+    @State private var diagnostics: Data?
+    @State private var showingDiagnostics = false
+
+    var body: some View {
+        Group {
+            if jobs.journalUnavailable {
+                ContentUnavailableView("Activity Unavailable", systemImage: "exclamationmark.circle",
+                                       description: Text("Check access to the app’s Activity journal."))
+            } else if jobs.records.isEmpty {
+                ContentUnavailableView("No Activity", systemImage: "list.bullet.rectangle",
+                                       description: Text("Disk operations appear here."))
+            } else {
+                List(jobs.records) { record in
+                    DisclosureGroup {
+                        ImageJobSummary(record: record)
+                        if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
+                        if let signal = record.toolSignal, signal != 0 {
+                            LabeledContent("Tool Signal", value: String(signal))
+                        }
+                        if record.toolTimedOut == true { Text("The tool exceeded its expected duration.") }
+                        if let discarded = record.toolOutputDiscarded, discarded > 0 {
+                            LabeledContent("Discarded Output", value: DisplayBytes.exact(discarded))
+                        }
+                        if record.phase == .queued {
+                            Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
+                        }
+                    } label: {
+                        HStack {
+                            VStack(alignment: .leading) {
+                                Text(jobTitle(record.verb))
+                                Text(record.started.formatted(date: .abbreviated, time: .standard))
+                                    .foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                            Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
+                        }
+                    }
+                }
+            }
+        }
+        .frame(minWidth: 475, minHeight: 300)
+        .toolbar {
+            Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
+                diagnostics = try? JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build)
+                showingDiagnostics = diagnostics != nil
+            }
+            .disabled(jobs.records.isEmpty)
+        }
+        .sheet(isPresented: $showingDiagnostics) {
+            if let diagnostics { DiagnosticsExport(data: diagnostics) }
+        }
+        .task { jobs.start() }
+    }
+}
+
+struct ImageJobSummary: View {
+    let record: JobRecord
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            Text(phase(record.phase, verb: record.verb)).font(.headline)
+            if let reason = record.result { Text(result(reason)).foregroundStyle(.secondary) }
+            if let blocker = record.blockedBy { Text("Waiting for job \(blocker.uuidString.prefix(8))") }
+            if let observed = record.observation {
+                if let disk = observed.attachedDisk { LabeledContent("Attached Device", value: disk.rawValue) }
+                if observed.mountsUnchanged == true { Text("All checked volumes remain unmounted.") }
+                if let bytes = observed.logicalBytes { LabeledContent("Logical Size", value: DisplayBytes.exact(bytes)) }
+                if let size = observed.fileLength { LabeledContent("File Length", value: DisplayBytes.exact(UInt64(max(0, size)))) }
+                if let size = observed.allocatedBytes { LabeledContent("Space on Disk", value: DisplayBytes.exact(UInt64(max(0, size)))) }
+            }
+            if record.phase == .unresolved {
+                Text(record.verb == .attachReadOnly ? "Check the disk list for the image before retrying." : "Check the destination and its hidden staging folder before retrying.")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .monospacedDigit()
+    }
+
+    private func result(_ result: JobResult) -> LocalizedStringKey {
+        switch result {
+        case .verified:
+            switch record.verb {
+            case .attachReadOnly: "Image attached read-only with no mounted volumes."
+            case .verifyAPFSContainer: "The APFS checker reported a clean container."
+            default: "Image saved and inspected."
+            }
+        case .destinationChanged: "The destination changed. Choose it again."
+        case .destinationExists: "A file already exists there. Choose a different name."
+        case .noSpace: "The destination is out of space. Choose another disk."
+        case .denied: "The destination denied access. Choose a writable local folder."
+        case .stageFailed: "The private staging folder could not be prepared."
+        case .toolFailed: "The image tool did not complete successfully."
+        case .outputMismatch: "The observed image did not match the plan."
+        case .interrupted: "The app stopped before the result could be verified."
+        case .publicationUncertain: "The app could not confirm publication or record the final state."
+        case .cancelled: "Job cancelled before dispatch."
+        case .attachmentInUse: "Verify needs the same read-only attachment with every volume unmounted."
+        case .checkerInconclusive: "The APFS checker could not establish a clean result."
+        case .blockedByUnresolved: "An unresolved job is holding this disk. Check Activity before retrying."
+        }
+    }
+}
+
+private func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
+    switch phase {
+    case .queued: "Queued"
+    case .staging: "Preparing"
+    case .running:
+        switch verb {
+        case .attachReadOnly: "Attaching"
+        case .verifyAPFSContainer: "Verifying"
+        default: "Creating"
+        }
+    case .reconciling: "Checking Result"
+    case .completed: "Completed"
+    case .failed: "Failed"
+    case .cancelled: "Cancelled"
+    case .unresolved: "Unresolved"
+    }
+}
+
+private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
+    switch verb {
+    case .attachReadOnly: "Attach Read-Only Image"
+    case .verifyAPFSContainer: "Verify APFS Container"
+    default: "Create Disk Image"
+    }
+}
