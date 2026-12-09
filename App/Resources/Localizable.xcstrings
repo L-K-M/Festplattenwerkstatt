@@ -351,6 +351,16 @@
         }
       }
     },
+    "Copy Path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfad kopieren"
+          }
+        }
+      }
+    },
     "Couldn’t Clear Finished Jobs": {
       "localizations": {
         "de": {
@@ -891,6 +901,16 @@
         }
       }
     },
+    "Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Name"
+          }
+        }
+      }
+    },
     "New Disk Image": {
       "localizations": {
         "de": {
@@ -1241,6 +1261,26 @@
         }
       }
     },
+    "Retry": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Reveal the image file in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image-Datei im Finder zeigen"
+          }
+        }
+      }
+    },
     "SMART Status": {
       "localizations": {
         "de": {
@@ -1307,6 +1347,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gemeinsamer freier Speicher"
+          }
+        }
+      }
+    },
+    "Show in Finder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Finder zeigen"
           }
         }
       }
@@ -1387,6 +1437,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sparsebundle"
+          }
+        }
+      }
+    },
+    "Sparse image uses %@ on disk for a file length of %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das dynamische Abbild belegt %@ auf dem Datenträger bei einer Dateilänge von %@."
           }
         }
       }
@@ -1571,6 +1631,16 @@
         }
       }
     },
+    "This image is attached read-only and its volumes are unmounted. Eject it in Disk Utility before moving or deleting the file.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Abbild ist schreibgeschützt verbunden. Seine Volumes sind nicht aktiviert. Wirf es im Festplattendienstprogramm aus, bevor du die Datei verschiebst oder löschst."
+          }
+        }
+      }
+    },
     "Tool Exit Code": {
       "localizations": {
         "de": {
@@ -1631,6 +1701,16 @@
         }
       }
     },
+    "Unnamed": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unbenannt"
+          }
+        }
+      }
+    },
     "Unresolved": {
       "localizations": {
         "de": {
@@ -1647,6 +1727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wirf dieses Image mit den Systemwerkzeugen aus. Festplattenwerkstatt muss vor dem Auswerfen einen Laufwerkstausch sicher erkennen können."
+          }
+        }
+      }
+    },
+    "Used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegt"
           }
         }
       }
