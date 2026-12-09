@@ -42,6 +42,7 @@ public actor Inventory {
     private var refreshQueued = false
     private var refreshRunning = false
     private var details: [AttachmentID: Task<Void, Never>] = [:]
+    private var invalidatedDetails: Set<AttachmentID> = []
     private var queuedDetails: Set<AttachmentID> = []
     private var requestedDetails: Set<AttachmentID> = []
 
@@ -93,6 +94,7 @@ public actor Inventory {
             }
             apply(event, to: &node)
             snapshot.nodes[event.disk] = node
+            if details[node.id] != nil { invalidatedDetails.insert(node.id) }
             if requestedDetails.contains(where: { $0.generation == node.id.generation }) {
                 requestDetail(node.id)
             }
@@ -256,23 +258,21 @@ public actor Inventory {
             guard details[id] == nil else { continue }
             queuedDetails.remove(id)
             guard let node = snapshot.node(id) else { continue }
-            let epoch = eventRevision
             details[id] = Task {
                 let data = try? await read(ToolSpec(.diskutil, ["info", "-plist", id.disk.rawValue]))
                 let detail = data.flatMap { try? PlistDecoder.detail($0) }
-                finishDetail(detail, id: node.id, epoch: epoch)
+                finishDetail(detail, id: node.id)
             }
         }
     }
 
-    private func finishDetail(_ detail: DiskDetail?, id: AttachmentID, epoch: UInt64) {
+    private func finishDetail(_ detail: DiskDetail?, id: AttachmentID) {
         details[id] = nil
+        let wasInvalidated = invalidatedDetails.remove(id) != nil
         defer { pumpDetails() }
-        guard var node = snapshot.node(id) else { return }
-        guard epoch == eventRevision else {
-            queuedDetails.insert(node.id)
-            return
-        }
+        // A newer event already queued a read for this attachment. A removal
+        // or replacement invalidates the generation even without such a read.
+        guard !wasInvalidated, var node = snapshot.node(id) else { return }
         if let detail, detail.disk == id.disk {
             node.detail = .observed(detail, Date())
             if let name = detail.name { node.name = name }

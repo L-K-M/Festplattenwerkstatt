@@ -29,6 +29,32 @@ private actor DeferredProbe {
 }
 
 struct InventoryTests {
+    @Test func unrelatedEventsDoNotInvalidateInFlightDetails() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { try await probe.read($0) })
+        let disk = DiskID("disk43")!
+        let other = DiskID("disk44")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let attachment = try #require(await updates.next()?.nodes[disk]?.id)
+        await inventory.requestDetail(attachment)
+        try await probe.waitForProbe()
+        await inventory.receive(MediaEvent(kind: .appeared, disk: other, registryEntry: 44, whole: true))
+        try await probe.complete(disk, name: "Ready", mount: "/Volumes/Ready")
+
+        for _ in 0..<100 {
+            var current = await inventory.updates().makeAsyncIterator()
+            if let snapshot = await current.next(), let node = snapshot.node(attachment),
+               case let .observed(detail, _) = node.detail {
+                #expect(detail.mountPoint == "/Volumes/Ready")
+                #expect(snapshot.nodes[other] != nil)
+                return
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        Issue.record("An unrelated event prevented the detail from being published")
+    }
+
     @Test func lateDetailsCannotReplaceANewerMountEventOrReusedBSDIdentifier() async throws {
         let probe = DeferredProbe()
         let inventory = Inventory(read: { try await probe.read($0) })
