@@ -130,8 +130,15 @@ public actor OperationExecutor {
         }
         let hadActive = all.contains(where: { $0.phase.active })
         for index in all.indices where all[index].phase.active {
-            all[index].phase = .unresolved
-            all[index].result = .interrupted
+            // Dispatch requires the running record to be saved first. A
+            // durable queued record never reached the tool.
+            if all[index].phase == .queued {
+                all[index].phase = .cancelled
+                all[index].result = .cancelled
+            } else {
+                all[index].phase = .unresolved
+                all[index].result = .interrupted
+            }
             all[index].blockedBy = nil
         }
         records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
@@ -261,6 +268,7 @@ public actor OperationExecutor {
         record.blockedBy = nil
         try store(record)
         pending.removeAll { $0.id == id }
+        schedule()
     }
 
     private func schedule() {
