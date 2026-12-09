@@ -99,8 +99,7 @@ struct ImageFileWindow: View {
             }
             .help("Reveal the image file in Finder")
             Button("Copy Path", systemImage: "doc.on.doc") {
-                NSPasteboard.general.clearContents()
-                NSPasteboard.general.setString(url.path, forType: .string)
+                DiskClipboard.copy(url.path)
             }
             Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
         }

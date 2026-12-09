@@ -7,6 +7,8 @@ struct DiskWindow: View {
     @State private var selection: AttachmentID?
     @State private var lastName: String?
     @State private var expanded: Set<AttachmentID> = []
+    @State private var collapsedMatches: Set<AttachmentID> = []
+    @State private var search = ""
     @Environment(\.openWindow) private var openWindow
 
     init(browser: BrowserStore, initialSelection: AttachmentID?) {
@@ -22,28 +24,78 @@ struct DiskWindow: View {
             .mapValues { $0.sorted { $0.disk < $1.disk } }
     }
 
-    var body: some View {
-        NavigationSplitView {
-            List(selection: $selection) {
-                let branches = children
-                let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
-                ForEach(DiskCategory.allCases) { category in
-                    if let nodes = classified[category], !nodes.isEmpty {
-                        Section(category.title) {
-                            ForEach(nodes) { node in
-                                DiskBranch(node: node, children: branches, expanded: $expanded) {
-                                    openWindow(value: $0)
-                                } displayName: {
-                                    snapshot.displayName(for: $0)
+    private var visible: Set<DiskID>? {
+        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return nil }
+
+        var matches: Set<DiskID> = []
+        for node in snapshot.nodes.values
+        where snapshot.displayName(for: node).localizedCaseInsensitiveContains(query)
+            || node.disk.rawValue.localizedCaseInsensitiveContains(query) {
+            matches.formUnion(snapshot.ancestors(of: node).map(\.disk))
+        }
+        return matches
+    }
+
+    private var sidebar: some View {
+        let filter = visible
+        let branches = children
+        let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
+        let expansion = filter == nil ? $expanded : Binding(
+            get: { Set(snapshot.nodes.values.map(\.id)).subtracting(collapsedMatches) },
+            set: { collapsedMatches = Set(snapshot.nodes.values.map(\.id)).subtracting($0) }
+        )
+        return VStack(spacing: 0) {
+            if !snapshot.roots.isEmpty || filter != nil {
+                HStack(spacing: 6) {
+                    Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
+                    TextField("Filter Disks", text: $search)
+                        .textFieldStyle(.plain)
+                        .accessibilityIdentifier("disk-filter")
+                    if !search.isEmpty {
+                        Button("Clear Filter", systemImage: "xmark.circle.fill") { search = "" }
+                            .labelStyle(.iconOnly)
+                            .buttonStyle(.plain)
+                            .help("Clear Filter")
+                    }
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+            }
+            if filter?.isEmpty == true {
+                ContentUnavailableView.search(text: search)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                List(selection: $selection) {
+                    ForEach(DiskCategory.allCases) { category in
+                        if let nodes = classified[category]?.filter({ filter?.contains($0.disk) ?? true }), !nodes.isEmpty {
+                            Section(category.title) {
+                                ForEach(nodes) { node in
+                                    DiskBranch(node: node, children: branches, expanded: expansion,
+                                               snapshot: snapshot, visible: filter) { openWindow(value: $0) }
                                 }
                             }
                         }
                     }
                 }
+                .accessibilityIdentifier("disk-outline")
+                .listStyle(.sidebar)
             }
-            .accessibilityIdentifier("disk-outline")
-            .listStyle(.sidebar)
-            .navigationSplitViewColumnWidth(min: 218, ideal: 285, max: 375)
+            if let readAt = snapshot.readAt, !snapshot.scanning {
+                Text("Updated \(readAt.formatted(date: .omitted, time: .standard))")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .padding(.vertical, 4)
+                    .frame(maxWidth: .infinity)
+                    .background(.bar)
+            }
+        }
+        .navigationSplitViewColumnWidth(min: 218, ideal: 285, max: 375)
+    }
+
+    var body: some View {
+        NavigationSplitView {
+            sidebar
         } detail: {
             Group {
                 if let selected {
@@ -59,7 +111,9 @@ struct DiskWindow: View {
                     ContentUnavailableView(
                         snapshot.incomplete ? "Inventory Incomplete" : "No Disks",
                         systemImage: "externaldrive",
-                        description: Text("Refresh to check for connected media.")
+                        description: Text(snapshot.incomplete
+                            ? "Refresh to check for connected media."
+                            : "Connect a drive or open a disk image.")
                     )
                     .overlay(alignment: .bottom) {
                         HStack {
@@ -86,19 +140,35 @@ struct DiskWindow: View {
         .toolbar {
             ToolbarItemGroup {
                 DiskActions(node: selected, browser: browser)
-                Button("New Disk Image", systemImage: "plus") { openWindow(id: "new-image") }
-                Button("Open Image", systemImage: "folder") { openImage { openWindow(value: $0) } }
+                    .help("Show available and qualified disk actions")
+                if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
+                Menu("Add", systemImage: "plus") {
+                    Button("New Disk Image…") { openWindow(id: "new-image") }
+                        .help("Create a blank disk image")
+                    Button("Open Image…") { openImage { openWindow(value: $0) } }
+                        .help("Inspect a disk image file")
+                }
+                .help("Create or open a disk image")
                 Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
+                    .help("Show disk operations")
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
                     if let selected { openWindow(value: selected.id) }
                 }
                 .disabled(selected == nil)
-                Button("Refresh", systemImage: "arrow.clockwise") {
-                    browser.refresh()
-                    requestDetails()
+                .help("Open the selected disk in its own window")
+                Button(action: refresh) {
+                    if snapshot.scanning || snapshot.refreshing {
+                        ProgressView().controlSize(.small)
+                    } else {
+                        Label("Refresh", systemImage: "arrow.clockwise")
+                    }
                 }
+                .accessibilityLabel("Refresh")
+                .help("Refresh the disk list")
             }
         }
+        .focusedSceneValue(\.refreshDisks, refresh)
+        .onChange(of: search) { collapsedMatches = [] }
         .onChange(of: snapshot.revision, initial: true) {
             if selection == nil, !snapshot.scanning, let root = snapshot.roots.first(where: { $0.kind == .device }) {
                 Task { @MainActor in
@@ -111,13 +181,13 @@ struct DiskWindow: View {
         .onChange(of: selection, initial: true) {
             guard let selected else { return }
             lastName = snapshot.displayName(for: selected)
-            expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
+            if visible == nil { expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id)) }
             requestDetails()
         }
     }
 
     private func category(for node: DiskNode) -> DiskCategory {
-        if node.detail.value?.transport == "Disk Image" || snapshot.images.contains(where: { $0.whole == node.disk }) {
+        if snapshot.isDiskImage(node) {
             return .images
         }
         switch node.detail.value?.internalMedia {
@@ -125,6 +195,11 @@ struct DiskWindow: View {
         case false?: return .externalDevices
         case nil: return .devices
         }
+    }
+
+    private func refresh() {
+        browser.refresh()
+        requestDetails()
     }
 
     private func requestDetails() {
@@ -155,12 +230,15 @@ private struct DiskBranch: View {
     let node: DiskNode
     let children: [DiskID: [DiskNode]]
     @Binding var expanded: Set<AttachmentID>
+    let snapshot: InventorySnapshot
+    let visible: Set<DiskID>?
     let openDisk: (AttachmentID) -> Void
-    let displayName: (DiskNode) -> String
     var path: Set<DiskID> = []
 
     var body: some View {
-        let branches = children[node.disk, default: []].filter { $0.disk != node.disk && !path.contains($0.disk) }
+        let branches = children[node.disk, default: []].filter {
+            $0.disk != node.disk && !path.contains($0.disk) && (visible?.contains($0.disk) ?? true)
+        }
         Group {
             if branches.isEmpty {
                 row
@@ -170,30 +248,58 @@ private struct DiskBranch: View {
                     set: { if $0 { expanded.insert(node.id) } else { expanded.remove(node.id) } }
                 )) {
                     ForEach(branches) { child in
-                        DiskBranch(node: child, children: children, expanded: $expanded,
-                                   openDisk: openDisk, displayName: displayName, path: path.union([node.disk]))
+                        DiskBranch(node: child, children: children, expanded: $expanded, snapshot: snapshot,
+                                   visible: visible, openDisk: openDisk, path: path.union([node.disk]))
                     }
                 } label: { row }
             }
         }
         .tag(node.id)
         .accessibilityIdentifier(node.disk.rawValue)
-        .contextMenu { Button("Open in New Window") { openDisk(node.id) } }
+        .contextMenu {
+            Button("Open in New Window") { openDisk(node.id) }
+            Divider()
+            Button("Copy Device Identifier") { DiskClipboard.copy(node.disk.rawValue) }
+            Button("Copy Name") { DiskClipboard.copy(snapshot.displayName(for: node)) }
+        }
     }
 
     private var row: some View {
-        let name = displayName(node)
+        let name = snapshot.displayName(for: node)
+        let caption = subtitle
         return Label {
             VStack(alignment: .leading, spacing: 2) {
                 Text(name).lineLimit(1)
-                if let size = node.size, node.kind != .volume {
-                    Text(DisplayBytes.short(size)).font(.caption).monospacedDigit().foregroundStyle(.secondary)
+                if let caption {
+                    Text(caption).font(.caption).monospacedDigit().foregroundStyle(.secondary).lineLimit(1)
                 }
             }
         } icon: {
-            Image(systemName: node.kind == .device ? "externaldrive" : "internaldrive")
+            Image(systemName: snapshot.symbol(for: node))
         }
         .help(name)
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel(Text(name))
+        .accessibilityValue(Text([node.kind.displayName, caption].compactMap { $0 }.joined(separator: ", ")))
+    }
+
+    private var subtitle: String? {
+        var parts: [String] = []
+        if node.kind == .volume {
+            if node.locked == true {
+                parts.append(String(localized: "Locked"))
+            } else if let mounted = node.detail.value?.mounted {
+                parts.append(mounted ? String(localized: "Mounted") : String(localized: "Unmounted"))
+            }
+            if let content = node.detail.value?.filesystem ?? node.content, !content.isEmpty { parts.append(content) }
+            if let used = node.used { parts.append(String(localized: "\(DisplayBytes.short(used)) used")) }
+        } else {
+            if let size = node.size { parts.append(DisplayBytes.short(size)) }
+            if node.kind == .device, let transport = node.detail.value?.transport, !snapshot.isDiskImage(node) {
+                parts.append(transport)
+            }
+        }
+        return parts.isEmpty ? nil : parts.joined(separator: ", ")
     }
 }
 

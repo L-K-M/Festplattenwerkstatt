@@ -42,7 +42,12 @@ struct Festplattenwerkstatt: App {
     }
 }
 
+extension FocusedValues {
+    @Entry var refreshDisks: (@MainActor () -> Void)?
+}
+
 struct StorageCommands: Commands {
+    @FocusedValue(\.refreshDisks) private var refreshDisks
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -52,6 +57,11 @@ struct StorageCommands: Commands {
             Button("Open Image…") {
                 openImage { openWindow(value: $0) }
             }.keyboardShortcut("o")
+        }
+        CommandMenu("Disk") {
+            Button("Refresh Disks") { refreshDisks?() }
+                .keyboardShortcut("r")
+                .disabled(refreshDisks == nil)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Activity") { openWindow(id: "activity") }

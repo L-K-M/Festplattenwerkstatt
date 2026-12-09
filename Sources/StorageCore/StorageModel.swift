@@ -176,6 +176,8 @@ public struct InventorySnapshot: Sendable {
     public var capacities: [DiskID: SharedCapacity] = [:]
     public var images: [ImageAttachment] = []
     public var scanning = true
+    public internal(set) var refreshing = false
+    public internal(set) var readAt: Date?
     public var incomplete = false
 
     public init() {}
