@@ -41,7 +41,7 @@ public struct ToolSpec: Sendable {
     public let maximumOutputBytes: Int
 
     public init(_ tool: SystemTool, _ arguments: [String], milliseconds: Int32 = 5_000,
-                interruptible: Bool = true, maximumOutputBytes: Int = 256 * 1024) {
+                interruptible: Bool = true, maximumOutputBytes: Int = 1024 * 1024) {
         self.tool = tool
         self.arguments = arguments
         self.deadlineMilliseconds = milliseconds
