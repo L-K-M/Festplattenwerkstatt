@@ -13,13 +13,25 @@ struct DiskInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(snapshot.ancestors(of: node).map(\.name).joined(separator: " › "))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .textSelection(.enabled)
-                Text(node.name)
-                    .font(.largeTitle.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .textSelection(.enabled)
+                let ancestors = snapshot.ancestors(of: node)
+                let attachment = snapshot.images.first { $0.whole == ancestors.first?.disk }
+                VStack(alignment: .leading, spacing: 5) {
+                    ancestry(ancestors.dropLast())
+                    Text(snapshot.displayName(for: node))
+                        .font(.largeTitle.weight(.semibold))
+                        .accessibilityAddTraits(.isHeader)
+                        .textSelection(.enabled)
+                    Label(node.kind.displayName, systemImage: snapshot.symbol(for: node))
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                    if let size = node.size, node.kind == .device {
+                        Text(DisplayBytes.short(size))
+                            .font(.title3.monospacedDigit())
+                            .foregroundStyle(.secondary)
+                            .accessibilityLabel("Capacity")
+                            .accessibilityValue(DisplayBytes.short(size))
+                    }
+                }
                 if snapshot.incomplete {
                     Label("Some disk information is unavailable. Refresh to retry.", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.secondary)
@@ -27,7 +39,11 @@ struct DiskInspector: View {
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                     field("Device Identifier", node.disk.rawValue)
                     if let size = node.size { field("Capacity", DisplayBytes.exact(size)) }
-                    if let content = node.content, !content.isEmpty { field("Format", content) }
+                    if let scheme = partitionScheme {
+                        field("Partition Map", scheme)
+                    } else if let format = node.detail.value?.filesystem ?? node.content, !format.isEmpty {
+                        field("Format", format)
+                    }
                     if let used = node.used { field("Volume Used", DisplayBytes.exact(used)) }
                     if let quota = node.quota { field("Quota", quota == 0 ? String(localized: "None") : DisplayBytes.exact(quota)) }
                     if let reserve = node.reserve { field("Reserve", reserve == 0 ? String(localized: "None") : DisplayBytes.exact(reserve)) }
@@ -35,18 +51,32 @@ struct DiskInspector: View {
                     if let detail = node.detail.value {
                         if let transport = detail.transport { field("Connection", transport) }
                         if let mount = detail.mountPoint { field("Mount Point", mount) }
-                        else if detail.mounted == false { field("Mount State", String(localized: "Unmounted")) }
+                        else if node.kind == .volume || detail.filesystem != nil, detail.mounted == false {
+                            field("Mount State", String(localized: "Unmounted"))
+                        }
                         if let location = detail.location { field("Location", location) }
                         if let serial = detail.serial { field("Serial Suffix", String(serial.suffix(8))) }
+                        if let ejectable = detail.ejectable { field("Ejectable", yesNo(ejectable)) }
+                        if let writable = detail.writable { field("Writable", yesNo(writable)) }
+                        if detail.systemImage == true { field("System Image", yesNo(true)) }
+                    }
+                    let mediaUUID = node.detail.value?.mediaUUID ?? node.mediaUUID
+                    if let mediaUUID { field("Media UUID", mediaUUID) }
+                    if let volumeUUID = node.detail.value?.volumeUUID, volumeUUID != mediaUUID {
+                        field("Volume UUID", volumeUUID)
                     }
                     if node.locked == true { field("Encryption", String(localized: "Locked")) }
-                    if let attached = snapshot.images.first(where: { $0.whole == snapshot.ancestors(of: node).first?.disk }) {
+                    if let attached = attachment {
                         if !attached.path.hasPrefix("/dev/fd/") { field("Backing File", attached.path) }
                         else { field("Attachment", String(localized: "Opened from a file descriptor")) }
                     }
-                    if node.kind == .device {
+                    if node.kind == .device, attachment == nil, node.detail.value?.transport != "Disk Image" {
                         field("SMART Status", node.detail.value?.health ?? String(localized: "Unavailable"))
                     }
+                }
+                if node.kind == .volume, let used = node.used, let quota = node.quota, quota > 0 {
+                    CapacityBar(used: used, total: quota,
+                                caption: String(localized: "\(DisplayBytes.short(used)) of \(DisplayBytes.short(quota)) used"))
                 }
                 if let capacity = snapshot.sharedCapacity(for: node) { container(capacity) }
                 partitionMap
@@ -56,6 +86,43 @@ struct DiskInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+    }
+
+    @ViewBuilder
+    private func ancestry(_ parents: ArraySlice<DiskNode>) -> some View {
+        if !parents.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(parents) { parent in
+                        Button(snapshot.displayName(for: parent)) { select(parent.id) }
+                            .buttonStyle(.link)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .fixedSize()
+
+                Menu("Enclosing Disks") {
+                    ForEach(parents) { parent in
+                        Button(snapshot.displayName(for: parent)) { select(parent.id) }
+                    }
+                }
+                .fixedSize()
+            }
+            .font(.subheadline)
+        }
+    }
+
+    private var partitionScheme: String? {
+        guard node.kind == .device else { return nil }
+        switch node.content {
+        case "GUID_partition_scheme": return String(localized: "GUID Partition Table")
+        case "FDisk_partition_scheme": return String(localized: "Master Boot Record")
+        case "Apple_partition_scheme": return String(localized: "Apple Partition Map")
+        default: return nil
+        }
     }
 
     private var snapshotSection: some View {
@@ -82,10 +149,30 @@ struct DiskInspector: View {
                 if let snapshots {
                     if snapshots.isEmpty { Text("No Snapshots").foregroundStyle(.secondary) }
                     ForEach(snapshots) { snapshot in
-                        Text(snapshot.name).textSelection(.enabled)
+                        HStack(spacing: 8) {
+                            Text(snapshot.name).textSelection(.enabled)
+                            if let transaction = snapshot.transaction {
+                                Text("#\(transaction)").monospacedDigit().foregroundStyle(.secondary)
+                            }
+                            if snapshot.purgeable == true {
+                                Text("Purgeable").font(.caption).foregroundStyle(.secondary)
+                            }
+                            Spacer()
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private func partitionColor(_ content: String?) -> Color {
+        switch content {
+        case let value where value?.contains("APFS") == true: return .blue
+        case let value where value?.contains("EFI") == true: return .gray
+        case let value where value?.contains("Microsoft") == true: return .orange
+        case let value where value?.contains("HFS") == true: return .green
+        case let value where value?.contains("CoreStorage") == true: return .purple
+        default: return Color(nsColor: .separatorColor)
         }
     }
 
@@ -94,6 +181,10 @@ struct DiskInspector: View {
             Text(name).foregroundStyle(.secondary)
             Text(value).monospacedDigit().textSelection(.enabled)
         }
+    }
+
+    private func yesNo(_ value: Bool) -> String {
+        value ? String(localized: "Yes") : String(localized: "No")
     }
 
     private func container(_ capacity: SharedCapacity) -> some View {
@@ -110,6 +201,10 @@ struct DiskInspector: View {
                 if let container = snapshot.nodes[capacity.container], !container.stores.isEmpty {
                     field("Physical Stores", container.stores.map(\.rawValue).joined(separator: ", "))
                 }
+            }
+            if let ceiling = capacity.ceiling, let free = capacity.free, ceiling > 0, free <= ceiling {
+                CapacityBar(used: ceiling - free, total: ceiling,
+                            caption: String(localized: "\(DisplayBytes.short(ceiling - free)) used, \(DisplayBytes.short(free)) free"))
             }
             if let group = node.volumeGroup {
                 ForEach(snapshot.nodes.values.filter { $0.volumeGroup == group && $0.id != node.id }
@@ -145,14 +240,28 @@ struct DiskInspector: View {
                                 let width = Double(length) / Double(size) * proxy.size.width
                                 let x = Double(offset) / Double(size) * proxy.size.width
                                 Button { select(partition.id) } label: {
+                                    let color = partitionColor(partition.content)
                                     Rectangle()
-                                        .fill(partition.id == node.id ? Color.accentColor : Color(nsColor: .separatorColor))
-                                        .overlay(Rectangle().strokeBorder(.primary, lineWidth: partition.id == node.id ? 2 : 0.5))
+                                        .fill(color.opacity(0.2))
+                                        .overlay(Rectangle().strokeBorder(
+                                            partition.id == node.id ? Color.primary : color,
+                                            lineWidth: partition.id == node.id ? 2 : 1
+                                        ))
+                                        .overlay {
+                                            if width > 64 {
+                                                Text(partition.name)
+                                                    .font(.caption2)
+                                                    .lineLimit(1)
+                                                    .padding(.horizontal, 4)
+                                                    .foregroundStyle(.primary)
+                                            }
+                                        }
                                         .frame(width: width, height: 22)
+                                        .clipped()
                                 }
                                 .buttonStyle(.plain)
                                 .offset(x: x)
-                                .help(partition.name)
+                                .help(partition.content.map { "\(partition.name) — \($0)" } ?? partition.name)
                             }
                         }
                     }
@@ -168,7 +277,18 @@ struct DiskInspector: View {
                     Divider()
                     ForEach(partitions) { partition in
                         GridRow {
-                            Button(partition.name) { select(partition.id) }.buttonStyle(.link)
+                            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                                Circle()
+                                    .fill(partitionColor(partition.content))
+                                    .frame(width: 7, height: 7)
+                                    .accessibilityHidden(true)
+                                VStack(alignment: .leading, spacing: 2) {
+                                    Button(partition.name) { select(partition.id) }.buttonStyle(.link)
+                                    if let content = partition.content {
+                                        Text(content).font(.caption).foregroundStyle(.secondary)
+                                    }
+                                }
+                            }
                             Text(partition.detail.value?.offset.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                             Text(partition.size.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                         }
@@ -177,5 +297,32 @@ struct DiskInspector: View {
                 }
             }
         }
+    }
+}
+
+private struct CapacityBar: View {
+    let used: UInt64
+    let total: UInt64
+    let caption: String
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 5) {
+            GeometryReader { proxy in
+                ZStack(alignment: .leading) {
+                    Capsule().fill(.quaternary)
+                    Capsule().fill(Color.accentColor).frame(width: proxy.size.width * fraction)
+                }
+            }
+            .frame(height: 8)
+            Text(caption).font(.caption).foregroundStyle(.secondary).monospacedDigit()
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(Text(caption))
+        .accessibilityValue(Text("\(Int(fraction * 100))%"))
+    }
+
+    private var fraction: Double {
+        guard total > 0 else { return 0 }
+        return min(1, max(0, Double(used) / Double(total)))
     }
 }
