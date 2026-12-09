@@ -13,9 +13,7 @@ struct DiskInspector: View {
     var body: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                Text(snapshot.ancestors(of: node).map(\.name).joined(separator: " › "))
-                    .font(.subheadline).foregroundStyle(.secondary)
-                    .textSelection(.enabled)
+                ancestry
                 Text(node.name)
                     .font(.largeTitle.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
@@ -56,6 +54,34 @@ struct DiskInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+    }
+
+    @ViewBuilder
+    private var ancestry: some View {
+        let parents = snapshot.ancestors(of: node).dropLast()
+        if !parents.isEmpty {
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 6) {
+                    ForEach(parents) { parent in
+                        Button(parent.name) { select(parent.id) }
+                            .buttonStyle(.link)
+                        Image(systemName: "chevron.forward")
+                            .font(.caption2)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                    }
+                }
+                .fixedSize()
+
+                Menu("Enclosing Disks") {
+                    ForEach(parents) { parent in
+                        Button(parent.name) { select(parent.id) }
+                    }
+                }
+                .fixedSize()
+            }
+            .font(.subheadline)
+        }
     }
 
     private var snapshotSection: some View {

@@ -491,6 +491,16 @@
         }
       }
     },
+    "Enclosing Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Übergeordnete Datenträger"
+          }
+        }
+      }
+    },
     "Encrypted": {
       "localizations": {
         "de": {
