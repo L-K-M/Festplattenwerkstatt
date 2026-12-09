@@ -87,11 +87,12 @@ struct InventoryTests {
             guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
             return try await probe.suspend()
         })
-        let updates = await inventory.updates()
-        var current = updates.makeAsyncIterator()
-        #expect(await current.next()?.refreshing == false)
+        var before = await inventory.updates().makeAsyncIterator()
+        #expect(await before.next()?.refreshing == false)
         await inventory.refresh()
-        #expect(await current.next()?.refreshing == true)
+        var during = await inventory.updates().makeAsyncIterator()
+        #expect(await during.next()?.refreshing == true)
+        let updates = await inventory.updates()
         try await probe.waitForProbe()
         try await probe.complete(Data())
 
