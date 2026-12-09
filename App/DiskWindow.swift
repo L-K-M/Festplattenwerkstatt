@@ -57,7 +57,7 @@ struct DiskWindow: View {
                     ContentUnavailableView(
                         snapshot.incomplete ? "Inventory Incomplete" : "No Disks",
                         systemImage: "externaldrive",
-                        description: Text("Refresh to check for connected media.")
+                        description: Text("Connect a drive or open a disk image. This build browses and inspects disks and creates ASIF images; other operations stay disabled until they qualify.")
                     )
                     .overlay(alignment: .bottom) {
                         HStack {
@@ -83,8 +83,10 @@ struct DiskWindow: View {
         .toolbar {
             ToolbarItemGroup {
                 DiskActions(node: selected, browser: browser)
-                Button("New Disk Image", systemImage: "plus") { openWindow(id: "new-image") }
-                Button("Open Image", systemImage: "folder") { openImage { openWindow(value: $0) } }
+                Menu("Add", systemImage: "plus") {
+                    Button("New Disk Image…") { openWindow(id: "new-image") }
+                    Button("Open Image…") { openImage { openWindow(value: $0) } }
+                }
                 Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
                     if let selected { openWindow(value: selected.id) }

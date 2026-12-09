@@ -58,6 +58,9 @@ public struct CapabilityContext: Sendable {
         if verb == .inspect { return build == "26A434" ? .qualified : .untested }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
         guard build == "26A434", target == .localASIF else { return .untested }
+        // Shell entries record disposable-harness evidence. The app only uses
+        // the distribution access paths constructed above, so a shell
+        // "qualified" entry never enables an app command by itself.
         switch (verb, access) {
         case (.createImage, .developmentQualification), (.attachReadOnly, .developmentQualification), (.verifyAPFSContainer, .developmentQualification):
             // Developer qualification uses a private stage and exclusive publication.
