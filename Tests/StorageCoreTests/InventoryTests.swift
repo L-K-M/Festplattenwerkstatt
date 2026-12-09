@@ -61,7 +61,7 @@ struct InventoryTests {
 
         let observed = await withTaskGroup(of: DiskNode?.self) { group in
             group.addTask {
-                for await update in updates where !update.capacities.isEmpty && !update.incomplete {
+                for await update in updates where update.readAt != nil && !update.refreshing {
                     return update.nodes[volumeID]
                 }
                 return nil
@@ -79,6 +79,36 @@ struct InventoryTests {
         #expect(volume.content == "APFS")
         #expect(volume.used == 24_576)
         #expect(volume.container == DiskID("disk71"))
+    }
+
+    @Test func failedRefreshPublishesBusyStateWithoutClaimingFreshData() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
+            return try await probe.suspend()
+        })
+        let updates = await inventory.updates()
+        var current = updates.makeAsyncIterator()
+        #expect(await current.next()?.refreshing == false)
+        await inventory.refresh()
+        #expect(await current.next()?.refreshing == true)
+        try await probe.waitForProbe()
+        try await probe.complete(Data())
+
+        let final = await withTaskGroup(of: InventorySnapshot?.self) { group in
+            group.addTask {
+                for await update in updates where !update.refreshing && update.incomplete { return update }
+                return nil
+            }
+            group.addTask {
+                try? await Task.sleep(for: .seconds(2))
+                return nil
+            }
+            let first = await group.next() ?? nil
+            group.cancelAll()
+            return first
+        }
+        #expect(try #require(final).readAt == nil)
     }
 
     @Test func staleDisappearanceDoesNotInvalidateBulkDiscovery() async throws {
