@@ -102,8 +102,14 @@ struct ImageFileWindow: View {
         .task(id: revision) {
             failed = false
             observation = nil
-            do { observation = try await ImageFileInspection.read(url) }
-            catch { failed = true }
+            do {
+                let inspection = try await ImageFileInspection.read(url)
+                guard !Task.isCancelled else { return }
+                observation = inspection
+            } catch {
+                guard !Task.isCancelled else { return }
+                failed = true
+            }
         }
     }
     private var record: JobRecord? { jobs.records.first { $0.id == job } }
