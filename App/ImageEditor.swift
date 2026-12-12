@@ -71,10 +71,6 @@ struct ImageEditor: View {
                             Text("Raw Image").tag(ImageFormat.raw).disabled(!jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem))
                             Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
                         }
-                        if draft.format == .sparseBundle {
-                            Text("Only Apple Sparse Image (ASIF) is qualified on this build.")
-                                .font(.callout).foregroundStyle(.secondary)
-                        }
                         Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
                             Text("APFS").tag(ImageFilesystem.apfs)
                             Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)
@@ -101,6 +97,10 @@ struct ImageEditor: View {
                     if let record {
                         ImageJobSummary(record: record)
                             .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    if createQualified {
+                        Text("Sparse Bundle, ExFAT and MS-DOS are unavailable until their output can be verified.")
+                            .font(.callout).foregroundStyle(.secondary)
                     }
                     if draft.format == .asif {
                         Text("A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.")

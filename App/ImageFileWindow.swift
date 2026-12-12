@@ -21,6 +21,7 @@ struct ImageFileWindow: View {
     @State private var window: NSWindow?
     @State private var conversion: ImageCreationPlan?
     @State private var submitted: ImageCreationPlan?
+    @State private var submittingConversion = false
     @State private var choosingDestination = false
     @State private var conversionFailed = false
 
@@ -123,13 +124,10 @@ struct ImageFileWindow: View {
                 } else if !canAttach {
                     Text("Read-only attachment needs qualification for this macOS build and app signing path.")
                         .font(.callout).foregroundStyle(.secondary)
-                } else if inspection.observation?.metadata.format == ImageFormat.raw.rawValue {
-                    Text("RAW images can be inspected here. Choose an ASIF for read-only attachment.")
-                        .font(.callout).foregroundStyle(.secondary)
                 } else if inspection.observation?.metadata.encrypted == true {
                     Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
                 } else if inspection.observation != nil, !readyToAttach, !isReserved, current == nil, plan == nil, jobs.loaded {
-                    Text("Choose an unencrypted ASIF with an APFS container or an unformatted disk.")
+                    Text("Choose an unencrypted ASIF or RAW image with one APFS volume or an unformatted disk.")
                         .font(.callout).foregroundStyle(.secondary)
                 }
             }
@@ -194,8 +192,10 @@ struct ImageFileWindow: View {
                     Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
                     Button("Create RAW Copy") {
                         conversion = nil
+                        submittingConversion = true
                         submitted = planned
                         Task {
+                            defer { submittingConversion = false }
                             do { try await jobs.submit(planned) }
                             catch { submitted = nil; conversionFailed = true }
                         }
@@ -272,11 +272,8 @@ struct ImageFileWindow: View {
     }
 
     private var canConvert: Bool {
-        guard let metadata = inspection.observation?.metadata,
-              jobs.capabilities.status(for: .convertImage, target: .localASIF) == .qualified,
-              readyToAttach else { return false }
-        return metadata.partitions.count == 1 || metadata.partitions.count == 4 &&
-            metadata.partitions.last?.content == "Apple_APFS_Volume"
+        readyToAttach && ImageFormat.singleFile(at: url) == .asif &&
+            jobs.capabilities.status(for: .convertImage, target: .localASIF) == .qualified
     }
 
     private func chooseDestination() {
@@ -310,7 +307,8 @@ struct ImageFileWindow: View {
     }
 
     private var isReserved: Bool {
-        if submittingAttachment || choosingDestination || conversion != nil || converted?.phase.active == true {
+        if submittingAttachment || submittingConversion || choosingDestination || conversion != nil ||
+            converted?.phase.finished == false {
             return true
         }
         guard let record else { return false }
@@ -321,7 +319,7 @@ struct ImageFileWindow: View {
     }
 
     private var canAttach: Bool {
-        jobs.capabilities.status(for: .attachReadOnly, target: .localASIF) == .qualified
+        jobs.capabilities.status(for: .attachReadOnly, target: ImageFormat.singleFile(at: url)?.target ?? .otherImage) == .qualified
     }
 
     private func prepare() {

@@ -10,12 +10,15 @@ public struct ManagedImage: Codable, Sendable, Equatable {
     public let registryID: UInt64
     public let logicalBytes: UInt64
     public let hasAPFS: Bool
+    // Attachments journaled before RAW support were exclusively ASIF.
+    private let imageFormat: ImageFormat?
+    public var format: ImageFormat { imageFormat ?? .asif }
     let alias: String
     let boot: UUID
     let registry: [DiskID: UInt64]
     var entities: Set<DiskID> { Set(registry.keys) }
 
-    init(source: FileIdentity, attachment: ImageAttachment, logicalBytes: UInt64, hasAPFS: Bool) throws {
+    init(source: FileIdentity, attachment: ImageAttachment, logicalBytes: UInt64, hasAPFS: Bool, format: ImageFormat) throws {
         guard let disk = attachment.whole, let boot = Self.bootSession,
               attachment.path.wholeMatch(of: /\/dev\/fd\/[0-9]{2,3}/) != nil else {
             throw ReadError.mismatchedIdentity
@@ -35,6 +38,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
         self.alias = attachment.path
         self.logicalBytes = logicalBytes
         self.hasAPFS = hasAPFS
+        self.imageFormat = format
     }
 
     private static var bootSession: UUID? {

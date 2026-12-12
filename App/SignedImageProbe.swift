@@ -61,11 +61,12 @@ enum SignedImageProbe {
                 }
                 try FileManager.default.removeItem(at: converted)
             }
-            if format == .asif {
+            do {
                 let attach = try ImageAttachmentPlan.prepare(source: url, inspection: inspection, capability: capability)
                 try await executor.submit(attach)
                 _ = try await finish(executor, attach.id)
                 let eject = try await executor.prepareEject(attachmentJob: attach.id)
+                guard eject.attachment.format == format else { throw Failure.mismatch }
                 let stale = try await executor.prepareEject(attachmentJob: attach.id)
                 if filesystem == .apfs {
                     let verify = try await executor.prepareVerify(attachmentJob: attach.id)

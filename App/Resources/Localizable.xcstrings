@@ -431,12 +431,12 @@
         }
       }
     },
-    "Choose an unencrypted ASIF with an APFS container or an unformatted disk.": {
+    "Choose an unencrypted ASIF or RAW image with one APFS volume or an unformatted disk.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Wähle ein unverschlüsseltes ASIF-Image mit APFS-Container oder unformatiertem Datenträger."
+            "value": "Wähle ein unverschlüsseltes ASIF- oder RAW-Image mit einem einzelnen APFS-Volume oder einem unformatierten Datenträger."
           }
         }
       }
@@ -1511,16 +1511,6 @@
         }
       }
     },
-    "Only Apple Sparse Image (ASIF) is qualified on this build.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Nur Apple Sparse Image (ASIF) ist für diesen Build freigegeben."
-          }
-        }
-      }
-    },
     "Open Disk Image": {
       "localizations": {
         "de": {
@@ -1707,16 +1697,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "RAW-Kopie gesichert und geprüft."
-          }
-        }
-      }
-    },
-    "RAW images can be inspected here. Choose an ASIF for read-only attachment.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "RAW-Images können hier geprüft werden. Wähle zum schreibgeschützten Verbinden ein ASIF-Image."
           }
         }
       }
@@ -2157,6 +2137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sparsebundle"
+          }
+        }
+      }
+    },
+    "Sparse Bundle, ExFAT and MS-DOS are unavailable until their output can be verified.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sparse Bundle, ExFAT und MS-DOS sind erst verfügbar, wenn sich das Ergebnis überprüfen lässt."
           }
         }
       }

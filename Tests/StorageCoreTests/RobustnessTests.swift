@@ -54,7 +54,13 @@ struct RobustnessTests {
             #expect(capability.status(for: .eject, target: .localASIF) == .qualified)
             #expect(capability.status(for: .eject, target: .externalMedia) == .untested)
             #expect(capability.status(for: .eject, target: .startupDisk) == .unsupported)
-            #expect(capability.status(for: .eject, target: .localRAW) == .untested)
+            for target in [TargetType.localRAW, .localASIF] {
+                for verb in [StorageVerb.eject, .attachReadOnly, .verifyAPFSContainer] {
+                    #expect(capability.status(for: verb, target: target) == .qualified)
+                }
+                #expect(capability.status(for: .attachWritable, target: target) == .untested)
+            }
+            #expect(capability.status(for: .convertImage, target: .localRAW) == .untested)
         }
         for access in [AccessPath.distributionStandard, .distributionAdministrator, .shellAdministrator, .shellStandard] {
             #expect(!CapabilityContext(build: "26A434", access: access).canCreate(.asif, filesystem: .apfs))

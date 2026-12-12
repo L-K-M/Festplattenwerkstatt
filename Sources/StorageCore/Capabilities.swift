@@ -36,8 +36,7 @@ public struct CapabilityContext: Sendable {
     }
 
     public func canCreate(_ format: ImageFormat, filesystem: ImageFilesystem) -> Bool {
-        let target: TargetType = format == .asif ? .localASIF : .localRAW
-        return supportsImageJobs && status(for: .createImage, target: target) == .qualified
+        supportsImageJobs && status(for: .createImage, target: format.target) == .qualified
             && (format == .asif || format == .raw) && (filesystem == .apfs || filesystem == .none)
     }
 
@@ -88,7 +87,12 @@ public struct CapabilityContext: Sendable {
         if verb == .inspect { return build == "26A434" ? .qualified : .untested }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
         guard build == "26A434" else { return .untested }
-        if target == .localRAW, verb == .createImage, supportsImageJobs { return .qualified }
+        if target == .localRAW, supportsImageJobs {
+            switch verb {
+            case .createImage, .attachReadOnly, .verifyAPFSContainer, .eject: return .qualified
+            default: return .untested
+            }
+        }
         guard target == .localASIF else { return .untested }
         switch (verb, access) {
         case (.convertImage, .developmentQualification), (.convertImage, .developmentStandard),

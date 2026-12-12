@@ -33,6 +33,14 @@ public enum ImageFormat: String, Codable, CaseIterable, Sendable {
     case raw = "RAW"
     case sparseBundle = "UDSB"
 
+    public var target: TargetType {
+        switch self {
+        case .asif: .localASIF
+        case .raw: .localRAW
+        case .sparseBundle: .otherImage
+        }
+    }
+
     public static func singleFile(at url: URL) -> Self? {
         [.asif, .raw].first { $0.fileExtension == url.pathExtension.lowercased() }
     }

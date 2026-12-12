@@ -6,22 +6,25 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     public let source: URL
     public let identity: FileIdentity
     public let logicalBytes: UInt64
+    public let format: ImageFormat
     let version: FileVersion
     let hasAPFS: Bool
 
     public static func prepare(source: URL, inspection: ImageFileInspection,
                                capability: CapabilityContext) throws -> Self {
         guard capability.supportsImageJobs,
-              capability.status(for: .attachReadOnly, target: .localASIF) == .qualified,
-              source.isFileURL, source.pathExtension.lowercased() == "asif", !source.path.utf8.contains(0),
-              inspection.metadata.format == ImageFormat.asif.rawValue, inspection.metadata.encrypted == false,
-              let bytes = inspection.metadata.logicalBytes, bytes > 0 else { throw DraftError.unqualifiedCombination }
-        let hasAPFS = inspection.metadata.partitions.contains { $0.content == "Apple_APFS_Container" }
+              let format = ImageFormat.singleFile(at: source),
+              capability.status(for: .attachReadOnly, target: format.target) == .qualified,
+              source.isFileURL, !source.path.utf8.contains(0),
+              inspection.metadata.format == format.rawValue, inspection.metadata.encrypted == false,
+              let bytes = inspection.metadata.logicalBytes, bytes > 0, bytes.isMultiple(of: 512),
+              format != .raw || inspection.fileLength == bytes else { throw DraftError.unqualifiedCombination }
+        let hasAPFS = inspection.metadata.matches(filesystem: .apfs, volumeName: inspection.metadata.partitions.last?.name)
         guard hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
             throw DraftError.unqualifiedCombination
         }
         return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes,
-                    version: inspection.version, hasAPFS: hasAPFS)
+                    format: format, version: inspection.version, hasAPFS: hasAPFS)
     }
 
     func openSource() throws -> Int32 {
@@ -59,7 +62,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
         guard let child else { throw ReadError.unavailable }
         let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child))
-        guard result.format == ImageFormat.asif.rawValue, result.logicalBytes == logicalBytes,
+        guard result.format == format.rawValue, result.logicalBytes == logicalBytes,
               result.encrypted == false else { throw ReadError.mismatchedIdentity }
         return Int32(child)
     }
@@ -101,14 +104,14 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
                 throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
             }
         }
-        observation.format = .asif
+        observation.format = format
         observation.encrypted = false
         guard MediaRegistry.registryID(for: whole) == registry,
               try await Self.attachments().contains(attached) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
         let managed = try ManagedImage(source: identity, attachment: attached, logicalBytes: logicalBytes,
-                                       hasAPFS: hasAPFS)
+                                       hasAPFS: hasAPFS, format: format)
         guard managed.registryID == registry else { throw ReadError.mismatchedIdentity }
         return (observation, managed)
     }

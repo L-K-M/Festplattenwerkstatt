@@ -50,7 +50,8 @@ public struct ImageCreationPlan: Identifiable, Sendable {
 
     public static func convertToRAW(source: URL, inspection: ImageFileInspection, destination: URL,
                                     capability: CapabilityContext) throws -> Self {
-        guard capability.status(for: .convertImage, target: .localASIF) == .qualified,
+        guard ImageFormat.singleFile(at: source) == .asif,
+              capability.status(for: .convertImage, target: .localASIF) == .qualified,
               destination.isFileURL, destination.pathExtension.lowercased() == ImageFormat.raw.fileExtension,
               !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty else {
             throw DraftError.invalidDestination
@@ -322,38 +323,38 @@ public actor OperationExecutor {
     public func submit(_ plan: ImageAttachmentPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
         guard capabilities.supportsImageJobs,
-              capabilities.status(for: .attachReadOnly, target: .localASIF) == .qualified else {
+              capabilities.status(for: .attachReadOnly, target: plan.format.target) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
         return try enqueue(.attach(plan), requested: plan.logicalBytes, expected: plan.logicalBytes)
     }
 
     public func prepareEject(attachmentJob: UUID) async throws -> ImageEjectPlan {
-        guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: .localASIF) == .qualified,
-              let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
+        guard capabilities.supportsImageJobs, let attachment = managedImages[attachmentJob],
+              capabilities.status(for: .eject, target: attachment.format.target) == .qualified else { throw ReadError.unavailable }
         return try await ImageEjectPlan(attachment: attachment, job: attachmentJob)
     }
 
     @discardableResult
     public func submit(_ plan: ImageEjectPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: .localASIF) == .qualified,
+        guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: plan.attachment.format.target) == .qualified,
               managedImages[plan.attachmentJob] == plan.attachment else { throw ReadError.unavailable }
         return try enqueue(.eject(plan), requested: plan.attachment.logicalBytes, expected: plan.attachment.logicalBytes)
     }
 
     public func prepareVerify(attachmentJob: UUID) async throws -> ImageVerifyPlan {
-        guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
-              records[attachmentJob]?.phase == .completed,
-              capabilities.supportsImageJobs, let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
+        guard records[attachmentJob]?.phase == .completed, capabilities.supportsImageJobs,
+              let attachment = managedImages[attachmentJob], attachment.hasAPFS,
+              capabilities.status(for: .verifyAPFSContainer, target: attachment.format.target) == .qualified else { throw ReadError.unavailable }
         return try await ImageVerifyPlan(attachment: attachment)
     }
 
     @discardableResult
     public func submit(_ plan: ImageVerifyPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
-              capabilities.supportsImageJobs, managedImages.values.contains(where: { $0.registryID == plan.attachment.registryID }) else {
+        guard capabilities.status(for: .verifyAPFSContainer, target: plan.attachment.format.target) == .qualified,
+              capabilities.supportsImageJobs, managedImages.values.contains(plan.attachment) else {
             throw ReadError.unavailable
         }
         return try enqueue(.verify(plan), requested: plan.attachment.logicalBytes,
