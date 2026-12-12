@@ -63,7 +63,9 @@ def exercise(scratch, mib):
         env.pop("FPW_WRITE_FAILURE_DIR", None)
         env["FPW_LOW_SPACE_DIR" if mib == 20 else "FPW_WRITE_FAILURE_DIR"] = str(mount)
         selection = [] if mib == 20 else ["--filter", "oversizedRawCreationNeverPublishes"]
-        subprocess.run(["swift", "test", "--scratch-path", str(root.parent / "fpw-low-space-build"),
+        # A descriptor-backed attachment created by a different test is
+        # intentionally treated as an unknown owner by the executor.
+        subprocess.run(["swift", "test", "--no-parallel", "--scratch-path", str(root.parent / "fpw-low-space-build"),
                         "-Xswiftc", "-warnings-as-errors", "-Xcc", "-Werror", *selection],
                        env=env, check=True)
         passed = True
