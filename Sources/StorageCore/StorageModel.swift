@@ -180,6 +180,7 @@ public struct ImageMetadata: Sendable {
     public let logicalBytes: UInt64?
     public let encrypted: Bool?
     public let partitions: [ImagePartition]
+    public internal(set) var basicFilesystem: ImageFilesystem?
     public internal(set) var encryptionKeyBits: UInt64?
     public internal(set) var encryptionMethod: String?
 

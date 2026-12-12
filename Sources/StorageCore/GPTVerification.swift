@@ -20,6 +20,41 @@ enum GPTVerification {
     }
 
     static func requireSingleAPFS(fd: Int32, logicalBytes bytes: UInt64) throws {
+        let apfs: [UInt8] = [0xef, 0x57, 0x34, 0x7c, 0, 0, 0xaa, 0x11, 0xaa, 0x11, 0, 0x30, 0x65, 0x43, 0xec, 0xac]
+        try requirePartition(fd: fd, logicalBytes: bytes, type: apfs)
+    }
+
+    static func identifyBasicData(fd: Int32, logicalBytes bytes: UInt64) throws -> ImageFilesystem {
+        let basic: [UInt8] = [0xa2, 0xa0, 0xd0, 0xeb, 0xe5, 0xb9, 0x33, 0x44, 0x87, 0xc0, 0x68, 0xb6, 0xb7, 0x26, 0x99, 0xc7]
+        try requirePartition(fd: fd, logicalBytes: bytes, type: basic)
+        let boot = try read(fd, at: 20_480, count: 512)
+        return try identifyBoot(boot, sectors: ImageMetadata.storeBytes(bytes) / 512)
+    }
+
+    static func identifyBoot(_ boot: [UInt8], sectors: UInt64) throws -> ImageFilesystem {
+        guard boot.count == 512, boot[510...] == [0x55, 0xaa], sectors > 0 else { throw ReadError.malformed }
+        if boot[3..<11].elementsEqual("EXFAT   ".utf8) {
+            guard boot[11..<64].allSatisfy({ $0 == 0 }), boot[108] == 9, boot[109] <= 16,
+                  boot[110] == 1, number(boot, at: 72) == sectors,
+                  number(boot, at: 80, count: 4) > 0, number(boot, at: 84, count: 4) > 0,
+                  number(boot, at: 88, count: 4) < sectors, number(boot, at: 92, count: 4) > 0 else {
+                throw ReadError.malformed
+            }
+            return .exfat
+        }
+        let fat16 = boot[54..<62].elementsEqual("FAT16   ".utf8)
+        let fat32 = boot[82..<90].elementsEqual("FAT32   ".utf8)
+        guard fat16 != fat32, number(boot, at: 11, count: 2) == 512,
+              boot[13].nonzeroBitCount == 1, boot[16] == 2,
+              number(boot, at: 14, count: 2) > 0, number(boot, at: 19, count: 2) == 0,
+              number(boot, at: 32, count: 4) == sectors,
+              (number(boot, at: 17, count: 2) > 0) == fat16,
+              (number(boot, at: 22, count: 2) > 0) == fat16,
+              fat16 || number(boot, at: 36, count: 4) > 0 else { throw ReadError.malformed }
+        return .fat
+    }
+
+    private static func requirePartition(fd: Int32, logicalBytes bytes: UInt64, type: [UInt8]) throws {
         var info = stat()
         guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG,
               info.st_size == Int64(exactly: bytes), bytes >= 128_000_000,
@@ -51,10 +86,9 @@ enum GPTVerification {
         let backup = try header(last, other: 1, table: last - 32)
         let entries = try read(fd, at: 1024, count: 16_384)
         let mirrored = try read(fd, at: (last - 32) * 512, count: 16_384)
-        let apfs: [UInt8] = [0xef, 0x57, 0x34, 0x7c, 0, 0, 0xaa, 0x11, 0xaa, 0x11, 0, 0x30, 0x65, 0x43, 0xec, 0xac]
         guard first[56..<72] == backup[56..<72], entries == mirrored,
               checksum(entries) == number(first, at: 88, count: 4), first[88..<92] == backup[88..<92],
-              entries.prefix(16).elementsEqual(apfs), entries[16..<32].contains(where: { $0 != 0 }),
+              entries.prefix(16).elementsEqual(type), entries[16..<32].contains(where: { $0 != 0 }),
               number(entries, at: 32) == 40, number(entries, at: 40) == 39 + ImageMetadata.storeBytes(bytes) / 512,
               number(entries, at: 48) == 0, entries.dropFirst(128).allSatisfy({ $0 == 0 }) else {
             throw ReadError.malformed

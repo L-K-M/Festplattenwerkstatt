@@ -55,6 +55,7 @@ extension FocusedValues {
     @Entry var managedImage: ManagedImageCommands?
     @Entry var attachImage: ImageCommand?
     @Entry var convertImage: ImageCommand?
+    @Entry var encryptCopy: ImageCommand?
     @Entry var repairCopy: ImageCommand?
     @Entry var resizeCopy: ImageCommand?
     @Entry var verifyMap: ImageCommand?
@@ -64,6 +65,7 @@ struct StorageCommands: Commands {
     @FocusedValue(\.diskWindow) private var diskWindow
     @FocusedValue(\.managedImage) private var managedImage
     @FocusedValue(\.attachImage) private var attachImage
+    @FocusedValue(\.encryptCopy) private var encryptCopy
     @FocusedValue(\.repairCopy) private var repairCopy
     @FocusedValue(\.resizeCopy) private var resizeCopy
     @FocusedValue(\.verifyMap) private var verifyMap
@@ -96,6 +98,7 @@ struct StorageCommands: Commands {
                 .disabled(attachImage == nil)
             Button("Convert to RAW…") { convertImage?.perform() }
                 .disabled(convertImage == nil)
+            Button("Encrypt Copy…") { encryptCopy?.perform() }.disabled(encryptCopy == nil)
             Button("Grow ASIF Copy…") { resizeCopy?.perform() }.disabled(resizeCopy == nil)
             Button("Repair APFS Copy…") { repairCopy?.perform() }.disabled(repairCopy == nil)
             Button("Verify Partition Map…") { verifyMap?.perform() }.disabled(verifyMap == nil)

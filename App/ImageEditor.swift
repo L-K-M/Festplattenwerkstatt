@@ -67,15 +67,21 @@ struct ImageEditor: View {
                             Text(sizePreview).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                         }
                         Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
-                            Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
+                            if !draft.filesystem.isBasicData {
+                                Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
+                            }
                             if !encrypt && jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem) {
                                 Text("Raw Image").tag(ImageFormat.raw)
                             }
                         }
-                        .disabled(!createQualified || encrypt)
+                        .disabled(!createQualified || encrypt || draft.filesystem.isBasicData)
                         .help(draft.format == .asif ? "Apple Sparse Image (ASIF)" : "Raw Image")
                         Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
                             Text("APFS").tag(ImageFilesystem.apfs)
+                            if jobs.capabilities.canCreate(draft.format, filesystem: .exfat) {
+                                Text("ExFAT").tag(ImageFilesystem.exfat)
+                                Text("MS-DOS (FAT)").tag(ImageFilesystem.fat)
+                            }
                             if !encrypt && jobs.capabilities.canCreate(draft.format, filesystem: .none) {
                                 Text("None").tag(ImageFilesystem.none)
                             }
@@ -88,6 +94,10 @@ struct ImageEditor: View {
                                 Text("Choose ASIF and APFS to encrypt the image.")
                                     .font(.callout).foregroundStyle(.secondary)
                             }
+                        }
+                        if draft.filesystem.isBasicData {
+                            Text("Use 256 MB to 50 GB and a volume name of up to 11 uppercase letters, digits or underscores. Choose APFS or None to switch to ASIF.")
+                                .font(.callout).foregroundStyle(.secondary)
                         }
                         if draft.filesystem == .none {
                             Text("The image will contain an unformatted disk with no mountable volume.")
@@ -110,8 +120,8 @@ struct ImageEditor: View {
                         ImageJobSummary(record: record)
                             .frame(maxWidth: .infinity, alignment: .leading)
                     }
-                    if createQualified {
-                        Text("Sparse Bundle, ExFAT and MS-DOS are unavailable until their output can be verified.")
+                    if createQualified, draft.format == .asif, !encrypt, jobs.capabilities.canCreate(.raw, filesystem: .exfat) {
+                        Text("Choose Raw Image to use ExFAT or MS-DOS (FAT).")
                             .font(.callout).foregroundStyle(.secondary)
                     }
                     if draft.format == .asif {
@@ -257,6 +267,11 @@ struct ImageEditor: View {
         let previous = field ?? .size
         do { try draft.commitSize(locale: locale) }
         catch { showSizeIssue(); return }
+        if draft.filesystem.isBasicData, !draft.validVolumeName {
+            issue = String(localized: "Use 1 to 11 uppercase letters, digits or underscores for the volume name.")
+            restoreFocus(.volumeName)
+            return
+        }
         do { try draft.validateName() }
         catch {
             issue = draft.validFilename
@@ -265,8 +280,9 @@ struct ImageEditor: View {
             restoreFocus(draft.validFilename ? .volumeName : .filename)
             return
         }
-        guard draft.alignedBytes >= 128_000_000 else {
-            issue = String(localized: "Enter at least 128 MB for this image.")
+        guard draft.filesystem.allowsImageSize(draft.alignedBytes) else {
+            issue = draft.filesystem.isBasicData ? String(localized: "Enter a size from 256 MB to 50 GB.")
+                : String(localized: "Enter at least 128 MB for this image.")
             restoreFocus(.size)
             return
         }
@@ -343,15 +359,15 @@ private struct CreateImagePreview: View {
     let plan: ImageCreationPlan
     let cancel: () -> Void
     let create: (ImagePassphrase?) -> Void
-    @State private var password = ""
-    @State private var confirmation = ""
-    @State private var mismatch = false
+    @State private var credentials = NewImagePassword()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
             Text("Create Disk Image").font(.title2.weight(.semibold))
-            Text(plan.destination.path).textSelection(.enabled)
+            Text(plan.destination.path)
+                .textSelection(.enabled).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                if plan.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
                 if plan.filesystem != .none { GridRow { Text("Volume Name"); Text(plan.volumeName) } }
                 GridRow { Text("Requested Size"); Text(DisplayBytes.exact(plan.requestedBytes)) }
                 GridRow { Text("Logical Size"); Text(DisplayBytes.exact(plan.logicalBytes)) }
@@ -363,15 +379,7 @@ private struct CreateImagePreview: View {
             }
             .monospacedDigit()
             if plan.encrypted {
-                Form {
-                    SecureField("Password", text: $password)
-                    SecureField("Confirm Password", text: $confirmation)
-                }
-                Text("Keep the password safe. You’ll need it to open this image.")
-                    .foregroundStyle(.secondary)
-                if mismatch {
-                    Label("Enter matching passwords of 1 to 255 UTF-8 bytes.", systemImage: "exclamationmark.circle")
-                }
+                NewImagePasswordFields(credentials: $credentials)
             }
             Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)
             HStack {
@@ -379,10 +387,7 @@ private struct CreateImagePreview: View {
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
                 Button("Create Disk Image") {
                     if plan.encrypted {
-                        guard password.utf8.elementsEqual(confirmation.utf8),
-                              let input = try? ImagePassphrase(password) else { mismatch = true; return }
-                        password = ""
-                        confirmation = ""
+                        guard let input = credentials.take() else { return }
                         create(input)
                     } else {
                         create(nil)
@@ -392,6 +397,36 @@ private struct CreateImagePreview: View {
         }
         .padding(24)
         .frame(width: 475)
+    }
+}
+
+struct NewImagePassword {
+    var password = ""
+    var confirmation = ""
+    var mismatch = false
+
+    mutating func take() -> ImagePassphrase? {
+        guard password.utf8.elementsEqual(confirmation.utf8), let input = try? ImagePassphrase(password) else {
+            mismatch = true
+            return nil
+        }
+        self = Self()
+        return input
+    }
+}
+
+struct NewImagePasswordFields: View {
+    @Binding var credentials: NewImagePassword
+
+    var body: some View {
+        Form {
+            SecureField("Password", text: $credentials.password)
+            SecureField("Confirm Password", text: $credentials.confirmation)
+        }
+        Text("Keep the password safe. You’ll need it to open this image.").foregroundStyle(.secondary)
+        if credentials.mismatch {
+            Label("Enter matching passwords of 1 to 255 UTF-8 bytes.", systemImage: "exclamationmark.circle")
+        }
     }
 }
 

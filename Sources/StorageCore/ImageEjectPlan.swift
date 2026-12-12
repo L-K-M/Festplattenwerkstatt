@@ -12,6 +12,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
     public let hasAPFS: Bool
     public internal(set) var mountedVolume: DiskID?
     // Attachments journaled before RAW support were exclusively ASIF.
+    let basicFilesystem: ImageFilesystem?
     private let imageFormat: ImageFormat?
     public var format: ImageFormat { imageFormat ?? .asif }
     let alias: String
@@ -19,7 +20,8 @@ public struct ManagedImage: Codable, Sendable, Equatable {
     let registry: [DiskID: UInt64]
     var entities: Set<DiskID> { Set(registry.keys) }
 
-    init(source: FileIdentity, attachment: ImageAttachment, logicalBytes: UInt64, hasAPFS: Bool, format: ImageFormat) throws {
+    init(source: FileIdentity, attachment: ImageAttachment, logicalBytes: UInt64, hasAPFS: Bool, format: ImageFormat,
+         basicFilesystem: ImageFilesystem? = nil) throws {
         guard let disk = attachment.whole, let boot = Self.bootSession,
               attachment.path.wholeMatch(of: /\/dev\/fd\/[0-9]{2,3}/) != nil else {
             throw ReadError.mismatchedIdentity
@@ -39,6 +41,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
         self.alias = attachment.path
         self.logicalBytes = logicalBytes
         self.hasAPFS = hasAPFS
+        self.basicFilesystem = basicFilesystem
         self.imageFormat = format
         self.mountedVolume = attachment.mounts.keys.first
     }
@@ -88,7 +91,21 @@ public struct ImageEjectPlan: Sendable, Identifiable {
 
     private func validateDevice() async throws {
         let rows = try await ImageAttachmentPlan.attachments()
-        guard attachment.presence(in: rows) == .attached, apfs != nil || devices == [attachment.disk] else {
+        if let basic = attachment.basicFilesystem {
+            guard attachment.format == .raw, !attachment.hasAPFS, devices.count == 2,
+                  let partition = devices.first(where: { $0.rawValue == attachment.disk.rawValue + "s1" }),
+                  rows.first(where: { $0.whole == attachment.disk })?.mounts.isEmpty == true else {
+                throw TransactionFailure(result: .destinationChanged)
+            }
+            let result = await ToolSpec(.diskutil, ["info", "-plist", partition.rawValue]).run()
+            let part = try PlistDecoder.detail(result.plist())
+            guard part.disk == partition, basic.acceptsMountedType(part.filesystem), part.systemImage == false,
+                  part.internalMedia == false, part.transport == "Disk Image", part.writable == false,
+                  part.mounted != true, part.mountPoint == nil, part.size == ImageMetadata.storeBytes(attachment.logicalBytes)
+            else { throw TransactionFailure(result: .attachmentInUse) }
+        }
+        guard attachment.presence(in: rows) == .attached,
+              apfs != nil || attachment.basicFilesystem != nil || devices == [attachment.disk] else {
             throw TransactionFailure(result: .destinationChanged)
         }
         let disk = attachment.disk

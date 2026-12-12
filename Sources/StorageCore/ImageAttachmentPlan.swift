@@ -9,6 +9,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     public let format: ImageFormat
     let version: FileVersion
     let hasAPFS: Bool
+    let basicFilesystem: ImageFilesystem?
     public let mountReadOnly: Bool
     public let encrypted: Bool
     public let volumeName: String?
@@ -24,8 +25,15 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
               let bytes = inspection.metadata.logicalBytes, bytes > 0, bytes.isMultiple(of: 512),
               format != .raw || inspection.fileLength == bytes else { throw DraftError.unqualifiedCombination }
         let hasAPFS = inspection.metadata.matches(filesystem: .apfs, volumeName: inspection.metadata.partitions.last?.name)
+        let basic = inspection.metadata.basicFilesystem
+        if let basic {
+            guard basic.isBasicData, capability.canCreate(format, filesystem: basic), basic.allowsImageSize(bytes),
+                  inspection.metadata.matches(filesystem: basic, volumeName: inspection.metadata.partitions.last?.name) else {
+                throw DraftError.unqualifiedCombination
+            }
+        }
         guard (hasAPFS || inspection.metadata.encrypted == false),
-              hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
+              hasAPFS || basic != nil || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
             throw DraftError.unqualifiedCombination
         }
         if mountReadOnly {
@@ -36,9 +44,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
             }
         }
         return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes,
-                    format: format, version: inspection.version, hasAPFS: hasAPFS, mountReadOnly: mountReadOnly,
+                    format: format, version: inspection.version, hasAPFS: hasAPFS, basicFilesystem: basic, mountReadOnly: mountReadOnly,
                     encrypted: inspection.metadata.encrypted == true,
-                    volumeName: hasAPFS ? inspection.metadata.partitions.last?.name : nil)
+                    volumeName: hasAPFS || basic != nil ? inspection.metadata.partitions.last?.name : nil)
     }
 
     func openSource() throws -> Int32 {
@@ -96,7 +104,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child), passphrase: passphrase)
         guard result.format == format.rawValue, result.logicalBytes == logicalBytes,
               result.encrypted == encrypted, !encrypted || result.usesAES256,
-              result.matches(filesystem: hasAPFS ? .apfs : .none, volumeName: volumeName) else { throw ReadError.mismatchedIdentity }
+              result.matches(filesystem: basicFilesystem ?? (hasAPFS ? .apfs : .none), volumeName: volumeName) else { throw ReadError.mismatchedIdentity }
         return Int32(child)
     }
 
@@ -132,8 +140,15 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         guard let registry = MediaRegistry.registryID(for: whole) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
+        if basicFilesystem != nil, attached.entities.count != 2 { throw ReadError.mismatchedIdentity }
         for disk in attached.entities where disk != whole {
             let volume = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
+            if let basicFilesystem {
+                guard disk.rawValue == whole.rawValue + "s1", basicFilesystem.acceptsMountedType(volume.filesystem),
+                      volume.name == volumeName, volume.size == ImageMetadata.storeBytes(logicalBytes) else {
+                    throw ReadError.mismatchedIdentity
+                }
+            }
             guard volume.disk == disk, volume.mountPoint == attached.mounts[disk],
                   (volume.mounted == true) == (attached.mounts[disk] != nil),
                   attached.mounts[disk] == nil || volume.name == volumeName,
@@ -149,7 +164,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
         let managed = try ManagedImage(source: identity, attachment: attached, logicalBytes: logicalBytes,
-                                       hasAPFS: hasAPFS, format: format)
+                                       hasAPFS: hasAPFS, format: format, basicFilesystem: basicFilesystem)
         guard managed.registryID == registry else { throw ReadError.mismatchedIdentity }
         if mountReadOnly {
             _ = try await ImageUnmountPlan(attachment: managed, job: id)

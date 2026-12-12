@@ -96,9 +96,10 @@ struct ImageCreationTransaction: Sendable {
     }
 
     func convert(alias: Int32) -> ToolSpec {
-        ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "create", "from",
-                            "--format", plan.format.rawValue, "/dev/fd/\(alias)", file.path],
-                 milliseconds: 600_000, interruptible: false)
+        var arguments = ["image", "--plist", "--stdinpassphrase", "create", "from", "--format", plan.format.rawValue]
+        if plan.encrypted { arguments.append("--encrypt") }
+        return ToolSpec(.diskutil, arguments + ["/dev/fd/\(alias)", file.path],
+                        milliseconds: 600_000, interruptible: false)
     }
 
     func reconcile(_ reply: ToolResult, passphrase: ImagePassphrase? = nil, prior: JobObservation? = nil, observedStage: FileIdentity? = nil,
@@ -144,6 +145,7 @@ struct ImageCreationTransaction: Sendable {
               (plan.verb != .resizeImage && plan.verb != .repairVolume) ||
                 (metadata?.isStandardAPFS(bytes: plan.logicalBytes, name: plan.volumeName) == true &&
                  observedStage == id && (plan.verb != .repairVolume || observation.checkerPassed == true)),
+              plan.verb != .encryptCopy || metadata?.isStandardAPFS(bytes: plan.logicalBytes, name: plan.volumeName) == true,
               observation.encrypted == plan.encrypted, !plan.encrypted || metadata?.usesAES256 == true,
               plan.format != .raw || observation.fileLength == Int64(exactly: plan.logicalBytes),
               metadata?.matches(filesystem: plan.filesystem, volumeName: plan.volumeName) == true

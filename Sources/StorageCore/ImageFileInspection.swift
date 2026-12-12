@@ -37,7 +37,14 @@ public struct ImageFileInspection: Sendable {
                          passphrase: ImagePassphrase? = nil) async throws -> ImageMetadata {
         let child: Int32 = alias ?? (descriptor == 64 ? 65 : 64)
         let spec = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", "/dev/fd/\(child)"])
-        return try PlistDecoder.image(await spec.run(inheriting: descriptor, as: child, passphrase: passphrase).plist())
+        var report = try PlistDecoder.image(await spec.run(inheriting: descriptor, as: child, passphrase: passphrase).plist())
+        if report.format == ImageFormat.raw.rawValue, report.encrypted == false,
+           report.partitions.map(\.content) == ["GUID_partition_scheme", "Microsoft Basic Data"],
+           let bytes = report.logicalBytes, report.partitions[0].logicalBytes == bytes,
+           report.partitions[1].logicalBytes == ImageMetadata.storeBytes(bytes) {
+            report.basicFilesystem = try? GPTVerification.identifyBasicData(fd: descriptor, logicalBytes: bytes)
+        }
+        return report
     }
 }
 

@@ -41,7 +41,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         }
         // The qualified image combination uses a whole number of 512-byte
         // sectors. Formatted images need room for their partition map and APFS.
-        guard draft.alignedBytes >= 128_000_000 else { throw DraftError.sizeOutOfRange }
+        guard draft.filesystem.allowsImageSize(draft.alignedBytes) else { throw DraftError.sizeOutOfRange }
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
         guard destination.isFileURL, folder.isFileURL, !folder.path.utf8.contains(0),
               destination.pathExtension.lowercased() == draft.format.fileExtension,
@@ -76,6 +76,8 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         switch operation {
         case .convertImage where input.format == .asif && newSize == nil:
             outputFormat = .raw
+        case .encryptCopy where input.hasAPFS && newSize == nil:
+            outputFormat = .asif
         case .resizeImage where input.format == .asif && input.hasAPFS:
             guard Self.permitsGrowth(from: input.logicalBytes, to: requested) else { throw DraftError.sizeOutOfRange }
             outputFormat = .asif
@@ -102,7 +104,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         return Self(id: UUID(), destination: output, directoryIdentity: directory,
                     volumeName: input.volumeName ?? "", requestedBytes: requested, logicalBytes: requested,
                     format: outputFormat, filesystem: input.hasAPFS ? .apfs : .none,
-                    sourceImage: input, encrypted: false, verb: operation)
+                    sourceImage: input, encrypted: operation == .encryptCopy, verb: operation)
     }
 
     public static func permitsGrowth(from bytes: UInt64, to requested: UInt64) -> Bool {
@@ -418,6 +420,11 @@ public actor OperationExecutor {
               capabilities.status(for: .attachReadOnly, target: plan.format.target) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
+        if let basic = plan.basicFilesystem {
+            guard capabilities.canCreate(plan.format, filesystem: basic), !plan.mountReadOnly else {
+                throw DraftError.unqualifiedCombination
+            }
+        }
         if plan.mountReadOnly {
             guard plan.hasAPFS, capabilities.status(for: .mount, target: plan.format.target) == .qualified,
                   capabilities.status(for: .unmount, target: plan.format.target) == .qualified,
@@ -449,6 +456,7 @@ public actor OperationExecutor {
 
     public func prepareEject(attachmentJob: UUID) async throws -> ImageEjectPlan {
         guard capabilities.supportsImageJobs, let attachment = managedImages[attachmentJob],
+              attachment.basicFilesystem.map({ capabilities.canCreate(attachment.format, filesystem: $0) }) ?? true,
               capabilities.status(for: .eject, target: attachment.format.target) == .qualified else { throw ReadError.unavailable }
         return try await ImageEjectPlan(attachment: attachment, job: attachmentJob)
     }
@@ -457,6 +465,7 @@ public actor OperationExecutor {
     public func submit(_ plan: ImageEjectPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
         guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: plan.attachment.format.target) == .qualified,
+              plan.attachment.basicFilesystem.map({ capabilities.canCreate(plan.attachment.format, filesystem: $0) }) ?? true,
               managedImages[plan.attachmentJob] == plan.attachment else { throw ReadError.unavailable }
         return try enqueue(.eject(plan), requested: plan.attachment.logicalBytes, expected: plan.attachment.logicalBytes)
     }
@@ -858,7 +867,7 @@ public actor OperationExecutor {
         var reply: ToolResult
         if let sourceFD {
             let child: Int32 = sourceFD == 64 ? 65 : 64
-            reply = await transaction.convert(alias: child).run(inheriting: sourceFD, as: child, lease: lease)
+            reply = await transaction.convert(alias: child).run(inheriting: sourceFD, as: child, lease: lease, passphrase: passphrase)
         } else {
             reply = await transaction.create().run(lease: lease, passphrase: passphrase)
         }

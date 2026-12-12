@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 public enum StorageVerb: String, Codable, Sendable, CaseIterable {
-    case createEncryptedImage, openEncryptedImage, verifyWithoutSnapshots
+    case createEncryptedImage, openEncryptedImage, encryptCopy, verifyWithoutSnapshots
     case inspect, createImage, attachReadOnly, attachWritable, mount, unmount, eject
     case verifyVolume, verifyAPFSContainer, verifyPartitionMap, unlock, repairVolume
     case addVolume, renameVolume, deleteVolume, eraseVolume, eraseDevice, partition, resizeContainer
@@ -41,8 +41,9 @@ public struct CapabilityContext: Sendable {
     }
 
     public func canCreate(_ format: ImageFormat, filesystem: ImageFilesystem) -> Bool {
-        supportsImageJobs && status(for: .createImage, target: format.target) == .qualified
-            && (format == .asif || format == .raw) && (filesystem == .apfs || filesystem == .none)
+        guard supportsImageJobs, status(for: .createImage, target: format.target) == .qualified else { return false }
+        if filesystem.isBasicData { return access == .developmentQualification && format == .raw }
+        return format == .asif || format == .raw
     }
 
     private static var hasDevelopmentSignature: Bool {
@@ -100,6 +101,7 @@ public struct CapabilityContext: Sendable {
         if (target == .localRAW || target == .localASIF), supportsImageJobs,
            verb == .mount || verb == .unmount { return .qualified }
         if supportsImageJobs, access == .developmentQualification {
+            if verb == .encryptCopy, target == .localASIF || target == .localRAW { return .qualified }
             if verb == .verifyPartitionMap, target == .localRAW { return .qualified }
             if verb == .verifyWithoutSnapshots, target == .localRAW || target == .localASIF { return .qualified }
             if verb == .repairVolume, target == .localASIF || target == .localRAW { return .qualified }

@@ -461,6 +461,16 @@
         }
       }
     },
+    "Choose Raw Image to use ExFAT or MS-DOS (FAT).": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein RAW-Image für ExFAT oder MS-DOS (FAT)."
+          }
+        }
+      }
+    },
     "Choose a new .img filename in a writable local folder and check Activity.": {
       "localizations": {
         "de": {
@@ -1041,6 +1051,26 @@
         }
       }
     },
+    "Encrypt Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie verschlüsseln"
+          }
+        }
+      }
+    },
+    "Encrypt Copy…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie verschlüsseln …"
+          }
+        }
+      }
+    },
     "Encrypt Image (AES-256)": {
       "localizations": {
         "de": {
@@ -1117,6 +1147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib eine größere Größe in MB, GB, MiB oder GiB ein. Sie muss ein Vielfaches von 4096 Byte sein."
+          }
+        }
+      }
+    },
+    "Enter a size from 256 MB to 50 GB.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine Größe von 256 MB bis 50 GB ein."
           }
         }
       }
@@ -1337,6 +1377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopie wird vergrößert"
+          }
+        }
+      }
+    },
+    "If this image is encrypted, enter its password. Otherwise, check file access and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wenn das Image verschlüsselt ist, gib das Passwort ein. Prüfe andernfalls die Zugriffsrechte und versuche es erneut."
           }
         }
       }
@@ -1837,6 +1887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Nur APFS ist für diesen Build freigegeben."
+          }
+        }
+      }
+    },
+    "Only the new ASIF copy will be encrypted. The original image will remain unencrypted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur die neue ASIF-Kopie wird verschlüsselt. Das Original bleibt unverschlüsselt."
           }
         }
       }
@@ -2821,6 +2881,16 @@
         }
       }
     },
+    "The partition will stay unmounted. Open the image in Disk Utility to mount this file system.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Partition bleibt deaktiviert. Öffne das Image im Festplattendienstprogramm, um dieses Dateisystem zu aktivieren."
+          }
+        }
+      }
+    },
     "The private staging folder could not be prepared.": {
       "localizations": {
         "de": {
@@ -3097,6 +3167,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisiert %@"
+          }
+        }
+      }
+    },
+    "Use 1 to 11 uppercase letters, digits or underscores for the volume name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende für den Volumenamen 1 bis 11 Großbuchstaben, Ziffern oder Unterstriche."
+          }
+        }
+      }
+    },
+    "Use 256 MB to 50 GB and a volume name of up to 11 uppercase letters, digits or underscores. Choose APFS or None to switch to ASIF.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verwende 256 MB bis 50 GB und einen Namen mit bis zu 11 Großbuchstaben, Ziffern oder Unterstrichen. Wähle APFS oder „Ohne“, um zu ASIF zu wechseln."
           }
         }
       }

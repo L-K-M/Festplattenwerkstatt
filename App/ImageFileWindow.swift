@@ -28,6 +28,7 @@ struct ImageFileWindow: View {
     @State private var submittingConversion = false
     @State private var choosingDestination = false
     @State private var conversionFailed = false
+    @State private var credentials = NewImagePassword()
     @State private var mapPlan: ImageMapPlan?
     @State private var mapJob: UUID?
     @State private var growing = false
@@ -131,6 +132,7 @@ struct ImageFileWindow: View {
         }
         .background(WindowReference { window = $0 })
         .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
+        .focusedSceneValue(\.encryptCopy, available(.encryptCopy) ? ImageCommand(perform: encrypt) : nil)
         .focusedSceneValue(\.repairCopy, available(.repairVolume) ? ImageCommand(perform: repair) : nil)
         .focusedSceneValue(\.resizeCopy, available(.resizeImage) ? ImageCommand(perform: grow) : nil)
         .focusedSceneValue(\.verifyMap, available(.verifyPartitionMap) ? ImageCommand(perform: prepareMap) : nil)
@@ -179,17 +181,23 @@ struct ImageFileWindow: View {
 
     private var copyPreview: some View {
         copyOptions
-        .sheet(item: $conversion) { planned in
+        .sheet(item: $conversion, onDismiss: { credentials = NewImagePassword() }) { planned in
             VStack(alignment: .leading, spacing: 14) {
                 Text(copyTitle(planned.verb)).font(.title2.weight(.semibold))
-                LabeledContent("Source", value: url.path)
-                LabeledContent("Destination", value: planned.destination.path)
-                LabeledContent("Logical Size", value: DisplayBytes.exact(planned.logicalBytes))
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    GridRow { Text("Source"); Text(planned.sourceImage?.source.path ?? url.path).textSelection(.enabled) }
+                    GridRow { Text("Destination"); Text(planned.destination.path).textSelection(.enabled) }
+                    GridRow { Text("Logical Size"); Text(DisplayBytes.exact(planned.logicalBytes)) }
+                    if planned.filesystem == .apfs { GridRow { Text("Volume Name"); Text(planned.volumeName) } }
+                    if planned.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
+                }
+                .fixedSize(horizontal: false, vertical: true)
                 if planned.verb == .repairVolume {
-                    LabeledContent("Volume Name", value: planned.volumeName)
                     Text("Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.")
+                } else if planned.encrypted {
+                    Text("Only the new ASIF copy will be encrypted. The original image will remain unencrypted.")
+                    NewImagePasswordFields(credentials: $credentials)
                 } else if planned.verb == .resizeImage {
-                    LabeledContent("Volume Name", value: planned.volumeName)
                     Text("The ASIF copy and its APFS container will grow. The original image stays in place.")
                 } else {
                     Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
@@ -199,19 +207,20 @@ struct ImageFileWindow: View {
                     Spacer()
                     Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
                     Button(planned.verb == .convertImage ? String(localized: "Create RAW Copy") : copyTitle(planned.verb)) {
+                        let input = planned.encrypted ? credentials.take() : nil
+                        guard !planned.encrypted || input != nil else { return }
                         conversion = nil
                         submittingConversion = true
                         submitted = planned
                         Task {
                             defer { submittingConversion = false }
-                            do { try await jobs.submit(planned) }
+                            do { try await jobs.submit(planned, passphrase: input) }
                             catch { submitted = nil; conversionFailed = true }
                         }
                     }
                     .keyboardShortcut(.defaultAction)
                 }
             }
-            .textSelection(.enabled)
             .padding(24)
             .frame(width: 510)
         }
@@ -255,6 +264,9 @@ struct ImageFileWindow: View {
                             Text("Image Format")
                             Text(observation.metadata.format ?? String(localized: "Unavailable"))
                         }
+                        if let basic = observation.metadata.basicFilesystem {
+                            GridRow { Text("File System"); Text(basic.rawValue) }
+                        }
                         GridRow {
                             Text("Logical Size")
                             Text(observation.metadata.logicalBytes.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
@@ -285,9 +297,9 @@ struct ImageFileWindow: View {
                     }
                     if !observation.metadata.partitions.isEmpty { partitionTable(observation.metadata.partitions) }
                 case .failed:
-                    Label("The image could not be read. Choose a local ASIF or RAW file that you can access.", systemImage: "exclamationmark.circle")
                     if ImageFormat.singleFile(at: url) == .asif,
                        jobs.capabilities.status(for: .openEncryptedImage, target: .localASIF) == .qualified {
+                        Text("If this image is encrypted, enter its password. Otherwise, check file access and try again.")
                         SecureField("Image Password", text: $password)
                             .onSubmit(inspectEncrypted)
                         HStack {
@@ -296,6 +308,8 @@ struct ImageFileWindow: View {
                             if unlocking { ProgressView().controlSize(.small) }
                         }
                         if passwordFailed { Text("Check the image and password before trying again.") }
+                    } else {
+                        Label("The image could not be read. Choose a local ASIF or RAW file that you can access.", systemImage: "exclamationmark.circle")
                     }
                     Button("Retry", action: refresh).disabled(unlocking)
                 case .reading:
@@ -310,7 +324,10 @@ struct ImageFileWindow: View {
     @ViewBuilder
     private var attachmentOptions: some View {
         if let record = self.record, record.phase != .completed { ImageJobSummary(record: record) }
-        if canMount {
+        if inspection.observation?.metadata.basicFilesystem != nil {
+            Text("The partition will stay unmounted. Open the image in Disk Utility to mount this file system.")
+                .font(.callout).foregroundStyle(.secondary)
+        } else if canMount {
             Toggle("Mount APFS Volume Read-Only", isOn: $mountReadOnly)
                 .disabled(!readyToAttach)
                 .help("Mount without opening a Finder window")
@@ -335,6 +352,7 @@ struct ImageFileWindow: View {
                     } else {
                         Button("Grow ASIF Copy…", action: grow).disabled(!available(.resizeImage))
                     }
+                    Button("Encrypt Copy…", action: encrypt).disabled(!available(.encryptCopy))
                     Button("Repair APFS Copy…", action: repair).disabled(!available(.repairVolume))
                 }.fixedSize()
             }
@@ -468,6 +486,7 @@ struct ImageFileWindow: View {
 
     private func copyTitle(_ verb: StorageVerb) -> String {
         switch verb {
+        case .encryptCopy: String(localized: "Encrypt Copy")
         case .resizeImage: String(localized: "Grow ASIF Copy")
         case .repairVolume: String(localized: "Repair APFS Copy")
         default: String(localized: "Convert to RAW")
@@ -475,6 +494,7 @@ struct ImageFileWindow: View {
     }
 
     private func chooseDestination() { saveCopy(.convertImage) }
+    private func encrypt() { saveCopy(.encryptCopy) }
     private func repair() { saveCopy(.repairVolume) }
 
     private func saveCopy(_ operation: StorageVerb, size: UInt64? = nil) {
@@ -483,7 +503,12 @@ struct ImageFileWindow: View {
         let panel = NSSavePanel()
         panel.title = copyTitle(operation)
         panel.directoryURL = url.deletingLastPathComponent()
-        let suffix = operation == .resizeImage ? "-larger.asif" : operation == .repairVolume ? "-repaired.img" : ".img"
+        let suffix = switch operation {
+        case .resizeImage: "-larger.asif"
+        case .encryptCopy: "-encrypted.asif"
+        case .repairVolume: "-repaired.img"
+        default: ".img"
+        }
         panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + suffix
         panel.isExtensionHidden = false
         choosingDestination = true

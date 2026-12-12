@@ -285,7 +285,7 @@ struct ImageJobSummary: View {
             if record.survivingTool == true {
                 Text("The original tool is still running. Check again after it finishes.")
             } else if record.phase == .unresolved {
-                Text([.createImage, .createEncryptedImage, .convertImage, .repairVolume, .resizeImage].contains(record.verb) ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
+                Text([.createImage, .createEncryptedImage, .convertImage, .repairVolume, .resizeImage, .encryptCopy].contains(record.verb) ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -300,7 +300,7 @@ struct ImageJobSummary: View {
             case .verifyPartitionMap: "Both GPT copies passed. The file system was not checked."
             case .repairVolume: "The repaired RAW copy passed a separate APFS check."
             case .resizeImage: "Larger ASIF saved. The image and APFS container sizes match the preview."
-            case .createEncryptedImage: "Encrypted image saved and checked with your password."
+            case .createEncryptedImage, .encryptCopy: "Encrypted image saved and checked with your password."
             case .convertImage: "RAW copy saved and inspected."
             case .eject: "Disk image ejected."
             case .attachReadOnly:
@@ -364,6 +364,7 @@ private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     case .verifyWithoutSnapshots: "Verify Without Snapshots"
     case .resizeImage: "Grow ASIF Copy"
     case .repairVolume: "Repair APFS Copy"
+    case .encryptCopy: "Encrypt Copy"
     case .createEncryptedImage: "Create Encrypted Image"
     case .convertImage: "Convert to RAW"
     case .eject: "Eject Disk Image"

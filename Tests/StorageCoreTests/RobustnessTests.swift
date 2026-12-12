@@ -103,7 +103,7 @@ struct RobustnessTests {
 
     @Test func macBookImageQualificationIsSpecificToBuildAccountAndTarget() {
         let tested = CapabilityContext(build: "26B131", access: .developmentQualification)
-        let shared: Set<StorageVerb> = [.inspect, .createImage, .attachReadOnly, .mount, .unmount, .verifyAPFSContainer, .verifyWithoutSnapshots, .eject]
+        let shared: Set<StorageVerb> = [.inspect, .createImage, .attachReadOnly, .mount, .unmount, .verifyAPFSContainer, .verifyWithoutSnapshots, .encryptCopy, .eject]
         for target in [TargetType.localASIF, .localRAW] {
             let allowed = target == .localASIF ? shared.union([.convertImage, .createEncryptedImage, .openEncryptedImage, .repairVolume, .resizeImage]) : shared.union([.repairVolume, .verifyPartitionMap])
             let qualified = StorageVerb.allCases.filter { tested.status(for: $0, target: target) == .qualified }
@@ -111,7 +111,7 @@ struct RobustnessTests {
         }
         for format in ImageFormat.allCases {
             for filesystem in ImageFilesystem.allCases {
-                let expected = (format == .asif || format == .raw) && (filesystem == .apfs || filesystem == .none)
+                let expected = format == .raw || (format == .asif && (filesystem == .apfs || filesystem == .none))
                 #expect(tested.canCreate(format, filesystem: filesystem) == expected)
             }
         }

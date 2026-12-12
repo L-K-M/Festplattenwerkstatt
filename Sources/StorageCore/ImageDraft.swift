@@ -59,6 +59,20 @@ public enum ImageFilesystem: String, Codable, CaseIterable, Sendable {
     case exfat = "ExFAT"
     case fat = "MS-DOS"
     case none = "None"
+
+    public var isBasicData: Bool { self == .exfat || self == .fat }
+
+    public func allowsImageSize(_ bytes: UInt64) -> Bool {
+        isBasicData ? (256_000_000...50_000_000_000).contains(bytes) : bytes >= 128_000_000
+    }
+
+    func acceptsMountedType(_ name: String?) -> Bool {
+        switch self {
+        case .fat: name == "MS-DOS FAT16" || name == "MS-DOS FAT32"
+        case .exfat: name == "ExFAT"
+        default: false
+        }
+    }
 }
 
 public enum DraftError: Error, Equatable {
@@ -119,7 +133,11 @@ public struct ImageDraft: Sendable {
     }
 
     public var validVolumeName: Bool {
-        filesystem == .none || (!volumeName.trimmingCharacters(in: .whitespaces).isEmpty
+        if filesystem.isBasicData {
+            return (1...11).contains(volumeName.utf8.count) &&
+                volumeName.utf8.allSatisfy { (65...90).contains($0) || (48...57).contains($0) || $0 == 95 }
+        }
+        return filesystem == .none || (!volumeName.trimmingCharacters(in: .whitespaces).isEmpty
             && !volumeName.hasPrefix("-") && !volumeName.contains("/") && volumeName.utf8.count <= 255
             && !volumeName.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains))
     }

@@ -67,7 +67,7 @@ extension ImageMetadata {
             return partitions.count == 1 && partitions[0].content == "" && partitions[0].name == nil
                 && partitions[0].logicalBytes == logicalBytes
         case .exfat, .fat:
-            return false
+            return basicFilesystem == filesystem && volumeName != nil && partitions.last?.name == volumeName
         }
     }
 }

@@ -32,15 +32,18 @@ enum SignedImageProbe {
         if capability.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
             try await encryptedImage(root: root, capability: capability, executor: executor)
         }
-        let cases: [(ImageFormat, ImageFilesystem, UInt64)] = [
+        var cases: [(ImageFormat, ImageFilesystem, UInt64)] = [
             (.raw, .none, 256), (.raw, .apfs, 256), (.asif, .none, 256),
             (.asif, .apfs, 256), (.asif, .apfs, 50_000)
         ]
+        if capability.canCreate(.raw, filesystem: .fat) {
+            cases += [(.raw, .fat, 256), (.raw, .exfat, 256), (.raw, .fat, 50_000), (.raw, .exfat, 50_000)]
+        }
         for (format, filesystem, megabytes) in cases {
             var draft = ImageDraft()
             draft.format = format
             draft.filesystem = filesystem
-            draft.volumeName = "Werkstatt \(UUID().uuidString.prefix(8))"
+            draft.volumeName = filesystem.isBasicData ? "TRIAL" : "Werkstatt \(UUID().uuidString.prefix(8))"
             try draft.applySize(wholeUnits: megabytes, unit: .MB, locale: .current)
             let url = root.appending(path: "\(UUID().uuidString).\(format.fileExtension)")
             let create = try ImageCreationPlan.prepare(draft: draft, destination: url, capability: capability)
@@ -49,6 +52,9 @@ enum SignedImageProbe {
             let inspection = try await ImageFileInspection.read(url)
             guard result.observation?.published == true, inspection.metadata.format == format.rawValue,
                   inspection.metadata.logicalBytes == draft.exactBytes else { throw Failure.mismatch }
+            if filesystem.isBasicData {
+                guard inspection.metadata.basicFilesystem == filesystem else { throw Failure.mismatch }
+            }
             print("Created \(format.rawValue) \(filesystem.rawValue) \(draft.exactBytes)")
             if filesystem == .apfs, megabytes == 256, capability.status(for: .repairVolume, target: format.target) == .qualified {
                 try await copies(root: root, source: url, inspection: inspection, capability: capability, executor: executor)
@@ -156,6 +162,19 @@ enum SignedImageProbe {
     private static func copies(root: URL, source: URL, inspection: ImageFileInspection, capability: CapabilityContext,
                                executor: OperationExecutor) async throws {
         let format = ImageFormat.singleFile(at: source)
+        let encrypted = root.appending(path: "Encrypted-Copy.asif")
+        let secret = try ImagePassphrase(UUID().uuidString)
+        let encrypt = try ImageCreationPlan.copy(source: source, inspection: inspection, destination: encrypted,
+                                                 capability: capability, operation: .encryptCopy)
+        try await executor.submit(encrypt, passphrase: secret)
+        let receipt = try await finish(executor, encrypt.id)
+        guard receipt.observation?.encrypted == true, receipt.observation?.published == true,
+              (try? await ImageFileInspection.read(encrypted)) == nil else { throw Failure.mismatch }
+        let opened = try await ImageFileInspection.read(encrypted, passphrase: secret)
+        guard opened.metadata.logicalBytes == inspection.metadata.logicalBytes,
+              opened.metadata.partitions.last?.name == inspection.metadata.partitions.last?.name,
+              opened.metadata.encryptionKeyBits == 256, opened.identity != inspection.identity else { throw Failure.mismatch }
+        try FileManager.default.removeItem(at: encrypted)
         let operations: [StorageVerb] = format == .asif ? [.resizeImage, .repairVolume] : [.repairVolume]
         for operation in operations {
             let resize = operation == .resizeImage
