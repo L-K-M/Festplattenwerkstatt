@@ -37,6 +37,45 @@ private actor DeferredProbe {
 }
 
 struct InventoryTests {
+    @Test func newerDiskListsArePublishedDuringAStalledAPFSRead() async throws {
+        let slow = DeferredProbe()
+        let lists = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            switch spec.arguments {
+            case ["list", "-plist"]: return try await lists.suspend()
+            case ["apfs", "list", "-plist"]: return try await slow.suspend()
+            default: throw ReadError.unavailable
+            }
+        })
+        await inventory.refresh()
+        try await slow.waitForProbe()
+        try await lists.waitForProbe()
+        try await lists.complete(Data())
+        let event = DiskID("disk45")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: event, registryEntry: 45, whole: true))
+        try await lists.waitForProbe()
+        let listed = DiskID("disk46")!
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["AllDisksAndPartitions": [["DeviceIdentifier": listed.rawValue]]],
+            format: .binary, options: 0)
+        try await lists.complete(data)
+        var received = false
+        for _ in 0..<100 {
+            var updates = await inventory.updates().makeAsyncIterator()
+            if let snapshot = await updates.next(), snapshot.nodes[listed] != nil {
+                #expect(snapshot.nodes[event]?.id.registryEntry == 45)
+                #expect(snapshot.refreshing)
+                received = true
+                break
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(received)
+        try await slow.complete(Data())
+        try await slow.waitForProbe()
+        try await slow.complete(Data())
+    }
+
     @Test func bulkInventoryPreservesAPFSVolumeFields() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

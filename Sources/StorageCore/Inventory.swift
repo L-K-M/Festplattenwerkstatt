@@ -39,8 +39,31 @@ public actor Inventory {
     private var events: [DiskID: MediaEvent] = [:]
     private var removed: Set<DiskID> = []
     private var eventRevision: UInt64 = 0
+    private enum Probe: CaseIterable {
+        case disks, containers, groups, images
+
+        var spec: ToolSpec {
+            switch self {
+            case .disks: ToolSpec(.diskutil, ["list", "-plist"])
+            case .containers: ToolSpec(.diskutil, ["apfs", "list", "-plist"])
+            case .groups: ToolSpec(.diskutil, ["apfs", "listVolumeGroups", "-plist"])
+            case .images: ToolSpec(.hdiutil, ["info", "-plist"])
+            }
+        }
+    }
+
+    private struct Scan {
+        var generation: UInt64 = 0
+        var finished: Set<Probe> = []
+        var disks: [DiskID: DiskNode]?
+        var containers: PlistDecoder.APFS?
+        var groups: [DiskID: String]?
+        var images: [ImageAttachment]?
+    }
+
+    private var scan = Scan()
+    private var activeProbes: Set<Probe> = []
     private var refreshQueued = false
-    private var refreshRunning = false
     private var details: [AttachmentID: Task<Void, Never>] = [:]
     private var invalidatedDetails: Set<AttachmentID> = []
     private var queuedDetails: Set<AttachmentID> = []
@@ -157,44 +180,48 @@ public actor Inventory {
     }
 
     public func refresh() {
+        scan = Scan(generation: scan.generation &+ 1)
+        guard !refreshQueued else { return }
         refreshQueued = true
-        guard !refreshRunning else { return }
-        refreshRunning = true
         snapshot.refreshing = true
         publish()
-        Task { await refreshLoop() }
-    }
-
-    private func refreshLoop() async {
-        while refreshQueued {
+        Task {
             try? await Task.sleep(for: .milliseconds(90))
             refreshQueued = false
-            let epoch = eventRevision
-            let interval = clock.beginInterval("Refresh inventory")
-            let read = self.read
-            async let list = read(ToolSpec(.diskutil, ["list", "-plist"]))
-            async let apfs = read(ToolSpec(.diskutil, ["apfs", "list", "-plist"]))
-            async let groups = read(ToolSpec(.diskutil, ["apfs", "listVolumeGroups", "-plist"]))
-            async let images = read(ToolSpec(.hdiutil, ["info", "-plist"]))
-            let listed = try? PlistDecoder.list(await list)
-            if epoch == eventRevision, let listed {
-                for node in listed.values where !removed.contains(node.disk) && snapshot.nodes[node.disk] == nil {
-                    snapshot.nodes[node.disk] = node
-                }
-                snapshot.scanning = false
-                publish()
-            }
-            let topology = try? PlistDecoder.apfs(await apfs)
-            let volumeGroups = try? PlistDecoder.volumeGroups(await groups)
-            let attachments = try? PlistDecoder.attachments(await images)
-            if epoch == eventRevision {
-                applyBulk(list: listed, apfs: topology, groups: volumeGroups, images: attachments)
-            }
-            clock.endInterval("Refresh inventory", interval)
+            for probe in Probe.allCases { start(probe) }
         }
-        refreshRunning = false
-        snapshot.refreshing = false
-        publish()
+    }
+
+    // At most one outstanding read per source. A blocked APFS read must
+    // not prevent fast list or image reads for a newer attachment.
+    private func start(_ probe: Probe) {
+        guard !refreshQueued, !scan.finished.contains(probe), activeProbes.insert(probe).inserted else { return }
+        let generation = scan.generation
+        Task {
+            let interval = clock.beginInterval("Inventory probe")
+            let data = try? await read(probe.spec)
+            clock.endInterval("Inventory probe", interval)
+            activeProbes.remove(probe)
+            guard generation == scan.generation else {
+                start(probe)
+                return
+            }
+            scan.finished.insert(probe)
+            switch probe {
+            case .disks:
+                scan.disks = data.flatMap { try? PlistDecoder.list($0) }
+            case .containers:
+                scan.containers = data.flatMap { try? PlistDecoder.apfs($0) }
+            case .groups:
+                scan.groups = data.flatMap { try? PlistDecoder.volumeGroups($0) }
+            case .images:
+                scan.images = data.flatMap { try? PlistDecoder.attachments($0) }
+                if let images = scan.images { snapshot.images = images; publish() }
+            }
+            guard scan.finished.contains(.disks) else { return }
+            snapshot.refreshing = scan.finished.count < Probe.allCases.count
+            applyBulk(list: scan.disks, apfs: scan.containers, groups: scan.groups, images: scan.images)
+        }
     }
 
     private func applyBulk(list: [DiskID: DiskNode]?, apfs: PlistDecoder.APFS?,
@@ -222,14 +249,17 @@ public actor Inventory {
                 if let name = old.detail.value?.name, node.name == node.disk.rawValue { node.name = name }
             }
             if let name = events[id]?.name, !name.isEmpty { node.name = name }
-            node.volumeGroup = groups?[id]
+            if let groups { node.volumeGroup = groups[id] }
+            else { node.volumeGroup = snapshot.nodes[id]?.volumeGroup }
             next[id] = node
         }
         snapshot.nodes = next
         if let images { snapshot.images = images }
         snapshot.scanning = false
-        snapshot.incomplete = list == nil || apfs == nil || groups == nil || images == nil
-        if !snapshot.incomplete { snapshot.readAt = Date() }
+        if !snapshot.refreshing {
+            snapshot.incomplete = list == nil || apfs == nil || groups == nil || images == nil
+            if !snapshot.incomplete { snapshot.readAt = Date() }
+        }
         publish()
     }
 
