@@ -156,6 +156,48 @@ struct OperationTests {
         #expect(try await executor.pruneFinished() == [record.id])
     }
 
+    @Test func deniedDestinationCanBeRetriedWithoutChangingDraft() async throws {
+        guard getuid() != 0 else { return }
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let folder = root.appending(path: "locked")
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o500])
+        let draft = ImageDraft()
+        let output = folder.appending(path: "test.asif")
+        let plan = try ImageCreationPlan.prepare(draft: draft, destination: output, capability: capability)
+        let executor = try OperationExecutor(journal: root.appending(path: "Operations.json"), capabilities: capability)
+        let updates = await executor.updates()
+        try await executor.submit(plan)
+        for await batch in updates {
+            if let record = batch.first, !record.phase.active {
+                #expect(record.result == .denied)
+                #expect(record.toolExit == nil)
+                break
+            }
+        }
+        #expect(try FileManager.default.contentsOfDirectory(atPath: folder.path).isEmpty)
+        try FileManager.default.setAttributes([.posixPermissions: 0o700], ofItemAtPath: folder.path)
+        let retry = try ImageCreationPlan.prepare(draft: draft, destination: output, capability: capability)
+        #expect(retry.requestedBytes == plan.requestedBytes)
+        let transaction = try ImageCreationTransaction(plan: retry)
+        defer { transaction.cleanupEmptyStage(); transaction.closeDescriptors() }
+        try transaction.validateDispatch()
+    }
+
+    @Test func failedIntentPersistenceStopsBeforeDispatch() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let journal = root.appending(path: "journal/Operations.json")
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: root.appending(path: "test.asif"),
+                                                 capability: capability)
+        try FileManager.default.setAttributes([.posixPermissions: 0o755], ofItemAtPath: journal.deletingLastPathComponent().path)
+        await #expect(throws: JournalError.self) { try await executor.submit(plan) }
+        #expect(await executor.activity().records.isEmpty)
+        #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["journal"])
+    }
+
     @Test func distributionAndUnverifiedBuildsCannotCreate() {
         for context in [CapabilityContext(build: "26A434", access: .distributionStandard),
                         CapabilityContext(build: "unverified", access: .developmentQualification)] {

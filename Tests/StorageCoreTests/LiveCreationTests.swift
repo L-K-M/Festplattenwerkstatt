@@ -59,6 +59,29 @@ struct LiveCreationTests {
         }
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FPW_LOW_SPACE_DIR"] != nil))
+    func insufficientSpaceNeverDispatchesCreation() async throws {
+        let path = try #require(ProcessInfo.processInfo.environment["FPW_LOW_SPACE_DIR"])
+        let volume = URL(fileURLWithPath: path, isDirectory: true)
+        let details = try volume.resourceValues(forKeys: [.volumeTotalCapacityKey, .volumeAvailableCapacityKey])
+        try #require((details.volumeTotalCapacity ?? .max) <= 32_000_000)
+        try #require((details.volumeAvailableCapacity ?? .max) < 32_000_000)
+        let folder = volume.appending(path: UUID().uuidString)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let capability = CapabilityContext.current(access: .developmentQualification)
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "Full.asif"),
+                                                 capability: capability)
+        let journal = folder.appending(path: "journal/Operations.json")
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        var stream = await executor.updates().makeAsyncIterator()
+        try await executor.submit(plan)
+        let job = try await terminal(id: plan.id, from: &stream)
+        try #require(job.phase == .failed && job.result == .noSpace && job.toolExit == nil)
+        try #require(FileManager.default.contentsOfDirectory(atPath: folder.path) == ["journal"])
+        try FileManager.default.removeItem(at: folder)
+    }
+
     private func terminal(id: UUID, from stream: inout AsyncStream<[JobRecord]>.Iterator) async throws -> JobRecord {
         while let records = await stream.next() {
             if let record = records.first(where: { $0.id == id && !$0.phase.active }) { return record }
