@@ -133,6 +133,9 @@ public struct DiskDetail: Sendable {
     public var offset: UInt64?
     public var size: UInt64?
     public var filesystem: String?
+    public var volumeSpace: VolumeSpace?
+    public var removable: Bool?
+    public var usbProduct: String?
     public var location: String?
     public var serial: String?
     public var bridgeSerialSuffix: String?
@@ -140,6 +143,14 @@ public struct DiskDetail: Sendable {
     public var ejectable: Bool?
     public var writable: Bool?
     public var imagePath: String?
+}
+
+/// Space reported by a mounted standalone filesystem. APFS sharing is
+/// represented exclusively by SharedCapacity on the container.
+public struct VolumeSpace: Sendable {
+    public let total: UInt64
+    public let free: UInt64
+    public var used: UInt64 { total - free }
 }
 
 public struct VolumeSnapshot: Identifiable, Sendable {

@@ -159,6 +159,7 @@ public actor Inventory {
         node.size = node.size ?? event.size
         if let old = node.detail.value {
             var detail = old
+            detail.volumeSpace = nil
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport ?? detail.transport
@@ -171,6 +172,7 @@ public actor Inventory {
             node.detail = .lastKnown(detail, observedAt)
         } else {
             var detail = DiskDetail(disk: node.disk)
+            detail.volumeSpace = nil
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport
@@ -311,6 +313,7 @@ public actor Inventory {
                 if node.kind == .device, detail?.transport == "USB",
                    let bridge = MediaRegistry.usbBridge(for: node.id) {
                     detail?.usbPort = bridge.port
+                    detail?.usbProduct = bridge.product
                     if let serial = bridge.serial, !serial.isEmpty {
                         detail?.bridgeSerialSuffix = String(serial.suffix(8))
                     }

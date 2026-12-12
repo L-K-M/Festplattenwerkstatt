@@ -12,7 +12,7 @@ internal enum MediaRegistry {
 
     /// Stop at the first USB device. A hub farther up the chain can be
     /// shared by several drives and cannot identify a particular medium.
-    static func usbBridge(for id: AttachmentID) -> (serial: String?, port: UInt32?)? {
+    static func usbBridge(for id: AttachmentID) -> (serial: String?, port: UInt32?, product: String?)? {
         guard let expected = id.registryEntry else { return nil }
         var entry = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, id.disk.rawValue))
         guard entry != 0 else { return nil }
@@ -25,8 +25,13 @@ internal enum MediaRegistry {
                                                               kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
                 let port = IORegistryEntryCreateCFProperty(entry, "locationID" as CFString,
                                                             kCFAllocatorDefault, 0)?.takeRetainedValue() as? UInt32
+                let vendor = IORegistryEntryCreateCFProperty(entry, "idVendor" as CFString,
+                                                              kCFAllocatorDefault, 0)?.takeRetainedValue() as? UInt16
+                let product = IORegistryEntryCreateCFProperty(entry, "idProduct" as CFString,
+                                                               kCFAllocatorDefault, 0)?.takeRetainedValue() as? UInt16
                 guard registryID(for: id.disk) == expected else { return nil }
-                return (serial?.trimmingCharacters(in: .whitespacesAndNewlines), port)
+                let pair = vendor.flatMap { v in product.map { String(format: "%04x:%04x", v, $0) } }
+                return (serial?.trimmingCharacters(in: .whitespacesAndNewlines), port, pair)
             }
             var parent: io_registry_entry_t = 0
             guard IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent) == KERN_SUCCESS else { return nil }

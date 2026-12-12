@@ -23,13 +23,14 @@ struct DiskActions: View {
                             } else if node.kind == .container {
                                 Button("Read Resize Limits") { readOptions = true }
                             }
-                            if node.kind == .volume || node.kind == .device || node.kind == .container {
+                            let filesystem = node.kind == .volume || (node.kind == .partition && node.detail.value?.filesystem != nil)
+                            if filesystem || node.kind == .device || node.kind == .container {
                                 Divider()
                                 Text("Needs Qualification")
                                     .font(.caption.weight(.semibold))
                                     .foregroundStyle(.secondary)
                             }
-                            if node.kind == .volume {
+                            if filesystem {
                                 unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
                                 unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
                                 unavailable("Unmount", reason: "Unmount needs a qualified lifecycle path for this volume.")

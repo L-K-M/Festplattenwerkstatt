@@ -67,6 +67,30 @@ struct DecoderTests {
         #expect(capacities[DiskID("disk3")!]?.free == nil)
     }
 
+    @Test func standaloneSpaceUsesFilesystemCapacityAndNeverDuplicatesAPFS() throws {
+        var row: [String: Any] = ["DeviceIdentifier": "disk80s1", "MountPoint": "/Volumes/Fixture",
+                                  "FilesystemType": "msdos", "FilesystemName": "MS-DOS FAT32",
+                                  "FreeSpace": 25_245_974_528, "VolumeSize": 30_766_284_800,
+                                  "Size": 30_783_045_632, "Removable": true]
+        func read() throws -> DiskDetail {
+            try PlistDecoder.detail(PropertyListSerialization.data(fromPropertyList: row, format: .binary, options: 0))
+        }
+        let detail = try read()
+        #expect(detail.removable == true)
+        #expect(detail.volumeSpace?.used == 5_520_310_272)
+        #expect(detail.volumeSpace?.total == 30_766_284_800)
+        row["FreeSpace"] = 0
+        #expect(try read().volumeSpace?.free == 0)
+        for (key, value) in [("FilesystemType", "apfs" as Any), ("FreeSpace", true),
+                             ("VolumeSize", 0), ("FreeSpace", 40_000_000_000),
+                             ("MountPoint", ""), ("Mounted", false), ("Size", 4)] {
+            let saved = row[key]
+            row[key] = value
+            #expect(try read().volumeSpace == nil)
+            row[key] = saved
+        }
+    }
+
     @Test func diskToolRunsWithStructuredOutput() async throws {
         // Restrict this test to a usage error so the fast suite has no live media dependency.
         let result = await ToolSpec(.diskutil, ["fpw-invalid-test-verb"]).run()

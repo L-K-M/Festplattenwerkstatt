@@ -62,7 +62,9 @@ struct DiskInspector: View {
                         }
                         if let location = detail.location { field("Location", location) }
                         if let serial = detail.serial { field("Serial Suffix", String(serial.suffix(8))) }
-                        if let bridge = detail.bridgeSerialSuffix { field("USB Bridge Serial Suffix", bridge) }
+                        if let product = detail.usbProduct { field("USB Vendor and Product", product) }
+                        if let bridge = detail.bridgeSerialSuffix { field("USB Serial Suffix", bridge) }
+                        if node.kind == .device, let removable = detail.removable { field("Removable Media", yesNo(removable)) }
                         if let port = detail.usbPort { field("USB Location", String(format: "0x%08X", port)) }
                         if let ejectable = detail.ejectable { field("Ejectable", yesNo(ejectable)) }
                         if let writable = detail.writable { field("Writable", yesNo(writable)) }
@@ -81,6 +83,21 @@ struct DiskInspector: View {
                     }
                     if node.kind == .device, attachment == nil, node.detail.value?.transport != "Disk Image" {
                         field("SMART Status", node.detail.value?.health ?? String(localized: "Unavailable"))
+                    }
+                }
+                if case let .observed(detail, at) = node.detail, let space = detail.volumeSpace,
+                   node.container == nil, snapshot.sharedCapacity(for: node) == nil {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text("File System Space").font(.headline).accessibilityAddTraits(.isHeader)
+                        CapacityBar(used: space.used, total: space.total,
+                                    caption: String(localized: "\(DisplayBytes.short(space.used)) of \(DisplayBytes.short(space.total)) used"))
+                        Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
+                            field("Volume Capacity", DisplayBytes.exact(space.total))
+                            field("Volume Used", DisplayBytes.exact(space.used))
+                            field("Free Space", DisplayBytes.exact(space.free))
+                            field("Read At", at.formatted(date: .abbreviated, time: .standard))
+                        }
                     }
                 }
                 if node.kind == .volume, let used = node.used, let quota = node.quota, quota > 0 {

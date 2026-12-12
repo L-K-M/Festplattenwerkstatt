@@ -1111,6 +1111,16 @@
         }
       }
     },
+    "File System Space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Speicherplatz im Dateisystem"
+          }
+        }
+      }
+    },
     "Filter Disks": {
       "localizations": {
         "de": {
@@ -1137,6 +1147,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Format"
+          }
+        }
+      }
+    },
+    "Free Space": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Freier Speicher"
           }
         }
       }
@@ -1911,6 +1931,16 @@
         }
       }
     },
+    "Removable Media": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wechselmedium"
+          }
+        }
+      }
+    },
     "Remove finished jobs from the Activity journal.": {
       "localizations": {
         "de": {
@@ -2501,22 +2531,32 @@
         }
       }
     },
-    "USB Bridge Serial Suffix": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Endung der USB-Brückenseriennummer"
-          }
-        }
-      }
-    },
     "USB Location": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "USB-Anschluss"
+          }
+        }
+      }
+    },
+    "USB Serial Suffix": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ende der USB-Seriennummer"
+          }
+        }
+      }
+    },
+    "USB Vendor and Product": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB-Hersteller und -Produkt"
           }
         }
       }
@@ -2687,6 +2727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume"
+          }
+        }
+      }
+    },
+    "Volume Capacity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-Kapazität"
           }
         }
       }

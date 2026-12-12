@@ -143,6 +143,15 @@ public enum PlistDecoder {
     public static func detail(_ data: Data) throws -> DiskDetail {
         let row = try dictionary(data)
         let mount = (row["MountPoint"] as? String).flatMap { $0.isEmpty ? nil : $0 }
+        let filesystem = row["FilesystemType"] as? String
+        var space: VolumeSpace?
+        if let filesystem, ["msdos", "exfat", "hfs"].contains(filesystem),
+           mount != nil, flag("Mounted", row) != false,
+           let total = bytes("VolumeSize", row), total > 0,
+           let free = bytes("FreeSpace", row), free <= total,
+           let physical = bytes("Size", row), total <= physical {
+            space = VolumeSpace(total: total, free: free)
+        }
         return DiskDetail(
             disk: try disk("DeviceIdentifier", row),
             name: [row["VolumeName"], row["MediaName"], row["IORegistryEntryName"]]
@@ -153,7 +162,8 @@ public enum PlistDecoder {
             mediaUUID: row["DiskUUID"] as? String, volumeUUID: row["VolumeUUID"] as? String,
             health: row["SMARTStatus"] as? String, offset: bytes("PartitionMapPartitionOffset", row),
             size: bytes("TotalSize", row) ?? bytes("Size", row),
-            filesystem: row["FilesystemName"] as? String, location: row["DeviceTreePath"] as? String,
+            filesystem: row["FilesystemName"] as? String, volumeSpace: space,
+            removable: flag("Removable", row), location: row["DeviceTreePath"] as? String,
             serial: row["DeviceSerialNumber"] as? String, ejectable: flag("Ejectable", row),
             writable: flag("Writable", row), imagePath: nil
         )

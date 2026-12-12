@@ -321,7 +321,7 @@ private struct DiskBranch: View {
 
     private var subtitle: String? {
         var parts: [String] = []
-        if node.kind == .volume {
+        if node.kind == .volume || (node.kind == .partition && node.detail.value?.filesystem != nil) {
             if node.locked == true {
                 parts.append(String(localized: "Locked"))
             } else if let mounted = node.detail.value?.mounted {
