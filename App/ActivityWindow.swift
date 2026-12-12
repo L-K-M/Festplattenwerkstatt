@@ -239,6 +239,7 @@ struct ImageJobSummary: View {
             if let blocker = record.blockedBy { Text("Waiting for job \(blocker.uuidString.prefix(8))") }
             if let observed = record.observation {
                 if let disk = observed.attachedDisk { LabeledContent("Device Identifier", value: disk.rawValue) }
+                if observed.published == false { Text("No image was published at the destination.") }
                 if let removed = observed.removed {
                     Text(removed ? "Image removal confirmed." : "The disk image is still attached.")
                 }
@@ -278,7 +279,12 @@ struct ImageJobSummary: View {
         case .interrupted: "The app stopped before the result could be verified."
         case .publicationUncertain: "The app could not confirm publication or record the final state."
         case .cancelled: "Job cancelled before dispatch."
-        case .attachmentInUse: "Verify needs the same read-only attachment with every volume unmounted."
+        case .attachmentInUse:
+            switch record.verb {
+            case .convertImage: "Eject the source image and check for other open disk images before converting."
+            case .attachReadOnly: "This image is attached. Check Disks before trying again."
+            default: "Check that the original read-only image is attached with every volume unmounted."
+            }
         case .checkerInconclusive: "The APFS checker could not establish a clean result."
         case .blockedByUnresolved: "An unresolved job is holding this disk. Check Activity before retrying."
         }

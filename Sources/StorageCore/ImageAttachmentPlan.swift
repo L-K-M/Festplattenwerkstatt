@@ -53,6 +53,24 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
     }
 
+    // A descriptor alias belongs to the tool that attached the image.
+    // Looking it up in this process could identify an unrelated file.
+    static func requireDetached(_ identity: FileIdentity, path: String, rows: [ImageAttachment],
+                                managed: [UUID: ManagedImage]) throws {
+        for row in rows {
+            if row.path.hasPrefix("/dev/fd/") {
+                guard let owner = managed.values.first(where: { $0.alias == row.path }),
+                      owner.presence(in: rows) == .attached, owner.source != identity else {
+                    throw TransactionFailure(result: .attachmentInUse)
+                }
+            } else {
+                var info = stat()
+                guard row.path != path, !row.path.utf8.contains(0), stat(row.path, &info) == 0,
+                      FileIdentity(info) != identity else { throw TransactionFailure(result: .attachmentInUse) }
+            }
+        }
+    }
+
     func freshAlias(_ fd: Int32) async throws -> Int32 {
         let images = try await Self.attachments()
         // The pathname is visible in hdiutil after attachment. Avoid any alias

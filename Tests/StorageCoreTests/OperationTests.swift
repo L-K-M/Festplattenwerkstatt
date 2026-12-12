@@ -198,6 +198,66 @@ struct OperationTests {
         #expect(try FileManager.default.contentsOfDirectory(atPath: root.path) == ["journal"])
     }
 
+    @Test func journalPreparationStoppedBeforeAnyToolDispatch() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: root.appending(path: "held.asif"),
+                                                 capability: capability)
+        let journal = root.appending(path: "Operations.json")
+        let record = JobRecord(id: plan.id, verb: .createImage, started: Date(), requestedBytes: plan.requestedBytes,
+                               plannedBytes: plan.logicalBytes, directoryIdentity: plan.directoryIdentity, phase: .staging)
+        try JSONEncoder().encode([record]).write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        #expect(try await executor.submit(plan).phase == .cancelled)
+        #expect(!FileManager.default.fileExists(atPath: plan.destination.path))
+    }
+
+    @Test func noPublicationRequiresTheOriginalEmptyStageAndMissingDestination() throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: root.appending(path: "held.asif"),
+                                                 capability: capability)
+        let transaction = try ImageCreationTransaction(plan: plan)
+        defer { transaction.closeDescriptors() }
+        let probe = transaction.recovery
+        let stage = probe.stage(for: plan.id)
+        func observed(_ rows: [ImageAttachment] = []) -> Bool {
+            probe.unpublished(job: plan.id, directory: plan.directoryIdentity, rows: rows)
+        }
+        #expect(observed())
+        let partial = stage.appending(path: "image.asif")
+        #expect(!observed([ImageAttachment(path: partial.path, entities: [])]))
+        try Data("partial".utf8).write(to: partial)
+        #expect(!observed())
+        try FileManager.default.moveItem(at: partial, to: plan.destination)
+        #expect(!observed())
+        try FileManager.default.removeItem(at: plan.destination)
+        try FileManager.default.moveItem(at: stage, to: root.appending(path: "old"))
+        try FileManager.default.createDirectory(at: stage, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        #expect(!observed())
+    }
+
+    @Test func conversionRefusesAnAttachedSourceByLinkOrUnknownDescriptor() throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let source = root.appending(path: "original.asif")
+        let link = root.appending(path: "alias.asif")
+        try Data("witness".utf8).write(to: source)
+        try FileManager.default.linkItem(at: source, to: link)
+        var info = stat()
+        try #require(lstat(source.path, &info) == 0)
+        let identity = FileIdentity(info)
+        for path in [source.path, link.path, "/dev/fd/87"] {
+            let rows = [ImageAttachment(path: path, entities: [])]
+            #expect(throws: TransactionFailure.self) {
+                try ImageAttachmentPlan.requireDetached(identity, path: source.path, rows: rows, managed: [:])
+            }
+        }
+        try ImageAttachmentPlan.requireDetached(identity, path: source.path, rows: [], managed: [:])
+    }
+
     @Test func distributionAndUnverifiedBuildsCannotCreate() {
         for context in [CapabilityContext(build: "26A434", access: .distributionStandard),
                         CapabilityContext(build: "unverified", access: .developmentQualification)] {

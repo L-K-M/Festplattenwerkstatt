@@ -361,6 +361,16 @@
         }
       }
     },
+    "Check that the original read-only image is attached with every volume unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe, ob das ursprüngliche Image schreibgeschützt verbunden ist und alle Volumes deaktiviert sind."
+          }
+        }
+      }
+    },
     "Check the destination and its hidden staging folder before retrying.": {
       "localizations": {
         "de": {
@@ -867,6 +877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image auswerfen …"
+          }
+        }
+      }
+    },
+    "Eject the source image and check for other open disk images before converting.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wirf das Quell-Image aus und prüfe vor dem Konvertieren, ob andere Images geöffnet sind."
           }
         }
       }
@@ -1477,6 +1497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Schnappschüsse"
+          }
+        }
+      }
+    },
+    "No image was published at the destination.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Am Ziel wurde kein Image bereitgestellt."
           }
         }
       }
@@ -2417,6 +2447,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Kapazität dieses Geräts liegt ausserhalb des gemeldeten Bereichs."
+          }
+        }
+      }
+    },
+    "This image is attached. Check Disks before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Image ist verbunden. Prüfe die Laufwerke vor einem erneuten Versuch."
           }
         }
       }

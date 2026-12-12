@@ -1,4 +1,33 @@
+import Darwin
 import Foundation
+
+// The dispatch record precedes the tool. An empty, unchanged private
+// directory and an absent destination let us rule out publication without
+// ever resuming a write or removing anything on behalf of the user.
+struct StagingRecovery: Codable, Sendable {
+    let destination: URL
+    let stageIdentity: FileIdentity
+
+    func stage(for job: UUID) -> URL {
+        destination.deletingLastPathComponent().appending(path: ".festplattenwerkstatt-\(job.uuidString)",
+                                                          directoryHint: .isDirectory)
+    }
+
+    func unpublished(job: UUID, directory: FileIdentity, rows: [ImageAttachment]) -> Bool {
+        let folder = destination.deletingLastPathComponent()
+        let stage = stage(for: job)
+        var info = stat()
+        guard destination.isFileURL, !destination.path.utf8.contains(0),
+              lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR, FileIdentity(info) == directory,
+              lstat(stage.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              FileIdentity(info) == stageIdentity, info.st_uid == getuid(), info.st_mode & 0o077 == 0,
+              (try? FileManager.default.contentsOfDirectory(atPath: stage.path))?.isEmpty == true,
+              !rows.contains(where: { $0.path.hasPrefix(stage.path + "/") || $0.path == destination.path }),
+              lstat(destination.path, &info) == -1, errno == ENOENT,
+              lstat(stage.path, &info) == 0, FileIdentity(info) == stageIdentity else { return false }
+        return true
+    }
+}
 
 // Kept only in the private journal while publication is unresolved.
 // Diagnostics exports use a separate allowlist of fields.

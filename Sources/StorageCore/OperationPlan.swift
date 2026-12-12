@@ -128,6 +128,7 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolTimedOut: Bool?
     public var toolOutputDiscarded: UInt64?
     var publicationRecovery: PublicationRecovery?
+    var stagingRecovery: StagingRecovery?
     var managed: ManagedImage?
     var conversionSource: FileIdentity?
     var hasToolLease: Bool?
@@ -154,6 +155,7 @@ public actor OperationExecutor {
     private var pending: [PendingOperation] = []
     private var activeReservations: [UUID: PendingOperation] = [:]
     private var reservedAliases: Set<Int32> = []
+    private var confirmedGone: Set<UUID> = []
     private var managedImages: [UUID: ManagedImage] = [:]
     private var watchers: [UUID: AsyncStream<[JobRecord]>.Continuation] = [:]
 
@@ -175,8 +177,8 @@ public actor OperationExecutor {
         let hadActive = all.contains(where: { $0.phase.active })
         for index in all.indices where all[index].phase.active {
             // Dispatch requires the running record to be saved first. A
-            // durable queued record never reached the tool.
-            if all[index].phase == .queued {
+            // durable queued or preparing record never reached the tool.
+            if all[index].phase == .queued || all[index].phase == .staging {
                 all[index].phase = .cancelled
                 all[index].result = .cancelled
             } else {
@@ -196,7 +198,11 @@ public actor OperationExecutor {
         var changed = false
         for record in tracked {
             guard let image = record.managed, records[record.id]?.managed == image else { continue }
-            let observed = image.presence(in: rows) == .attached ? image : nil
+            let state = image.presence(in: rows)
+            if state == .gone {
+                if confirmedGone.insert(record.id).inserted { changed = true }
+            } else if confirmedGone.remove(record.id) != nil { changed = true }
+            let observed = state == .attached ? image : nil
             if managedImages[record.id] != observed {
                 managedImages[record.id] = observed
                 changed = true
@@ -224,6 +230,18 @@ public actor OperationExecutor {
                     finalize(record)
                 }
             }
+            if let staging = record.stagingRecovery, record.hasToolLease == true,
+               record.publicationRecovery == nil,
+               let rows = try? await ImageAttachmentPlan.attachments(),
+               staging.unpublished(job: record.id, directory: record.directoryIdentity, rows: rows),
+               records[record.id]?.phase == .unresolved {
+                record.phase = .failed
+                record.result = .interrupted
+                record.observation = JobObservation(published: false)
+                record.stagingRecovery = nil
+                finalize(record)
+                continue
+            }
             guard let managed = record.managed else { continue }
             switch record.verb {
             case .verifyAPFSContainer:
@@ -248,6 +266,10 @@ public actor OperationExecutor {
     public func reconcilePublishedImages() async {
         let interrupted = records.values.filter { $0.phase == .unresolved && $0.publicationRecovery != nil }
         for var record in interrupted {
+            if record.hasToolLease == true {
+                guard (try? JobLease(job: record.id, folder: journal.deletingLastPathComponent(), create: false)) != nil
+                else { continue }
+            }
             guard record.survivingTool != true, let probe = record.publicationRecovery,
                   let observed = await probe.observe(),
                   records[record.id]?.phase == .unresolved else { continue }
@@ -390,7 +412,11 @@ public actor OperationExecutor {
     }
 
     private func isPrunable(_ record: JobRecord) -> Bool {
-        record.phase.finished && managedImages[record.id] == nil && activeReservations[record.id] == nil
+        guard record.phase.finished, managedImages[record.id] == nil, activeReservations[record.id] == nil else {
+            return false
+        }
+        if record.verb == .attachReadOnly, record.managed != nil { return confirmedGone.contains(record.id) }
+        return true
     }
 
     public func activity() -> (records: [JobRecord], canPrune: Bool, attachments: [UUID: ManagedImage]) {
@@ -410,6 +436,7 @@ public actor OperationExecutor {
         try Self.persist(Array(next.values), to: journal)
         records = next
         for id in removable {
+            confirmedGone.remove(id)
             unlink(JobLease.file(for: id, in: journal.deletingLastPathComponent()).path)
         }
         publish()
@@ -468,6 +495,7 @@ public actor OperationExecutor {
                                                 removed: state == .uncertain ? nil : state == .gone)
             if state == .gone {
                 managedImages[plan.attachmentJob] = nil
+                confirmedGone.insert(plan.attachmentJob)
                 record.phase = status == 0 ? .completed : .failed
                 record.result = status == 0 ? .verified : .outputMismatch
             } else if state == .attached {
@@ -622,11 +650,18 @@ public actor OperationExecutor {
             lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
             record.hasToolLease = true
             record.phase = .running
+            record.stagingRecovery = transaction.recovery
             try store(record)
+            if let source = plan.conversion {
+                let rows = try await ImageAttachmentPlan.attachments()
+                try ImageAttachmentPlan.requireDetached(source.identity, path: source.source.path, rows: rows,
+                                                        managed: managedImages)
+            }
             try transaction.validateDispatch()
             if let sourceFD { try plan.conversion?.validate(sourceFD) }
         } catch {
             transaction.cleanupEmptyStage()
+            record.stagingRecovery = nil
             record.phase = .failed
             record.result = (error as? TransactionFailure)?.result ?? .stageFailed
             finalize(record)
@@ -650,8 +685,21 @@ public actor OperationExecutor {
         record.phase = .reconciling
         do {
             try store(record)
+            if let source = plan.conversion {
+                let rows = try await ImageAttachmentPlan.attachments()
+                do {
+                    try ImageAttachmentPlan.requireDetached(source.identity, path: source.source.path, rows: rows,
+                                                            managed: managedImages)
+                } catch {
+                    throw TransactionFailure(result: .attachmentInUse, unresolved: true)
+                }
+            }
             let result = try await transaction.reconcile(reply) { checkpoint in
-                if let sourceFD { try plan.conversion?.validate(sourceFD) }
+                if let sourceFD {
+                    do { try plan.conversion?.validate(sourceFD) }
+                    catch { throw TransactionFailure(result: .destinationChanged, unresolved: true) }
+                }
+                record.stagingRecovery = nil
                 record.publicationRecovery = checkpoint
                 try store(record)
             }

@@ -51,8 +51,8 @@ def main():
     try:
         env = dict(os.environ, FPW_LOW_SPACE_DIR=str(mount))
         subprocess.run(["swift", "test", "--scratch-path", str(root.parent / "fpw-low-space-build"),
-                        "-Xswiftc", "-warnings-as-errors", "-Xcc", "-Werror", "--filter",
-                        "insufficientSpaceNeverDispatchesCreation"], env=env, check=True)
+                        "-Xswiftc", "-warnings-as-errors", "-Xcc", "-Werror"],
+                       env=env, check=True)
     finally:
         confirm()
         run(DISK, "eject", whole, write=True)

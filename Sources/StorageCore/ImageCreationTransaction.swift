@@ -66,6 +66,10 @@ struct ImageCreationTransaction: Sendable {
         prepared = true
     }
 
+    var recovery: StagingRecovery {
+        StagingRecovery(destination: plan.destination, stageIdentity: stageIdentity)
+    }
+
     func revalidate() throws {
         var info = stat()
         guard lstat(folder.path, &info) == 0, FileIdentity(info) == plan.directoryIdentity,
