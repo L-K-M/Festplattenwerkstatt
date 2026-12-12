@@ -3,7 +3,7 @@ import Foundation
 import Security
 
 public enum StorageVerb: String, Codable, Sendable, CaseIterable {
-    case createEncryptedImage, openEncryptedImage
+    case createEncryptedImage, openEncryptedImage, verifyWithoutSnapshots
     case inspect, createImage, attachReadOnly, attachWritable, mount, unmount, eject
     case verifyVolume, verifyAPFSContainer, verifyPartitionMap, unlock, repairVolume
     case addVolume, renameVolume, deleteVolume, eraseVolume, eraseDevice, partition, resizeContainer
@@ -99,6 +99,12 @@ public struct CapabilityContext: Sendable {
         guard build == "26A434" || supportsImageJobs else { return .untested }
         if (target == .localRAW || target == .localASIF), supportsImageJobs,
            verb == .mount || verb == .unmount { return .qualified }
+        if supportsImageJobs, access == .developmentQualification {
+            if verb == .verifyPartitionMap, target == .localRAW { return .qualified }
+            if verb == .verifyWithoutSnapshots, target == .localRAW || target == .localASIF { return .qualified }
+            if verb == .repairVolume, target == .localASIF || target == .localRAW { return .qualified }
+            if verb == .resizeImage, target == .localASIF { return .qualified }
+        }
         if target == .localRAW, supportsImageJobs {
             switch verb {
             case .createImage, .attachReadOnly, .verifyAPFSContainer, .eject: return .qualified

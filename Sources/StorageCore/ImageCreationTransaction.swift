@@ -47,9 +47,12 @@ struct ImageCreationTransaction: Sendable {
               UInt64(fs.f_bavail) > 32_000_000 / UInt64(fs.f_bsize) else {
             throw TransactionFailure(result: .noSpace)
         }
-        if plan.conversion != nil {
+        if plan.sourceImage != nil {
             let blocks = UInt64(fs.f_bavail)
-            guard blocks > plan.logicalBytes / UInt64(fs.f_bsize) else { throw TransactionFailure(result: .noSpace) }
+            let copies: UInt64 = plan.verb == .repairVolume ? 2 : 1
+            guard blocks / copies > plan.logicalBytes / UInt64(fs.f_bsize) else {
+                throw TransactionFailure(result: .noSpace)
+            }
         }
         try Self.requireMissing(parent, plan.destination.lastPathComponent)
         guard mkdirat(parent, stageName, 0o700) == 0 else { throw Self.failure(errno) }
@@ -98,9 +101,10 @@ struct ImageCreationTransaction: Sendable {
                  milliseconds: 600_000, interruptible: false)
     }
 
-    func reconcile(_ reply: ToolResult, passphrase: ImagePassphrase? = nil, isolation: isolated (any Actor)? = #isolation,
+    func reconcile(_ reply: ToolResult, passphrase: ImagePassphrase? = nil, prior: JobObservation? = nil, observedStage: FileIdentity? = nil,
+                   isolation: isolated (any Actor)? = #isolation,
                    beforePublication: (PublicationRecovery) throws -> Void) async throws -> JobObservation {
-        var observation = JobObservation(published: false)
+        var observation = prior ?? JobObservation(published: false)
         let name = file.lastPathComponent
         var st = stat()
         if fstatat(stage, name, &st, AT_SYMLINK_NOFOLLOW) == 0, st.st_mode & S_IFMT == S_IFREG {
@@ -110,7 +114,10 @@ struct ImageCreationTransaction: Sendable {
         guard reply.succeeded else {
             throw TransactionFailure(result: .toolFailed, observation: observation, unresolved: true)
         }
-        guard (try? PlistDecoder.createdImagePath(reply.plist())) == file.path else {
+        // A transform validates the creation reply before opening its staged
+        // file. Its last tool supplies an exit status, not a new image path.
+        guard plan.verb == .resizeImage || plan.verb == .repairVolume ||
+              (try? PlistDecoder.createdImagePath(reply.plist())) == file.path else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
         do { try revalidate() } catch {
@@ -134,6 +141,9 @@ struct ImageCreationTransaction: Sendable {
         guard let images = try? PlistDecoder.attachments(attached.plist()),
               !images.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == file.path }),
               observation.logicalBytes == plan.logicalBytes, observation.format == plan.format,
+              (plan.verb != .resizeImage && plan.verb != .repairVolume) ||
+                (metadata?.isStandardAPFS(bytes: plan.logicalBytes, name: plan.volumeName) == true &&
+                 observedStage == id && (plan.verb != .repairVolume || observation.checkerPassed == true)),
               observation.encrypted == plan.encrypted, !plan.encrypted || metadata?.usesAES256 == true,
               plan.format != .raw || observation.fileLength == Int64(exactly: plan.logicalBytes),
               metadata?.matches(filesystem: plan.filesystem, volumeName: plan.volumeName) == true
@@ -176,12 +186,38 @@ struct ImageCreationTransaction: Sendable {
               unlinkat(parent, stageName, AT_REMOVEDIR) == 0 else {
             throw TransactionFailure(result: .publicationUncertain, observation: observation, unresolved: true)
         }
-        if plan.conversion == nil, plan.filesystem == .apfs, fstat(fd, &st) == 0,
+        if plan.sourceImage == nil, plan.filesystem == .apfs, fstat(fd, &st) == 0,
            FileIdentity(st) == id, st.st_nlink == 1, st.st_size == version.size,
            st.st_mtimespec.tv_sec == version.modificationSeconds, st.st_mtimespec.tv_nsec == version.modificationNanos {
             observation.createdVersion = FileVersion(st)
         }
         return observation
+    }
+
+    func transform(_ reply: ToolResult, lease: JobLease) async throws -> ImageTransform.Outcome {
+        guard let input = plan.sourceImage, reply.succeeded,
+              try PlistDecoder.createdImagePath(reply.plist()) == file.path else { throw ReadError.mismatchedIdentity }
+        try revalidate()
+        let fd = openat(stage, file.lastPathComponent, O_RDWR | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+        guard fd >= 0 else { throw TransactionFailure(result: .denied) }
+        defer { close(fd) }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_nlink == 1, FileIdentity(info) != input.identity,
+              fchmod(fd, 0o600) == 0, fstat(fd, &info) == 0 else { throw ReadError.mismatchedIdentity }
+        let version = FileVersion(info)
+        let metadata = try await ImageFileInspection.metadata(from: fd)
+        guard metadata.format == plan.format.rawValue, metadata.encrypted == false,
+              metadata.isStandardAPFS(bytes: input.logicalBytes, name: input.volumeName),
+              plan.format != .raw || info.st_size == Int64(exactly: input.logicalBytes) else {
+            throw ReadError.mismatchedIdentity
+        }
+        let rows = try await ImageAttachmentPlan.attachments()
+        guard !rows.contains(where: { $0.path == file.path }) else { throw ReadError.mismatchedIdentity }
+        try revalidate()
+        guard fstatat(stage, file.lastPathComponent, &info, AT_SYMLINK_NOFOLLOW) == 0,
+              FileVersion(info) == version, info.st_nlink == 1 else { throw ReadError.mismatchedIdentity }
+        return try await ImageTransform.run(plan, image: fd, stage: stage, lease: lease, identity: version.identity)
     }
 
     func closeDescriptors() { close(stage); close(parent) }

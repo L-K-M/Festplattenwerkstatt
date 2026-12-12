@@ -23,7 +23,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
     public let logicalBytes: UInt64
     public let format: ImageFormat
     public let filesystem: ImageFilesystem
-    public let conversion: ImageAttachmentPlan?
+    public let sourceImage: ImageAttachmentPlan?
     public let encrypted: Bool
     public let verb: StorageVerb
 
@@ -53,32 +53,60 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         }
         return Self(id: UUID(), destination: realDestination, directoryIdentity: FileIdentity(info),
                     volumeName: draft.filesystem == .none ? "" : draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
-                    format: draft.format, filesystem: draft.filesystem, conversion: nil,
+                    format: draft.format, filesystem: draft.filesystem, sourceImage: nil,
                     encrypted: encrypted, verb: encrypted ? .createEncryptedImage : .createImage)
     }
 
     public static func convertToRAW(source: URL, inspection: ImageFileInspection, destination: URL,
                                     capability: CapabilityContext) throws -> Self {
-        guard ImageFormat.singleFile(at: source) == .asif,
-              capability.status(for: .convertImage, target: .localASIF) == .qualified,
-              destination.isFileURL, destination.pathExtension.lowercased() == ImageFormat.raw.fileExtension,
+        try copy(source: source, inspection: inspection, destination: destination, capability: capability, operation: .convertImage)
+    }
+
+    /// All transforms consume a detached read-only input and exclusively
+    /// publish a separate output. No in-place or replacement fallback.
+    public static func copy(source: URL, inspection: ImageFileInspection, destination: URL,
+                            capability: CapabilityContext, operation: StorageVerb, newSize: UInt64? = nil) throws -> Self {
+        let input = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability)
+        guard !input.encrypted,
+              capability.status(for: operation, target: input.format.target) == .qualified else {
+            throw DraftError.unqualifiedCombination
+        }
+        let outputFormat: ImageFormat
+        let requested = newSize ?? input.logicalBytes
+        switch operation {
+        case .convertImage where input.format == .asif && newSize == nil:
+            outputFormat = .raw
+        case .resizeImage where input.format == .asif && input.hasAPFS:
+            guard Self.permitsGrowth(from: input.logicalBytes, to: requested) else { throw DraftError.sizeOutOfRange }
+            outputFormat = .asif
+        case .repairVolume where input.hasAPFS && newSize == nil:
+            outputFormat = .raw
+        default:
+            throw DraftError.unqualifiedCombination
+        }
+        if operation != .convertImage {
+            guard inspection.metadata.isStandardAPFS(bytes: input.logicalBytes, name: input.volumeName) else {
+                throw DraftError.unqualifiedCombination
+            }
+        }
+        guard destination.isFileURL, destination.pathExtension.lowercased() == outputFormat.fileExtension,
               !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty else {
             throw DraftError.invalidDestination
-        }
-        let input = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability)
-        let filesystem: ImageFilesystem = input.hasAPFS ? .apfs : .none
-        let name = inspection.metadata.partitions.last?.name ?? ""
-        guard !input.encrypted, inspection.metadata.matches(filesystem: filesystem, volumeName: name) else {
-            throw DraftError.unqualifiedCombination
         }
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
         let output = folder.appending(path: destination.lastPathComponent)
         var info = stat()
-        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
-              !FileManager.default.fileExists(atPath: output.path) else { throw DraftError.invalidDestination }
-        return Self(id: UUID(), destination: output, directoryIdentity: FileIdentity(info),
-                    volumeName: name, requestedBytes: input.logicalBytes, logicalBytes: input.logicalBytes,
-                    format: .raw, filesystem: filesystem, conversion: input, encrypted: false, verb: .convertImage)
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { throw DraftError.invalidDestination }
+        let directory = FileIdentity(info)
+        guard lstat(output.path, &info) != 0, errno == ENOENT else { throw DraftError.invalidDestination }
+        return Self(id: UUID(), destination: output, directoryIdentity: directory,
+                    volumeName: input.volumeName ?? "", requestedBytes: requested, logicalBytes: requested,
+                    format: outputFormat, filesystem: input.hasAPFS ? .apfs : .none,
+                    sourceImage: input, encrypted: false, verb: operation)
+    }
+
+    public static func permitsGrowth(from bytes: UInt64, to requested: UInt64) -> Bool {
+        bytes >= 128_000_000 && requested > bytes && requested <= UInt64(Int64.max) && requested.isMultiple(of: 4096)
     }
 
     var resource: Int32 { directoryIdentity.device }
@@ -121,6 +149,9 @@ public struct JobObservation: Codable, Sendable {
     public var mountsUnchanged: Bool?
     public var removed: Bool?
     public var volumeMounted: Bool?
+    public var checkerPassed: Bool?
+    public var containerBytes: UInt64?
+    public var partitionCount: Int?
     var createdVersion: FileVersion?
 }
 
@@ -268,9 +299,16 @@ public actor OperationExecutor {
                 finalize(record)
                 continue
             }
+            if record.verb == .verifyPartitionMap, records[record.id]?.phase == .unresolved {
+                // This in-process check cannot leave a writer or a child behind.
+                record.phase = .failed
+                record.result = .checkerInconclusive
+                finalize(record)
+                continue
+            }
             guard let managed = record.managed else { continue }
             switch record.verb {
-            case .verifyAPFSContainer:
+            case .verifyAPFSContainer, .verifyWithoutSnapshots:
                 guard record.hasToolLease == true, (try? await ImageVerifyPlan(attachment: managed)) != nil else { continue }
                 // The mount state is observable even when the verdict was lost.
                 record.observation = JobObservation(attachedDisk: managed.disk, mountsUnchanged: true)
@@ -365,9 +403,8 @@ public actor OperationExecutor {
     public func submit(_ plan: ImageCreationPlan, passphrase: ImagePassphrase? = nil) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
         guard plan.encrypted == (passphrase != nil),
-              capabilities.status(for: plan.verb, target: plan.conversion?.format.target ?? plan.format.target) == .qualified,
-              capabilities.canCreate(plan.format, filesystem: plan.filesystem),
-              plan.conversion == nil || capabilities.status(for: .convertImage, target: .localASIF) == .qualified else {
+              capabilities.status(for: plan.verb, target: plan.sourceImage?.format.target ?? plan.format.target) == .qualified,
+              capabilities.canCreate(plan.format, filesystem: plan.filesystem) else {
             throw DraftError.unqualifiedCombination
         }
         return try enqueue(.create(plan, passphrase), requested: plan.requestedBytes, expected: plan.logicalBytes)
@@ -424,17 +461,26 @@ public actor OperationExecutor {
         return try enqueue(.eject(plan), requested: plan.attachment.logicalBytes, expected: plan.attachment.logicalBytes)
     }
 
-    public func prepareVerify(attachmentJob: UUID) async throws -> ImageVerifyPlan {
+    @discardableResult
+    public func submit(_ plan: ImageMapPlan) throws -> JobRecord {
+        if let record = records[plan.id] { return record }
+        guard capabilities.status(for: .verifyPartitionMap, target: plan.image.format.target) == .qualified else {
+            throw DraftError.unqualifiedCombination
+        }
+        return try enqueue(.map(plan), requested: plan.image.logicalBytes, expected: plan.image.logicalBytes)
+    }
+
+    public func prepareVerify(attachmentJob: UUID, skipSnapshots: Bool = false) async throws -> ImageVerifyPlan {
         guard records[attachmentJob]?.phase == .completed, capabilities.supportsImageJobs,
               let attachment = managedImages[attachmentJob], attachment.hasAPFS,
-              capabilities.status(for: .verifyAPFSContainer, target: attachment.format.target) == .qualified else { throw ReadError.unavailable }
-        return try await ImageVerifyPlan(attachment: attachment)
+              capabilities.status(for: skipSnapshots ? .verifyWithoutSnapshots : .verifyAPFSContainer, target: attachment.format.target) == .qualified else { throw ReadError.unavailable }
+        return try await ImageVerifyPlan(attachment: attachment, skipSnapshots: skipSnapshots)
     }
 
     @discardableResult
     public func submit(_ plan: ImageVerifyPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.status(for: .verifyAPFSContainer, target: plan.attachment.format.target) == .qualified,
+        guard capabilities.status(for: plan.verb, target: plan.attachment.format.target) == .qualified,
               capabilities.supportsImageJobs, managedImages.values.contains(plan.attachment) else {
             throw ReadError.unavailable
         }
@@ -522,6 +568,7 @@ public actor OperationExecutor {
                 case let .create(plan, secret): await execute(plan, passphrase: secret)
                 case let .attach(plan, secret): await executeAttachment(plan, passphrase: secret)
                 case let .verify(plan): await executeVerify(plan)
+                case let .map(plan): await executeMap(plan)
                 case let .eject(plan): await executeEject(plan)
                 case let .unmount(plan): await executeUnmount(plan)
                 }
@@ -609,6 +656,35 @@ public actor OperationExecutor {
         } catch {
             record.phase = dispatched ? .unresolved : .failed
             record.result = (error as? TransactionFailure)?.result ?? .outputMismatch
+        }
+        finalize(record)
+    }
+
+    private func executeMap(_ plan: ImageMapPlan) async {
+        guard var record = records[plan.id] else { return }
+        let input = plan.image
+        defer { releaseResource(input.identity.device, after: plan.id) }
+        guard record.phase == .queued else { return }
+        do {
+            record.phase = .running
+            record.blockedBy = nil
+            try store(record)
+            let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Checking a partition map")
+            defer { ProcessInfo.processInfo.endActivity(assertion) }
+            let fd = try input.openSource()
+            defer { close(fd) }
+            try ImageAttachmentPlan.requireDetached(input.identity, path: input.source.path,
+                                                    rows: await ImageAttachmentPlan.attachments(), managed: managedImages)
+            try await plan.check(fd)
+            try ImageAttachmentPlan.requireDetached(input.identity, path: input.source.path,
+                                                    rows: await ImageAttachmentPlan.attachments(), managed: managedImages)
+            try input.validate(fd)
+            record.observation = JobObservation(logicalBytes: input.logicalBytes, format: .raw, partitionCount: 1)
+            record.phase = .completed
+            record.result = .verified
+        } catch {
+            record.phase = .failed
+            record.result = (error as? TransactionFailure)?.result ?? .checkerInconclusive
         }
         finalize(record)
     }
@@ -738,7 +814,7 @@ public actor OperationExecutor {
             record.phase = .staging
             record.blockedBy = nil
             try store(record)
-            if let source = plan.conversion {
+            if let source = plan.sourceImage {
                 await refreshAttachments()
                 guard !managedImages.values.contains(where: { $0.source == source.identity }) else {
                     throw TransactionFailure(result: .attachmentInUse)
@@ -760,13 +836,13 @@ public actor OperationExecutor {
             record.phase = .running
             record.stagingRecovery = transaction.recovery
             try store(record)
-            if let source = plan.conversion {
+            if let source = plan.sourceImage {
                 let rows = try await ImageAttachmentPlan.attachments()
                 try ImageAttachmentPlan.requireDetached(source.identity, path: source.source.path, rows: rows,
                                                         managed: managedImages)
             }
             try transaction.validateDispatch()
-            if let sourceFD { try plan.conversion?.validate(sourceFD) }
+            if let sourceFD { try plan.sourceImage?.validate(sourceFD) }
         } catch {
             transaction.cleanupEmptyStage()
             record.stagingRecovery = nil
@@ -779,12 +855,30 @@ public actor OperationExecutor {
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating a disk image"
         )
         defer { ProcessInfo.processInfo.endActivity(assertion) }
-        let reply: ToolResult
+        var reply: ToolResult
         if let sourceFD {
             let child: Int32 = sourceFD == 64 ? 65 : 64
             reply = await transaction.convert(alias: child).run(inheriting: sourceFD, as: child, lease: lease)
         } else {
             reply = await transaction.create().run(lease: lease, passphrase: passphrase)
+        }
+        var transformed: FileIdentity?
+        if reply.succeeded, plan.verb == .resizeImage || plan.verb == .repairVolume {
+            do {
+                guard let source = plan.sourceImage, let sourceFD else { throw ReadError.unavailable }
+                try source.validate(sourceFD)
+                let outcome = try await transaction.transform(reply, lease: lease)
+                transformed = outcome.identity
+                reply = outcome.tool
+                record.observation = outcome.observation
+            } catch {
+                record.phase = .unresolved
+                let failure = error as? TransactionFailure
+                record.observation = failure?.observation ?? JobObservation(published: false)
+                record.result = failure?.result ?? .outputMismatch
+                finalize(record)
+                return
+            }
         }
         record.toolExit = reply.exitCode
         record.toolSignal = reply.signal
@@ -793,7 +887,7 @@ public actor OperationExecutor {
         record.phase = .reconciling
         do {
             try store(record)
-            if let source = plan.conversion {
+            if let source = plan.sourceImage {
                 let rows = try await ImageAttachmentPlan.attachments()
                 do {
                     try ImageAttachmentPlan.requireDetached(source.identity, path: source.source.path, rows: rows,
@@ -802,9 +896,9 @@ public actor OperationExecutor {
                     throw TransactionFailure(result: .attachmentInUse, unresolved: true)
                 }
             }
-            let result = try await transaction.reconcile(reply, passphrase: passphrase) { checkpoint in
+            let result = try await transaction.reconcile(reply, passphrase: passphrase, prior: record.observation, observedStage: transformed) { checkpoint in
                 if let sourceFD {
-                    do { try plan.conversion?.validate(sourceFD) }
+                    do { try plan.sourceImage?.validate(sourceFD) }
                     catch { throw TransactionFailure(result: .destinationChanged, unresolved: true) }
                 }
                 record.stagingRecovery = nil
@@ -860,6 +954,7 @@ private enum PendingOperation {
     case create(ImageCreationPlan, ImagePassphrase?)
     case attach(ImageAttachmentPlan, ImagePassphrase?)
     case verify(ImageVerifyPlan)
+    case map(ImageMapPlan)
     case eject(ImageEjectPlan)
     case unmount(ImageUnmountPlan)
 
@@ -868,6 +963,7 @@ private enum PendingOperation {
         case let .create(plan, _): plan.id
         case let .attach(plan, _): plan.id
         case let .verify(plan): plan.id
+        case let .map(plan): plan.id
         case let .eject(plan): plan.id
         case let .unmount(plan): plan.id
         }
@@ -878,6 +974,7 @@ private enum PendingOperation {
         case let .create(plan, _): plan.directoryIdentity
         case let .attach(plan, _): plan.identity
         case let .verify(plan): plan.attachment.source
+        case let .map(plan): plan.image.identity
         case let .eject(plan): plan.attachment.source
         case let .unmount(plan): plan.attachment.source
         }
@@ -885,7 +982,7 @@ private enum PendingOperation {
 
     var conversionSource: FileIdentity? {
         guard case let .create(plan, _) = self else { return nil }
-        return plan.conversion?.identity
+        return plan.sourceImage?.identity
     }
 
     var hosts: Set<Int32> {
@@ -907,7 +1004,8 @@ private enum PendingOperation {
         switch self {
         case let .create(plan, _): plan.verb
         case .attach: .attachReadOnly
-        case .verify: .verifyAPFSContainer
+        case let .verify(plan): plan.verb
+        case .map: .verifyPartitionMap
         case .eject: .eject
         case .unmount: .unmount
         }

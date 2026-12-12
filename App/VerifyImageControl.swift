@@ -3,6 +3,7 @@ import SwiftUI
 
 struct ManagedImageCommands {
     let verify: (@MainActor () -> Void)?
+    let skipSnapshots: (@MainActor () -> Void)?
     let eject: (@MainActor () -> Void)?
     let unmount: (@MainActor () -> Void)?
 }
@@ -20,6 +21,11 @@ struct ManagedImageControl: View {
     @State private var failed = false
     @State private var submitted: UUID?
 
+    private var canSkipSnapshots: Bool {
+        image.hasAPFS && image.mountedVolume == nil &&
+            jobs.capabilities.status(for: .verifyWithoutSnapshots, target: image.format.target) == .qualified
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
@@ -30,6 +36,12 @@ struct ManagedImageControl: View {
                     if image.hasAPFS {
                         Button("Verify APFS Container…", action: verify)
                             .help("Verify the unmounted container and its volumes")
+                        if canSkipSnapshots {
+                            Menu {
+                                Button("Verify Without Snapshots…", action: verifyPartial)
+                            } label: { Label("Verification Options", systemImage: "ellipsis.circle") }
+                            .menuStyle(.borderlessButton).fixedSize().labelStyle(.iconOnly)
+                        }
                     }
                     Button("Eject Image…", action: eject)
                 }
@@ -54,6 +66,7 @@ struct ManagedImageControl: View {
         }
         .focusedSceneValue(\.managedImage, preparing ? nil : ManagedImageCommands(
             verify: image.hasAPFS && image.mountedVolume == nil ? verify : nil,
+            skipSnapshots: canSkipSnapshots ? verifyPartial : nil,
             eject: image.mountedVolume == nil ? eject : nil,
             unmount: image.mountedVolume == nil ? nil : unmount
         ))
@@ -84,17 +97,20 @@ struct ManagedImageControl: View {
         }
         .sheet(item: $verifyPlan) { plan in
             VStack(alignment: .leading, spacing: 12) {
-                Text("Verify APFS Container").font(.title2.weight(.semibold))
+                Text(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
                 LabeledContent("Device Identifier", value: plan.disk.rawValue)
                 LabeledContent("APFS Container", value: plan.container.rawValue)
                 LabeledContent("Volumes", value: plan.volumes.map(\.rawValue).joined(separator: ", "))
+                if plan.skipSnapshots {
+                    Text("Snapshots will be skipped. A successful check won’t tell you whether their contents are intact.")
+                }
                 Text("The checker will read the container and all its volumes. They will stay unmounted.")
                     .foregroundStyle(.secondary)
                 HStack {
                     Spacer()
                     Button("Cancel") { verifyPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Verify APFS Container") {
+                    Button(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container") {
                         verifyPlan = nil
                         submitted = plan.id
                         Task {
@@ -152,12 +168,15 @@ struct ManagedImageControl: View {
         }
     }
 
-    private func verify() {
+    private func verify() { prepareVerification(skipSnapshots: false) }
+    private func verifyPartial() { prepareVerification(skipSnapshots: true) }
+
+    private func prepareVerification(skipSnapshots: Bool) {
         guard !preparing, image.mountedVolume == nil, verifyPlan == nil, ejectPlan == nil, unmountPlan == nil else { return }
         preparing = true
         Task {
             defer { preparing = false }
-            do { verifyPlan = try await jobs.prepareVerify(attachment) }
+            do { verifyPlan = try await jobs.prepareVerify(attachment, skipSnapshots: skipSnapshots) }
             catch { failed = true }
         }
     }

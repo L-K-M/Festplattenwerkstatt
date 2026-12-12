@@ -28,6 +28,12 @@ struct ImageFileWindow: View {
     @State private var submittingConversion = false
     @State private var choosingDestination = false
     @State private var conversionFailed = false
+    @State private var mapPlan: ImageMapPlan?
+    @State private var mapJob: UUID?
+    @State private var growing = false
+    @State private var growthText = ""
+    @State private var requestedGrowth: UInt64?
+    @Environment(\.locale) private var locale
 
     private enum InspectionState {
         case reading, observed(ImageFileInspection), failed
@@ -38,7 +44,205 @@ struct ImageFileWindow: View {
         }
     }
 
+    private var inspector: some View {
+        imageDetails
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                if issue { Text("Attachment could not be queued. Check the image and Activity journal.").foregroundStyle(.secondary) }
+                if let (id, image) = current {
+                    HStack {
+                        Text(image.disk.rawValue).textSelection(.enabled)
+                        if let node = browser.snapshot.nodes[image.disk], node.id.registryEntry == image.registryID {
+                            Button("Show in Disks") { openWindow(value: node.id) }.buttonStyle(.link)
+                        }
+                    }
+                    ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path)
+                        .id(id)
+                } else {
+                    attachmentOptions
+                    imageActions
+                    latestResults
+                }
+                eligibility
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+        }
+        .frame(minWidth: 480, minHeight: 360)
+        .navigationTitle(url.lastPathComponent)
+        .toolbar {
+            Button("Show in Finder", systemImage: "finder") {
+                NSWorkspace.shared.activateFileViewerSelecting([url])
+            }
+            .help("Reveal the image file in Finder")
+            Button("Copy Path", systemImage: "doc.on.doc") {
+                DiskClipboard.copy(url.path)
+            }
+            Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+        }
+    }
+
+    private var attachmentPreview: some View {
+        inspector
+        .sheet(item: $plan, onDismiss: { password = "" }) { plan in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Attach Read-Only Image").font(.title2.weight(.semibold))
+                Text(plan.source.path).textSelection(.enabled)
+                LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
+                if plan.encrypted {
+                    SecureField("Image Password", text: $password)
+                    if issue { Text("Check the image and password before trying again.") }
+                }
+                if plan.mountReadOnly, let name = plan.volumeName {
+                    LabeledContent("Volume Name", value: name)
+                    Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
+                    Button("Attach Read-Only") {
+                        let input = plan.encrypted ? try? ImagePassphrase(password) : nil
+                        guard !plan.encrypted || input != nil else { issue = true; return }
+                        password = ""
+                        self.plan = nil
+                        job = plan.id
+                        submittingAttachment = true
+                        Task {
+                            defer { submittingAttachment = false }
+                            do {
+                                try await jobs.submit(plan, passphrase: input)
+                                if record == nil { job = nil }
+                            } catch {
+                                job = nil
+                                issue = true
+                            }
+                        }
+                    }.keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(width: 460)
+        }
+        .background(WindowReference { window = $0 })
+        .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
+        .focusedSceneValue(\.repairCopy, available(.repairVolume) ? ImageCommand(perform: repair) : nil)
+        .focusedSceneValue(\.resizeCopy, available(.resizeImage) ? ImageCommand(perform: grow) : nil)
+        .focusedSceneValue(\.verifyMap, available(.verifyPartitionMap) ? ImageCommand(perform: prepareMap) : nil)
+    }
+
+    private var copyOptions: some View {
+        attachmentPreview
+        .sheet(item: $mapPlan) { plan in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Verify Partition Map").font(.title2.weight(.semibold))
+                Text(plan.image.source.path).textSelection(.enabled)
+                Text("Check both GPT copies and the APFS partition boundaries. This leaves the file system unchecked.")
+                HStack {
+                    Spacer()
+                    Button("Cancel") { mapPlan = nil }.keyboardShortcut(.cancelAction)
+                    Button("Verify Partition Map") {
+                        mapPlan = nil
+                        mapJob = plan.id
+                        Task {
+                            do { try await jobs.submit(plan) }
+                            catch { issue = true; mapJob = nil }
+                        }
+                    }.keyboardShortcut(.defaultAction)
+                }
+            }.padding(24).frame(width: 470)
+        }
+        .sheet(isPresented: $growing, onDismiss: finishGrowth) {
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Grow ASIF Copy").font(.title2.weight(.semibold))
+                LabeledContent("Current Size", value: DisplayBytes.exact(inspection.observation?.metadata.logicalBytes ?? 0))
+                TextField("New Size", text: $growthText)
+                Text("Enter a larger size in MB, GB, MiB or GiB. The size must be a multiple of 4,096 bytes.")
+                    .foregroundStyle(.secondary)
+                if let growth { LabeledContent("Logical Size", value: DisplayBytes.exact(growth)) }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { growing = false }.keyboardShortcut(.cancelAction)
+                    Button("Choose Destination…") {
+                        requestedGrowth = growth
+                        growing = false
+                    }.keyboardShortcut(.defaultAction).disabled(growth == nil)
+                }
+            }.padding(24).frame(width: 470)
+        }
+    }
+
+    private var copyPreview: some View {
+        copyOptions
+        .sheet(item: $conversion) { planned in
+            VStack(alignment: .leading, spacing: 14) {
+                Text(copyTitle(planned.verb)).font(.title2.weight(.semibold))
+                LabeledContent("Source", value: url.path)
+                LabeledContent("Destination", value: planned.destination.path)
+                LabeledContent("Logical Size", value: DisplayBytes.exact(planned.logicalBytes))
+                if planned.verb == .repairVolume {
+                    LabeledContent("Volume Name", value: planned.volumeName)
+                    Text("Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.")
+                } else if planned.verb == .resizeImage {
+                    LabeledContent("Volume Name", value: planned.volumeName)
+                    Text("The ASIF copy and its APFS container will grow. The original image stays in place.")
+                } else {
+                    Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
+                        .foregroundStyle(.secondary)
+                }
+                HStack {
+                    Spacer()
+                    Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
+                    Button(planned.verb == .convertImage ? String(localized: "Create RAW Copy") : copyTitle(planned.verb)) {
+                        conversion = nil
+                        submittingConversion = true
+                        submitted = planned
+                        Task {
+                            defer { submittingConversion = false }
+                            do { try await jobs.submit(planned) }
+                            catch { submitted = nil; conversionFailed = true }
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .textSelection(.enabled)
+            .padding(24)
+            .frame(width: 510)
+        }
+        .alert("Couldn’t Prepare Copy", isPresented: $conversionFailed) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text("Choose a new filename with the suggested extension in a writable local folder and check Activity.")
+        }
+    }
+
     var body: some View {
+        copyPreview
+        .focusedSceneValue(\.attachImage, readyToAttach ? ImageCommand(perform: prepare) : nil)
+        .task {
+            jobs.start()
+            browser.start()
+            await jobs.refreshAttachments()
+        }
+        .task(id: browser.snapshot.readAt) { await jobs.refreshAttachments() }
+        .onChange(of: record?.id) { previous, current in
+            if previous != nil, current == nil, !submittingAttachment { job = nil }
+        }
+        .task(id: revision) { [revision] in
+            guard !Task.isCancelled, revision == self.revision else { return }
+            inspection = .reading
+            let result = try? await ImageFileInspection.read(url)
+            guard !Task.isCancelled, revision == self.revision else { return }
+            inspection = result.map(InspectionState.observed) ?? .failed
+        }
+    }
+    private var imageDetails: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
                 Text(url.lastPathComponent).font(.title2.weight(.semibold))
@@ -101,171 +305,71 @@ struct ImageFileWindow: View {
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .safeAreaInset(edge: .bottom, spacing: 0) {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider()
-                if issue { Text("Attachment could not be queued. Check the image and Activity journal.").foregroundStyle(.secondary) }
-                if let (id, image) = current {
-                    HStack {
-                        Text(image.disk.rawValue).textSelection(.enabled)
-                        if let node = browser.snapshot.nodes[image.disk], node.id.registryEntry == image.registryID {
-                            Button("Show in Disks") { openWindow(value: node.id) }.buttonStyle(.link)
-                        }
-                    }
-                    ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path)
-                        .id(id)
-                } else {
-                    if let record, record.phase != .completed { ImageJobSummary(record: record) }
-                    if canMount {
-                        Toggle("Mount APFS Volume Read-Only", isOn: $mountReadOnly)
-                            .disabled(!readyToAttach)
-                            .help("Mount without opening a Finder window")
-                    } else if readyToAttach, inspection.observation?.metadata.partitions.last?.content == "Apple_APFS_Volume" {
-                        Text("To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Button("Attach Read-Only…") { prepare() }
-                            .disabled(!readyToAttach)
-                        if inspection.observation?.metadata.format == ImageFormat.asif.rawValue, inspection.observation?.metadata.encrypted == false {
-                            Button("Convert to RAW…", action: chooseDestination)
-                                .disabled(!canConvert)
-                        }
-                    }
-                    if let converted, let submitted {
-                        HStack {
-                            Text(phase(converted.phase, verb: converted.verb))
-                            if converted.phase == .completed {
-                                Button("Inspect RAW Copy") { openWindow(value: submitted.destination) }
-                            }
-                            Button("Show Activity") { openWindow(id: "activity") }.buttonStyle(.link)
-                        }
-                    }
-                }
-                if jobs.journalUnavailable {
-                    Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
-                } else if !canAttach {
-                    Text("Read-only attachment needs qualification for this macOS build and app signing path.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if inspection.observation?.metadata.encrypted == true && !readyToAttach && current == nil && !isReserved && plan == nil && jobs.loaded {
-                    Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
-                } else if inspection.observation != nil, !readyToAttach, !isReserved, current == nil, plan == nil, jobs.loaded {
-                    Text("Choose an unencrypted ASIF or RAW image with one APFS volume or an unformatted disk.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-            }
-            .padding(.horizontal, 22)
-            .padding(.bottom, 14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(.bar)
-        }
-        .frame(minWidth: 480, minHeight: 360)
-        .navigationTitle(url.lastPathComponent)
-        .toolbar {
-            Button("Show in Finder", systemImage: "finder") {
-                NSWorkspace.shared.activateFileViewerSelecting([url])
-            }
-            .help("Reveal the image file in Finder")
-            Button("Copy Path", systemImage: "doc.on.doc") {
-                DiskClipboard.copy(url.path)
-            }
-            Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
-        }
-        .sheet(item: $plan, onDismiss: { password = "" }) { plan in
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Attach Read-Only Image").font(.title2.weight(.semibold))
-                Text(plan.source.path).textSelection(.enabled)
-                LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
-                if plan.encrypted {
-                    SecureField("Image Password", text: $password)
-                    if issue { Text("Check the image and password before trying again.") }
-                }
-                if plan.mountReadOnly, let name = plan.volumeName {
-                    LabeledContent("Volume Name", value: name)
-                    Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
-                        .foregroundStyle(.secondary)
-                } else {
-                    Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
-                }
-                HStack {
-                    Spacer()
-                    Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Attach Read-Only") {
-                        let input = plan.encrypted ? try? ImagePassphrase(password) : nil
-                        guard !plan.encrypted || input != nil else { issue = true; return }
-                        password = ""
-                        self.plan = nil
-                        job = plan.id
-                        submittingAttachment = true
-                        Task {
-                            defer { submittingAttachment = false }
-                            do {
-                                try await jobs.submit(plan, passphrase: input)
-                                if record == nil { job = nil }
-                            } catch {
-                                job = nil
-                                issue = true
-                            }
-                        }
-                    }.keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding(24)
-            .frame(width: 460)
-        }
-        .background(WindowReference { window = $0 })
-        .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
-        .sheet(item: $conversion) { planned in
-            VStack(alignment: .leading, spacing: 14) {
-                Text("Convert to RAW").font(.title2.weight(.semibold))
-                LabeledContent("Source", value: url.path)
-                LabeledContent("Destination", value: planned.destination.path)
-                LabeledContent("Logical Size", value: DisplayBytes.exact(planned.logicalBytes))
-                Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
-                    Button("Create RAW Copy") {
-                        conversion = nil
-                        submittingConversion = true
-                        submitted = planned
-                        Task {
-                            defer { submittingConversion = false }
-                            do { try await jobs.submit(planned) }
-                            catch { submitted = nil; conversionFailed = true }
-                        }
-                    }
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-            .textSelection(.enabled)
-            .padding(24)
-            .frame(width: 510)
-        }
-        .alert("Couldn’t Prepare RAW Copy", isPresented: $conversionFailed) {
-            Button("Done", role: .cancel) {}
-        } message: {
-            Text("Choose a new .img filename in a writable local folder and check Activity.")
-        }
-        .focusedSceneValue(\.attachImage, readyToAttach ? ImageCommand(perform: prepare) : nil)
-        .task {
-            jobs.start()
-            browser.start()
-            await jobs.refreshAttachments()
-        }
-        .task(id: browser.snapshot.readAt) { await jobs.refreshAttachments() }
-        .onChange(of: record?.id) { previous, current in
-            if previous != nil, current == nil, !submittingAttachment { job = nil }
-        }
-        .task(id: revision) { [revision] in
-            guard !Task.isCancelled, revision == self.revision else { return }
-            inspection = .reading
-            let result = try? await ImageFileInspection.read(url)
-            guard !Task.isCancelled, revision == self.revision else { return }
-            inspection = result.map(InspectionState.observed) ?? .failed
+    }
+
+    @ViewBuilder
+    private var attachmentOptions: some View {
+        if let record = self.record, record.phase != .completed { ImageJobSummary(record: record) }
+        if canMount {
+            Toggle("Mount APFS Volume Read-Only", isOn: $mountReadOnly)
+                .disabled(!readyToAttach)
+                .help("Mount without opening a Finder window")
+        } else if readyToAttach, inspection.observation?.metadata.partitions.last?.content == "Apple_APFS_Volume" {
+            Text("To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.")
+                .font(.callout).foregroundStyle(.secondary)
         }
     }
+
+    private var imageActions: some View {
+        HStack {
+            Button("Attach Read-Only…") { prepare() }
+                .disabled(!readyToAttach)
+            if inspection.observation?.metadata.format == ImageFormat.asif.rawValue, inspection.observation?.metadata.encrypted == false {
+                Button("Convert to RAW…", action: chooseDestination)
+                    .disabled(!canConvert)
+            }
+            if inspection.observation?.metadata.supportsAPFSCopy == true {
+                Menu("Image Actions") {
+                    if ImageFormat.singleFile(at: url) == .raw {
+                        Button("Verify Partition Map…", action: prepareMap).disabled(!available(.verifyPartitionMap))
+                    } else {
+                        Button("Grow ASIF Copy…", action: grow).disabled(!available(.resizeImage))
+                    }
+                    Button("Repair APFS Copy…", action: repair).disabled(!available(.repairVolume))
+                }.fixedSize()
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var latestResults: some View {
+        if let mapRecord { ImageJobSummary(record: mapRecord) }
+        if let converted, let submitted {
+            HStack {
+                Text(phase(converted.phase, verb: converted.verb))
+                if converted.phase == .completed {
+                    Button(submitted.format == .raw ? "Inspect RAW Copy" : "Inspect ASIF Copy") { openWindow(value: submitted.destination) }
+                }
+                Button("Show Activity") { openWindow(id: "activity") }.buttonStyle(.link)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var eligibility: some View {
+        if jobs.journalUnavailable {
+            Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
+        } else if !canAttach {
+            Text("Read-only attachment needs qualification for this macOS build and app signing path.")
+                .font(.callout).foregroundStyle(.secondary)
+        } else if inspection.observation?.metadata.encrypted == true && !readyToAttach && current == nil && !isReserved && plan == nil && jobs.loaded {
+            Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
+        } else if inspection.observation != nil, !readyToAttach, !isReserved, current == nil, plan == nil, jobs.loaded {
+            Text("Choose an unencrypted ASIF or RAW image with one APFS volume or an unformatted disk.")
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
     private var record: JobRecord? { jobs.records.first { $0.id == job } }
 
     private func partitionTable(_ partitions: [ImagePartition]) -> some View {
@@ -329,12 +433,58 @@ struct ImageFileWindow: View {
             jobs.capabilities.status(for: .convertImage, target: .localASIF) == .qualified
     }
 
-    private func chooseDestination() {
-        guard canConvert, let window, let inspection = inspection.observation else { return }
+    private var mapRecord: JobRecord? { jobs.records.first { $0.id == mapJob } }
+
+    private func available(_ verb: StorageVerb) -> Bool {
+        guard readyToAttach, let format = ImageFormat.singleFile(at: url),
+              inspection.observation?.metadata.supportsAPFSCopy == true else { return false }
+        return jobs.capabilities.status(for: verb, target: format.target) == .qualified
+    }
+
+    private func prepareMap() {
+        guard available(.verifyPartitionMap), let image = inspection.observation else { return }
+        mapPlan = try? ImageMapPlan(source: url, inspection: image, capability: jobs.capabilities)
+    }
+
+    private var growth: UInt64? {
+        guard let original = inspection.observation?.metadata.logicalBytes,
+              let (bytes, _) = try? ImageDraft.parse(growthText, defaultUnit: .GiB, locale: locale),
+              ImageCreationPlan.permitsGrowth(from: original, to: bytes) else { return nil }
+        return bytes
+    }
+
+    private func grow() {
+        guard available(.resizeImage) else { return }
+        requestedGrowth = nil
+        growthText = ""
+        growing = true
+    }
+
+    private func finishGrowth() {
+        guard let bytes = requestedGrowth else { return }
+        requestedGrowth = nil
+        saveCopy(.resizeImage, size: bytes)
+    }
+
+    private func copyTitle(_ verb: StorageVerb) -> String {
+        switch verb {
+        case .resizeImage: String(localized: "Grow ASIF Copy")
+        case .repairVolume: String(localized: "Repair APFS Copy")
+        default: String(localized: "Convert to RAW")
+        }
+    }
+
+    private func chooseDestination() { saveCopy(.convertImage) }
+    private func repair() { saveCopy(.repairVolume) }
+
+    private func saveCopy(_ operation: StorageVerb, size: UInt64? = nil) {
+        guard operation == .convertImage ? canConvert : available(operation),
+              let window, let inspection = inspection.observation else { return }
         let panel = NSSavePanel()
-        panel.title = String(localized: "Convert to RAW")
+        panel.title = copyTitle(operation)
         panel.directoryURL = url.deletingLastPathComponent()
-        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + ".img"
+        let suffix = operation == .resizeImage ? "-larger.asif" : operation == .repairVolume ? "-repaired.img" : ".img"
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + suffix
         panel.isExtensionHidden = false
         choosingDestination = true
         panel.beginSheetModal(for: window) { response in
@@ -343,8 +493,8 @@ struct ImageFileWindow: View {
             let source = url
             Task {
                 let plan = await Task.detached {
-                    try? ImageCreationPlan.convertToRAW(source: source, inspection: inspection,
-                                                       destination: output, capability: capability)
+                    try? ImageCreationPlan.copy(source: source, inspection: inspection, destination: output,
+                                                capability: capability, operation: operation, newSize: size)
                 }.value
                 choosingDestination = false
                 conversion = plan
@@ -360,7 +510,7 @@ struct ImageFileWindow: View {
     }
 
     private var isReserved: Bool {
-        if submittingAttachment || submittingConversion || choosingDestination || conversion != nil ||
+        if growing || mapPlan != nil || mapRecord?.phase.active == true || submittingAttachment || submittingConversion || choosingDestination || conversion != nil ||
             converted?.phase.finished == false {
             return true
         }

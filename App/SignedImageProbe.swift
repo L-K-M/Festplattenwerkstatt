@@ -50,6 +50,9 @@ enum SignedImageProbe {
             guard result.observation?.published == true, inspection.metadata.format == format.rawValue,
                   inspection.metadata.logicalBytes == draft.exactBytes else { throw Failure.mismatch }
             print("Created \(format.rawValue) \(filesystem.rawValue) \(draft.exactBytes)")
+            if filesystem == .apfs, megabytes == 256, capability.status(for: .repairVolume, target: format.target) == .qualified {
+                try await copies(root: root, source: url, inspection: inspection, capability: capability, executor: executor)
+            }
             if format == .asif && megabytes == 256 {
                 let converted = root.appending(path: "Converted.img")
                 let conversion = try ImageCreationPlan.convertToRAW(source: url, inspection: inspection,
@@ -101,6 +104,15 @@ enum SignedImageProbe {
                     guard try await finish(executor, verify.id).observation?.mountsUnchanged == true else {
                         throw Failure.mismatch
                     }
+                    if capability.status(for: .verifyWithoutSnapshots, target: format.target) == .qualified {
+                        let partial = try await executor.prepareVerify(attachmentJob: attach.id, skipSnapshots: true)
+                        guard partial.skipSnapshots else { throw Failure.mismatch }
+                        try await executor.submit(partial)
+                        let result = try await finish(executor, partial.id)
+                        guard result.verb == .verifyWithoutSnapshots, result.observation?.mountsUnchanged == true else {
+                            throw Failure.mismatch
+                        }
+                    }
                     let busy = try await executor.prepareEject(attachmentJob: attach.id)
                     guard let store = busy.devices.first(where: {
                         $0.rawValue.hasPrefix(busy.attachment.disk.rawValue + "s")
@@ -139,6 +151,37 @@ enum SignedImageProbe {
         guard await executor.activity().records.isEmpty else { throw Failure.mismatch }
         try FileManager.default.removeItem(at: root)
         print("All observations matched. Cleanup confirmed.")
+    }
+
+    private static func copies(root: URL, source: URL, inspection: ImageFileInspection, capability: CapabilityContext,
+                               executor: OperationExecutor) async throws {
+        let format = ImageFormat.singleFile(at: source)
+        let operations: [StorageVerb] = format == .asif ? [.resizeImage, .repairVolume] : [.repairVolume]
+        for operation in operations {
+            let resize = operation == .resizeImage
+            let output = root.appending(path: resize ? "Larger.asif" : "Repaired.img")
+            let plan = try ImageCreationPlan.copy(source: source, inspection: inspection, destination: output,
+                                                  capability: capability, operation: operation,
+                                                  newSize: resize ? 512_000_000 : nil)
+            try await executor.submit(plan)
+            let record = try await finish(executor, plan.id)
+            let result = try await ImageFileInspection.read(output)
+            guard record.observation?.published == true,
+                  result.metadata.logicalBytes == plan.logicalBytes, result.metadata.supportsAPFSCopy,
+                  result.identity != inspection.identity, result.metadata.partitions.last?.name == plan.volumeName,
+                  record.observation?.containerBytes == plan.logicalBytes - 40_960 else { throw Failure.mismatch }
+            if !resize {
+                guard record.observation?.checkerPassed == true else { throw Failure.mismatch }
+                let map = try ImageMapPlan(source: output, inspection: result, capability: capability)
+                try await executor.submit(map)
+                let verified = try await finish(executor, map.id)
+                guard verified.observation?.partitionCount == 1 else { throw Failure.mismatch }
+            }
+            let unchanged = try await ImageFileInspection.read(source)
+            guard unchanged.metadata.logicalBytes == inspection.metadata.logicalBytes, unchanged.identity == inspection.identity,
+                  try await ImageFileInspection.read(output).identity == result.identity else { throw Failure.mismatch }
+            try FileManager.default.removeItem(at: output)
+        }
     }
 
     private static func encryptedImage(root: URL, capability: CapabilityContext, executor: OperationExecutor) async throws {

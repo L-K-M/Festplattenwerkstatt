@@ -6,6 +6,8 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
     public let disk: DiskID
     public let container: DiskID
     public let volumes: [DiskID]
+    public let skipSnapshots: Bool
+    var verb: StorageVerb { skipSnapshots ? .verifyWithoutSnapshots : .verifyAPFSContainer }
     let store: DiskID
     let storeRegistryID: UInt64
     let attachment: ManagedImage
@@ -16,7 +18,8 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
         let uuid: String
     }
 
-    init(attachment: ManagedImage) async throws {
+    init(attachment: ManagedImage, skipSnapshots: Bool = false) async throws {
+        self.skipSnapshots = skipSnapshots
         self.attachment = attachment
         disk = attachment.disk
         let scope = try await Self.readScope(attachment)
@@ -61,7 +64,8 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
         // The Darwin descriptor path duplicates the open raw media handle.
         // The container is unmounted, and -n disallows repair.
         let child: Int32 = fd == 64 ? 65 : 64
-        return await ToolSpec(.fsckAPFS, ["-n", "-W", "/dev/fd/\(child)"],
+        let flags = skipSnapshots ? ["-n", "-W", "-S"] : ["-n", "-W"]
+        return await ToolSpec(.fsckAPFS, flags + ["/dev/fd/\(child)"],
                               milliseconds: 120_000).run(inheriting: fd, as: child, lease: lease)
     }
 

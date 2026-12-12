@@ -291,6 +291,16 @@
         }
       }
     },
+    "Both GPT copies passed. The file system was not checked.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide GPT-Kopien sind gültig. Das Dateisystem wurde nicht geprüft."
+          }
+        }
+      }
+    },
     "Cancel": {
       "localizations": {
         "de": {
@@ -347,6 +357,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Prüfe den Zugriff auf das Aktivitätsprotokoll der App."
+          }
+        }
+      }
+    },
+    "Check both GPT copies and the APFS partition boundaries. This leaves the file system unchecked.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide GPT-Kopien und die Grenzen der APFS-Partition prüfen. Das Dateisystem bleibt ungeprüft."
           }
         }
       }
@@ -431,12 +451,32 @@
         }
       }
     },
+    "Choose Destination…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel wählen …"
+          }
+        }
+      }
+    },
     "Choose a new .img filename in a writable local folder and check Activity.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wähle einen neuen .img-Dateinamen in einem beschreibbaren lokalen Ordner und prüfe die Aktivität."
+          }
+        }
+      }
+    },
+    "Choose a new filename with the suggested extension in a writable local folder and check Activity.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen neuen Dateinamen mit der vorgeschlagenen Endung in einem beschreibbaren lokalen Ordner und prüfe die Aktivität."
           }
         }
       }
@@ -661,6 +701,16 @@
         }
       }
     },
+    "Couldn’t Prepare Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie konnte nicht vorbereitet werden"
+          }
+        }
+      }
+    },
     "Couldn’t Prepare Diagnostics": {
       "localizations": {
         "de": {
@@ -746,7 +796,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktuelle Grösse"
+            "value": "Aktuelle Größe"
           }
         }
       }
@@ -1061,6 +1111,16 @@
         }
       }
     },
+    "Enter a larger size in MB, GB, MiB or GiB. The size must be a multiple of 4,096 bytes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib eine größere Größe in MB, GB, MiB oder GiB ein. Sie muss ein Vielfaches von 4096 Byte sein."
+          }
+        }
+      }
+    },
     "Enter a size in whole bytes using GB, GiB, MB or MiB.": {
       "localizations": {
         "de": {
@@ -1251,6 +1311,46 @@
         }
       }
     },
+    "Grow ASIF Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASIF-Kopie vergrößern"
+          }
+        }
+      }
+    },
+    "Grow ASIF Copy…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASIF-Kopie vergrößern …"
+          }
+        }
+      }
+    },
+    "Growing Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie wird vergrößert"
+          }
+        }
+      }
+    },
+    "Image Actions": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image-Aktionen"
+          }
+        }
+      }
+    },
     "Image Format": {
       "localizations": {
         "de": {
@@ -1317,6 +1417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image gesichert und geprüft."
+          }
+        }
+      }
+    },
+    "Inspect ASIF Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "ASIF-Kopie untersuchen"
           }
         }
       }
@@ -1417,6 +1527,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Bewahre das Passwort sicher auf. Du brauchst es zum Öffnen dieses Images."
+          }
+        }
+      }
+    },
+    "Larger ASIF saved. The image and APFS container sizes match the preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Größeres ASIF gesichert. Die Größen von Image und APFS-Container entsprechen der Vorschau."
           }
         }
       }
@@ -1627,6 +1747,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neues Festplattenimage …"
+          }
+        }
+      }
+    },
+    "New Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Größe"
           }
         }
       }
@@ -2101,6 +2231,46 @@
         }
       }
     },
+    "Repair APFS Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Kopie reparieren"
+          }
+        }
+      }
+    },
+    "Repair APFS Copy…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Kopie reparieren …"
+          }
+        }
+      }
+    },
+    "Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bei einer Reparatur können beschädigte Daten verloren gehen. Nur die RAW-Kopie wird geändert. Sie benötigt das Doppelte der Image-Größe an freiem Speicher und muss vor dem Sichern eine separate APFS-Prüfung bestehen."
+          }
+        }
+      }
+    },
+    "Repairing Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kopie wird repariert"
+          }
+        }
+      }
+    },
     "Requested Size": {
       "localizations": {
         "de": {
@@ -2331,6 +2501,16 @@
         }
       }
     },
+    "Snapshots will be skipped. A successful check won’t tell you whether their contents are intact.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Schnappschüsse werden übersprungen. Die Prüfung sagt nichts über die Integrität ihrer Inhalte aus."
+          }
+        }
+      }
+    },
     "Some disk information is unavailable. Refresh to retry.": {
       "localizations": {
         "de": {
@@ -2411,6 +2591,16 @@
         }
       }
     },
+    "The APFS check passed. Snapshots were skipped.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die APFS-Prüfung war erfolgreich. Schnappschüsse wurden übersprungen."
+          }
+        }
+      }
+    },
     "The APFS checker could not establish a clean result.": {
       "localizations": {
         "de": {
@@ -2427,6 +2617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die APFS-Prüfung meldet einen fehlerfreien Container."
+          }
+        }
+      }
+    },
+    "The ASIF copy and its APFS container will grow. The original image stays in place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die ASIF-Kopie und ihr APFS-Container werden vergrößert. Das Original bleibt unverändert."
           }
         }
       }
@@ -2611,12 +2811,32 @@
         }
       }
     },
+    "The partition map could not be verified. Check the image layout.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Partitionstabelle konnte nicht geprüft werden. Überprüfe die Aufteilung des Images."
+          }
+        }
+      }
+    },
     "The private staging folder could not be prepared.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Der private Zwischenordner konnte nicht vorbereitet werden."
+          }
+        }
+      }
+    },
+    "The repaired RAW copy passed a separate APFS check.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die reparierte RAW-Kopie hat eine separate APFS-Prüfung bestanden."
           }
         }
       }
@@ -2891,6 +3111,16 @@
         }
       }
     },
+    "Verification Options": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfoptionen"
+          }
+        }
+      }
+    },
     "Verify APFS Container": {
       "localizations": {
         "de": {
@@ -2921,6 +3151,16 @@
         }
       }
     },
+    "Verify Partition Map…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionstabelle prüfen …"
+          }
+        }
+      }
+    },
     "Verify Unavailable": {
       "localizations": {
         "de": {
@@ -2937,6 +3177,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume prüfen"
+          }
+        }
+      }
+    },
+    "Verify Without Snapshots": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Schnappschüsse prüfen"
+          }
+        }
+      }
+    },
+    "Verify Without Snapshots…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ohne Schnappschüsse prüfen …"
           }
         }
       }
