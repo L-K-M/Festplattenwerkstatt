@@ -33,6 +33,10 @@ public enum ImageFormat: String, Codable, CaseIterable, Sendable {
     case raw = "RAW"
     case sparseBundle = "UDSB"
 
+    public static func singleFile(at url: URL) -> Self? {
+        [.asif, .raw].first { $0.fileExtension == url.pathExtension.lowercased() }
+    }
+
     public var fileExtension: String {
         switch self {
         case .asif: "asif"
@@ -100,13 +104,20 @@ public struct ImageDraft: Sendable {
 
     public var alignedBytes: UInt64 { exactBytes - exactBytes % 512 }
 
+    public var validFilename: Bool {
+        !filename.trimmingCharacters(in: .whitespaces).isEmpty && !filename.contains("/")
+            && filename != "." && filename != ".."
+            && !filename.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains)
+    }
+
+    public var validVolumeName: Bool {
+        filesystem == .none || (!volumeName.trimmingCharacters(in: .whitespaces).isEmpty
+            && !volumeName.hasPrefix("-") && !volumeName.contains("/") && volumeName.utf8.count <= 255
+            && !volumeName.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains))
+    }
+
     public func validateName() throws {
-        guard !filename.isEmpty, !filename.contains("/"), filename != ".", filename != "..",
-              !volumeName.isEmpty, !volumeName.hasPrefix("-"), !volumeName.contains("/"),
-              volumeName.utf8.count <= 255, !volumeName.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains),
-              !filename.unicodeScalars.contains(where: CharacterSet.controlCharacters.contains) else {
-            throw DraftError.invalidName
-        }
+        guard validFilename && validVolumeName else { throw DraftError.invalidName }
     }
 
     public static func parse(_ text: String, defaultUnit: ImageUnit,

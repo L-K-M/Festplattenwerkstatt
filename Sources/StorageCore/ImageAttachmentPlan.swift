@@ -7,15 +7,21 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     public let identity: FileIdentity
     public let logicalBytes: UInt64
     let version: FileVersion
+    let hasAPFS: Bool
 
     public static func prepare(source: URL, inspection: ImageFileInspection,
                                capability: CapabilityContext) throws -> Self {
-        guard capability.access == .developmentQualification,
+        guard capability.supportsImageJobs,
               capability.status(for: .attachReadOnly, target: .localASIF) == .qualified,
               source.isFileURL, source.pathExtension.lowercased() == "asif", !source.path.utf8.contains(0),
               inspection.metadata.format == ImageFormat.asif.rawValue, inspection.metadata.encrypted == false,
               let bytes = inspection.metadata.logicalBytes, bytes > 0 else { throw DraftError.unqualifiedCombination }
-        return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes, version: inspection.version)
+        let hasAPFS = inspection.metadata.partitions.contains { $0.content == "Apple_APFS_Container" }
+        guard hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
+            throw DraftError.unqualifiedCombination
+        }
+        return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes,
+                    version: inspection.version, hasAPFS: hasAPFS)
     }
 
     func openSource() throws -> Int32 {
@@ -52,9 +58,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
             candidate != Int(fd) && !images.contains { $0.path == "/dev/fd/\(candidate)" }
         }
         guard let child else { throw ReadError.unavailable }
-        let path = "/dev/fd/\(child)"
-        let tool = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", path])
-        let result = try PlistDecoder.image(await tool.run(inheriting: fd, as: Int32(child)).plist())
+        let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child))
         guard result.format == ImageFormat.asif.rawValue, result.logicalBytes == logicalBytes,
               result.encrypted == false else { throw ReadError.mismatchedIdentity }
         return Int32(child)
@@ -80,7 +84,8 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         observation.logicalBytes = detail.size
         observation.attachedDisk = detail.disk
         let typed = try? PlistDecoder.attachedDevices(tool.plist())
-        guard detail.disk == whole, detail.size == logicalBytes, detail.transport == "Disk Image",
+        guard tool.succeeded, detail.disk == whole, detail.size == logicalBytes, detail.transport == "Disk Image",
+              detail.mountPoint == nil, detail.mounted != true, Set(attached.entities).count == attached.entities.count,
               detail.writable == false, detail.systemImage == false, detail.internalMedia == false,
               Set(typed ?? []) == Set(attached.entities) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
@@ -90,7 +95,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
         for disk in attached.entities where disk != whole {
             let volume = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
-            guard volume.disk == disk, volume.mountPoint == nil, volume.mounted != true else {
+            guard volume.disk == disk, volume.mountPoint == nil, volume.mounted != true,
+                  volume.writable == false, volume.transport == "Disk Image",
+                  volume.systemImage == false, volume.internalMedia == false else {
                 throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
             }
         }
@@ -100,8 +107,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
               try await Self.attachments().contains(attached) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
-        return (observation, ManagedImage(source: identity, alias: attached.path, disk: whole,
-                                          registryID: registry, logicalBytes: logicalBytes,
-                                          entities: Set(attached.entities)))
+        let managed = try ManagedImage(source: identity, attachment: attached, logicalBytes: logicalBytes,
+                                       hasAPFS: hasAPFS)
+        guard managed.registryID == registry else { throw ReadError.mismatchedIdentity }
+        return (observation, managed)
     }
 }

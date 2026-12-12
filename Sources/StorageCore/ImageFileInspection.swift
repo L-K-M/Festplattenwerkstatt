@@ -9,7 +9,7 @@ public struct ImageFileInspection: Sendable {
     public let allocatedBytes: UInt64?
 
     public static func read(_ file: URL) async throws -> Self {
-        guard file.isFileURL, file.pathExtension.lowercased() == "asif", !file.path.utf8.contains(0) else {
+        guard file.isFileURL, ImageFormat.singleFile(at: file) != nil, !file.path.utf8.contains(0) else {
             throw ReadError.unavailable
         }
         let descriptor = Darwin.open(file.path, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC)
@@ -19,16 +19,23 @@ public struct ImageFileInspection: Sendable {
         var fs = statfs()
         guard fstat(descriptor, &initial) == 0, initial.st_mode & S_IFMT == S_IFREG,
               fstatfs(descriptor, &fs) == 0, fs.f_flags & UInt32(MNT_LOCAL) != 0 else { throw ReadError.unavailable }
-        let tool = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", file.path])
-        let report = try PlistDecoder.image(await tool.run().plist())
+        let report = try await metadata(from: descriptor)
+        var held = stat()
         var observed = stat()
-        guard lstat(file.path, &observed) == 0, observed.st_mode & S_IFMT == S_IFREG,
+        guard fstat(descriptor, &held) == 0, FileVersion(held) == FileVersion(initial),
+              lstat(file.path, &observed) == 0, observed.st_mode & S_IFMT == S_IFREG,
               FileVersion(initial) == FileVersion(observed) else {
             throw ReadError.mismatchedIdentity
         }
         let blocks = UInt64(exactly: observed.st_blocks)
         return Self(identity: FileIdentity(initial), version: FileVersion(initial), metadata: report, fileLength: UInt64(observed.st_size),
                     allocatedBytes: blocks.flatMap { $0 <= UInt64.max / 512 ? $0 * 512 : nil })
+    }
+
+    static func metadata(from descriptor: Int32, alias: Int32? = nil) async throws -> ImageMetadata {
+        let child: Int32 = alias ?? (descriptor == 64 ? 65 : 64)
+        let spec = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", "/dev/fd/\(child)"])
+        return try PlistDecoder.image(await spec.run(inheriting: descriptor, as: child).plist())
     }
 }
 

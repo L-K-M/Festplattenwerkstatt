@@ -198,10 +198,12 @@ public enum PlistDecoder {
     }
 
     private static func devices(_ dict: Dict) throws -> [DiskID] {
-        try children("system-entities", in: dict).compactMap { entity in
-            (entity["dev-entry"] as? String).flatMap { entry in
-                DiskID(entry.hasPrefix("/dev/") ? String(entry.dropFirst(5)) : entry)
-            }
+        var seen: Set<DiskID> = []
+        return try children("system-entities", in: dict).map { entity in
+            guard let entry = entity["dev-entry"] as? String,
+                  let disk = DiskID(entry.hasPrefix("/dev/") ? String(entry.dropFirst(5)) : entry),
+                  seen.insert(disk).inserted else { throw ReadError.malformed }
+            return disk
         }
     }
 

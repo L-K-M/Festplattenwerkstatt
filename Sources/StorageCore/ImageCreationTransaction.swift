@@ -77,10 +77,10 @@ struct ImageCreationTransaction: Sendable {
     }
 
     func create() -> ToolSpec {
-        ToolSpec(.diskutil, ["image", "--plist", "create", "blank", "--size", String(plan.logicalBytes),
-                            "--format", plan.format.rawValue, "--volumeName", plan.volumeName,
-                            "--fs", plan.filesystem.rawValue, file.path],
-                 milliseconds: 60_000, interruptible: false)
+        var arguments = ["image", "--plist", "create", "blank", "--size", String(plan.logicalBytes),
+                         "--format", plan.format.rawValue, "--fs", plan.filesystem.rawValue]
+        if plan.filesystem != .none { arguments += ["--volumeName", plan.volumeName] }
+        return ToolSpec(.diskutil, arguments + [file.path], milliseconds: 60_000, interruptible: false)
     }
 
     func reconcile(_ reply: ToolResult, isolation: isolated (any Actor)? = #isolation,
@@ -108,8 +108,8 @@ struct ImageCreationTransaction: Sendable {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
         let id = FileIdentity(st)
-        let info = await ToolSpec(.diskutil, ["image", "--plist", "info", file.path]).run()
-        let metadata = try? PlistDecoder.image(info.plist())
+        let version = FileVersion(st)
+        let metadata = try? await ImageFileInspection.metadata(from: fd)
         if let metadata {
             observation.logicalBytes = metadata.logicalBytes
             observation.format = metadata.format.flatMap(ImageFormat.init)
@@ -120,11 +120,11 @@ struct ImageCreationTransaction: Sendable {
               !images.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == file.path }),
               observation.logicalBytes == plan.logicalBytes, observation.format == plan.format,
               observation.encrypted == false,
-              metadata?.partitions.filter({ $0.content == "Apple_APFS_Volume" }).map(\.name) == [plan.volumeName]
+              metadata?.matches(filesystem: plan.filesystem, volumeName: plan.volumeName) == true
         else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
-        guard fstatat(stage, name, &st, AT_SYMLINK_NOFOLLOW) == 0, FileIdentity(st) == id,
+        guard fstatat(stage, name, &st, AT_SYMLINK_NOFOLLOW) == 0, FileVersion(st) == version, st.st_nlink == 1,
               fchmod(fd, 0o600) == 0, fsync(fd) == 0 else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
@@ -135,8 +135,14 @@ struct ImageCreationTransaction: Sendable {
         }
         let output = plan.destination.lastPathComponent
         try beforePublication(PublicationRecovery(destination: plan.destination,
-                                                  publishedIdentity: id, logicalBytes: plan.logicalBytes))
+                                                  publishedIdentity: id, logicalBytes: plan.logicalBytes,
+                                                  format: plan.format, filesystem: plan.filesystem, volumeName: plan.volumeName))
         do { try revalidate() } catch {
+            throw TransactionFailure(result: .destinationChanged, observation: observation, unresolved: true)
+        }
+        guard fstatat(stage, name, &st, AT_SYMLINK_NOFOLLOW) == 0, FileIdentity(st) == id,
+              st.st_nlink == 1, st.st_size == version.size, st.st_mtimespec.tv_sec == version.modificationSeconds,
+              st.st_mtimespec.tv_nsec == version.modificationNanos else {
             throw TransactionFailure(result: .destinationChanged, observation: observation, unresolved: true)
         }
         // Same-directory link publishes atomically with no replacement.

@@ -6,6 +6,8 @@ import SwiftUI
 final class JobStore {
     let capabilities: CapabilityContext
     private(set) var records: [JobRecord] = []
+    private(set) var attachments: [UUID: ManagedImage] = [:]
+    private(set) var loaded = false
     private(set) var journalUnavailable = false
     private(set) var canPruneFinished = false
     private(set) var targets: [UUID: String] = [:]
@@ -13,12 +15,7 @@ final class JobStore {
     private var startup: Task<OperationExecutor?, Never>?
 
     init() {
-        #if DEBUG
-        let development = ProcessInfo.processInfo.environment["FPW_LOCAL_QUALIFICATION"] == "1"
-        #else
-        let development = false
-        #endif
-        capabilities = .localApp(allowDevelopmentOperations: development)
+        capabilities = .localApp()
     }
 
     var hasStarted: Bool { startup != nil }
@@ -56,6 +53,7 @@ final class JobStore {
                 return
             }
             self.executor = executor
+            await executor.refreshAttachments()
             Task { await executor.reconcilePublishedImages() }
             for await _ in await executor.updates() { await updateActivity(from: executor) }
         }
@@ -63,7 +61,9 @@ final class JobStore {
 
     private func updateActivity(from executor: OperationExecutor) async {
         let activity = await executor.activity()
+        loaded = true
         records = activity.records
+        attachments = activity.attachments
         canPruneFinished = activity.canPrune
     }
 
@@ -87,6 +87,23 @@ final class JobStore {
         }
     }
 
+    func refreshAttachments() async {
+        guard let executor = await startup?.value else { return }
+        await executor.refreshAttachments()
+        await updateActivity(from: executor)
+    }
+
+    func prepareEject(_ attachment: UUID) async throws -> ImageEjectPlan {
+        guard let executor = await startup?.value else { throw ReadError.unavailable }
+        return try await executor.prepareEject(attachmentJob: attachment)
+    }
+
+    func submit(_ plan: ImageEjectPlan, name: String) async throws {
+        guard let executor = await startup?.value else { throw JournalError.invalid }
+        _ = try await executor.submit(plan)
+        targets[plan.id] = (name as NSString).lastPathComponent
+    }
+
     func prepareVerify(_ attachment: UUID) async throws -> ImageVerifyPlan {
         guard let executor = await startup?.value else { throw ReadError.unavailable }
         return try await executor.prepareVerify(attachmentJob: attachment)
@@ -95,7 +112,7 @@ final class JobStore {
     func submit(_ plan: ImageVerifyPlan, name: String) async throws {
         guard let executor = await startup?.value else { throw JournalError.invalid }
         _ = try await executor.submit(plan)
-        targets[plan.id] = name
+        targets[plan.id] = (name as NSString).lastPathComponent
     }
 
     func cancel(_ id: UUID) async {
@@ -125,6 +142,8 @@ struct ActivityWindow: View {
             if jobs.journalUnavailable {
                 ContentUnavailableView("Activity Unavailable", systemImage: "exclamationmark.circle",
                                        description: Text("Check access to the app’s Activity journal."))
+            } else if !jobs.loaded {
+                ProgressView("Reading Activity…")
             } else if jobs.records.isEmpty {
                 ContentUnavailableView("No Activity", systemImage: "list.bullet.rectangle",
                                        description: Text("Disk operations appear here."))
@@ -132,6 +151,8 @@ struct ActivityWindow: View {
                 List(jobs.records) { record in
                     DisclosureGroup {
                         ImageJobSummary(record: record)
+                        LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
+                        if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
                         if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
                         if let signal = record.toolSignal, signal != 0 {
                             LabeledContent("Tool Signal", value: String(signal))
@@ -202,7 +223,10 @@ struct ImageJobSummary: View {
             if let reason = record.result { Text(result(reason)).foregroundStyle(.secondary) }
             if let blocker = record.blockedBy { Text("Waiting for job \(blocker.uuidString.prefix(8))") }
             if let observed = record.observation {
-                if let disk = observed.attachedDisk { LabeledContent("Attached Device", value: disk.rawValue) }
+                if let disk = observed.attachedDisk { LabeledContent("Device Identifier", value: disk.rawValue) }
+                if let removed = observed.removed {
+                    Text(removed ? "Image removal confirmed." : "The disk image is still attached.")
+                }
                 if observed.mountsUnchanged == true { Text("All checked volumes remain unmounted.") }
                 if let bytes = observed.logicalBytes { LabeledContent("Logical Size", value: DisplayBytes.exact(bytes)) }
                 if let size = observed.fileLength { LabeledContent("File Length", value: DisplayBytes.exact(UInt64(max(0, size)))) }
@@ -220,10 +244,12 @@ struct ImageJobSummary: View {
         switch result {
         case .verified:
             switch record.verb {
+            case .eject: "Disk image ejected."
             case .attachReadOnly: "Image attached read-only with no mounted volumes."
             case .verifyAPFSContainer: "The APFS checker reported a clean container."
             default: "Image saved and inspected."
             }
+        case .busy: "The disk image is busy. Close files using it and try again."
         case .destinationChanged: "The destination changed. Choose it again."
         case .destinationExists: "A file already exists there. Choose a different name."
         case .noSpace: "The destination is out of space. Choose another disk."
@@ -241,12 +267,13 @@ struct ImageJobSummary: View {
     }
 }
 
-private func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
+func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
     switch phase {
     case .queued: "Queued"
     case .staging: "Preparing"
     case .running:
         switch verb {
+        case .eject: "Ejecting"
         case .attachReadOnly: "Attaching"
         case .verifyAPFSContainer: "Verifying"
         default: "Creating"
@@ -261,6 +288,7 @@ private func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
 
 private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     switch verb {
+    case .eject: "Eject Disk Image"
     case .attachReadOnly: "Attach Read-Only Image"
     case .verifyAPFSContainer: "Verify APFS Container"
     default: "Create Disk Image"

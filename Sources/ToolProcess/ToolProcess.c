@@ -125,3 +125,23 @@ finish:
     if (stderr_pipe[0] != -1) close(stderr_pipe[0]);
     return result;
 }
+
+#include <sys/disk.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
+
+// Only called with a checked, open whole-image block device. The kernel
+// refuses ejection when another device node on this anchor is still open.
+int fpw_eject_readonly_image(int fd, uint64_t logical_bytes) {
+    struct stat st;
+    uint32_t writable, block_size;
+    uint64_t blocks;
+    if (fstat(fd, &st) != 0) return errno;
+    if (!S_ISBLK(st.st_mode)) return ENODEV;
+    if (ioctl(fd, DKIOCISWRITABLE, &writable) ||
+        ioctl(fd, DKIOCGETBLOCKSIZE, &block_size) ||
+        ioctl(fd, DKIOCGETBLOCKCOUNT, &blocks)) return errno;
+    if (writable || !block_size || !blocks || logical_bytes % block_size ||
+        logical_bytes / block_size != blocks) return ENODEV;
+    return ioctl(fd, DKIOCEJECT) == 0 ? 0 : errno;
+}

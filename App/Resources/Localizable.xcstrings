@@ -391,6 +391,26 @@
         }
       }
     },
+    "Choose a writable local folder and a new name with the selected extension.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen beschreibbaren lokalen Ordner und einen neuen Namen mit der gewählten Erweiterung."
+          }
+        }
+      }
+    },
+    "Choose an unencrypted ASIF with an APFS container or an unformatted disk.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein unverschlüsseltes ASIF-Image mit APFS-Container oder unformatiertem Datenträger."
+          }
+        }
+      }
+    },
     "Clear Filter": {
       "localizations": {
         "de": {
@@ -661,6 +681,16 @@
         }
       }
     },
+    "Disk Image Unavailable": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image nicht verfügbar"
+          }
+        }
+      }
+    },
     "Disk Images": {
       "localizations": {
         "de": {
@@ -677,6 +707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerksaktionen werden ausgeführt"
+          }
+        }
+      }
+    },
+    "Disk image ejected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image ausgeworfen."
           }
         }
       }
@@ -711,6 +751,16 @@
         }
       }
     },
+    "Eject Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image auswerfen"
+          }
+        }
+      }
+    },
     "Eject Image": {
       "localizations": {
         "de": {
@@ -721,12 +771,32 @@
         }
       }
     },
+    "Eject Image…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image auswerfen …"
+          }
+        }
+      }
+    },
     "Ejectable": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Auswerfbar"
+          }
+        }
+      }
+    },
+    "Ejecting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird ausgeworfen"
           }
         }
       }
@@ -781,6 +851,16 @@
         }
       }
     },
+    "Enter a file name without slashes or control characters.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib einen Dateinamen ohne Schrägstriche oder Steuerzeichen ein."
+          }
+        }
+      }
+    },
     "Enter a size in whole bytes using GB, GiB, MB or MiB.": {
       "localizations": {
         "de": {
@@ -791,12 +871,32 @@
         }
       }
     },
+    "Enter an APFS volume name of up to 255 bytes without a leading dash, slash or control character.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der APFS-Volumename darf höchstens 255 Byte lang sein. Verwende keinen führenden Bindestrich, Schrägstrich oder Steuerzeichen."
+          }
+        }
+      }
+    },
     "Enter at least 128 MB for this APFS image.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Gib für dieses APFS-Image mindestens 128 MB ein."
+          }
+        }
+      }
+    },
+    "Enter at least 128 MB for this image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib mindestens 128 MB für dieses Image ein."
           }
         }
       }
@@ -951,6 +1051,16 @@
         }
       }
     },
+    "Image removal confirmed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image wurde ausgeworfen."
+          }
+        }
+      }
+    },
     "Image saved and inspected.": {
       "localizations": {
         "de": {
@@ -1001,6 +1111,16 @@
         }
       }
     },
+    "Job": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auftrag"
+          }
+        }
+      }
+    },
     "Job cancelled before dispatch.": {
       "localizations": {
         "de": {
@@ -1037,6 +1157,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt gelesen um"
+          }
+        }
+      }
+    },
+    "Last known details from %@. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter bekannter Stand von %@. Aktualisiere die Ansicht, um erneut zu prüfen."
           }
         }
       }
@@ -1461,6 +1591,16 @@
         }
       }
     },
+    "RAW images can be inspected here. Choose an ASIF for read-only attachment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW-Images können hier geprüft werden. Wähle zum schreibgeschützten Verbinden ein ASIF-Image."
+          }
+        }
+      }
+    },
     "Raw Image": {
       "localizations": {
         "de": {
@@ -1521,6 +1661,16 @@
         }
       }
     },
+    "Reading Activity…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität wird geladen …"
+          }
+        }
+      }
+    },
     "Reading disks…": {
       "localizations": {
         "de": {
@@ -1577,6 +1727,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerksliste aktualisieren"
+          }
+        }
+      }
+    },
+    "Refresh the disk list and check Activity. The original read-only image must be attached with all volumes unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere die Liste und prüfe die Aktivität. Das ursprüngliche Image muss schreibgeschützt verbunden sein. Alle Volumes müssen deaktiviert sein."
           }
         }
       }
@@ -1731,6 +1891,16 @@
         }
       }
     },
+    "Show Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivität anzeigen"
+          }
+        }
+      }
+    },
     "Show disk actions and their requirements": {
       "localizations": {
         "de": {
@@ -1747,6 +1917,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerksvorgänge anzeigen"
+          }
+        }
+      }
+    },
+    "Show in Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In „Datenträger“ anzeigen"
           }
         }
       }
@@ -1871,6 +2051,16 @@
         }
       }
     },
+    "System Error": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Systemfehler"
+          }
+        }
+      }
+    },
     "System Image": {
       "localizations": {
         "de": {
@@ -1961,6 +2151,26 @@
         }
       }
     },
+    "The disk image is busy. Close files using it and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image wird verwendet. Schließe darauf geöffnete Dateien und versuche es erneut."
+          }
+        }
+      }
+    },
+    "The disk image is still attached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image ist weiterhin verbunden."
+          }
+        }
+      }
+    },
     "The export contains operation states and tool status codes. Volume names, paths, device identifiers and raw tool output are excluded.": {
       "localizations": {
         "de": {
@@ -1971,12 +2181,32 @@
         }
       }
     },
+    "The following devices will disappear from Disks. The image file will stay on disk.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die folgenden Geräte verschwinden aus „Datenträger“. Die Image-Datei bleibt erhalten."
+          }
+        }
+      }
+    },
     "The image could not be read. Choose a local ASIF file that you can access.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das Image konnte nicht gelesen werden. Wähle eine lokale ASIF-Datei, auf die du Zugriff hast."
+          }
+        }
+      }
+    },
+    "The image could not be read. Choose a local ASIF or RAW file that you can access.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image konnte nicht gelesen werden. Wähle eine zugängliche lokale ASIF- oder RAW-Datei."
           }
         }
       }
@@ -1997,6 +2227,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Image erscheint unter Laufwerke. Seine Volumes bleiben ausgehängt."
+          }
+        }
+      }
+    },
+    "The image will contain an unformatted disk with no mountable volume.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image enthält einen unformatierten Datenträger ohne aktivierbares Volume."
           }
         }
       }
@@ -2057,16 +2297,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Kapazität dieses Geräts liegt ausserhalb des gemeldeten Bereichs."
-          }
-        }
-      }
-    },
-    "This image is attached read-only and its volumes are unmounted. Eject it in Disk Utility before moving or deleting the file.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Dieses Abbild ist schreibgeschützt verbunden. Seine Volumes sind nicht aktiviert. Wirf es im Festplattendienstprogramm aus, bevor du die Datei verschiebst oder löschst."
           }
         }
       }
@@ -2157,16 +2387,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktualisiert %@"
-          }
-        }
-      }
-    },
-    "Use system disk tools to eject this image. Eject in Festplattenwerkstatt needs a dispatch path that can distinguish a replacement disk.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Wirf dieses Image mit den Systemwerkzeugen aus. Festplattenwerkstatt muss vor dem Auswerfen einen Laufwerkstausch sicher erkennen können."
           }
         }
       }

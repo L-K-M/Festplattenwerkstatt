@@ -1,15 +1,6 @@
 import Darwin
 import Foundation
 
-struct ManagedImage: Sendable {
-    let source: FileIdentity
-    let alias: String
-    let disk: DiskID
-    let registryID: UInt64
-    let logicalBytes: UInt64
-    let entities: Set<DiskID>
-}
-
 public struct ImageVerifyPlan: Sendable, Identifiable {
     public let id = UUID()
     public let disk: DiskID
@@ -76,6 +67,7 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
 
     private static func readScope(_ attachment: ManagedImage) async throws
     -> (container: DiskID, store: DiskID, volumes: Set<VolumeBinding>) {
+        guard attachment.matchesRegistry else { throw TransactionFailure(result: .destinationChanged) }
         let records = try await ImageAttachmentPlan.attachments()
         let rows = records.filter { $0.path == attachment.alias }
         guard rows.count == 1, rows.first?.whole == attachment.disk,

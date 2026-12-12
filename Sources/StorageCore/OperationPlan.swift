@@ -27,9 +27,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
     public static func prepare(draft: ImageDraft, destination: URL,
                                capability: CapabilityContext) throws -> Self {
         try draft.validateName()
-        guard capability.status(for: .createImage, target: .localASIF) == .qualified,
-              capability.access == .developmentQualification,
-              draft.format == .asif, draft.filesystem == .apfs else {
+        guard capability.canCreate(draft.format, filesystem: draft.filesystem) else {
             throw DraftError.unqualifiedCombination
         }
         // The qualified image combination uses a whole number of 512-byte
@@ -45,7 +43,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
             throw DraftError.invalidDestination
         }
         return Self(id: UUID(), destination: realDestination, directoryIdentity: FileIdentity(info),
-                    volumeName: draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
+                    volumeName: draft.filesystem == .none ? "" : draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
                     format: draft.format, filesystem: draft.filesystem)
     }
 
@@ -74,7 +72,7 @@ public enum JobPhase: String, Codable, Sendable, CaseIterable {
 
 public enum JobResult: String, Codable, Sendable {
     case verified, destinationChanged, destinationExists, noSpace, denied, stageFailed
-    case toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive
+    case busy, toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive
 }
 
 public struct JobObservation: Codable, Sendable {
@@ -86,6 +84,7 @@ public struct JobObservation: Codable, Sendable {
     public var published: Bool?
     public var attachedDisk: DiskID?
     public var mountsUnchanged: Bool?
+    public var removed: Bool?
 }
 
 public struct JobRecord: Identifiable, Codable, Sendable {
@@ -104,6 +103,8 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolTimedOut: Bool?
     public var toolOutputDiscarded: UInt64?
     var publicationRecovery: PublicationRecovery?
+    var managed: ManagedImage?
+    public var systemError: Int32?
 }
 
 public enum JournalError: Error {
@@ -152,6 +153,22 @@ public actor OperationExecutor {
         }
         records = Dictionary(uniqueKeysWithValues: all.map { ($0.id, $0) })
         if hadActive { try Self.persist(all, to: journal) }
+    }
+
+    public func refreshAttachments() async {
+        let tracked = records.values.filter { $0.verb == .attachReadOnly && $0.phase == .completed && $0.managed != nil }
+        guard capabilities.supportsImageJobs, !tracked.isEmpty,
+              let rows = try? await ImageAttachmentPlan.attachments() else { return }
+        var changed = false
+        for record in tracked {
+            guard let image = record.managed, records[record.id]?.managed == image else { continue }
+            let observed = image.presence(in: rows) == .attached ? image : nil
+            if managedImages[record.id] != observed {
+                managedImages[record.id] = observed
+                changed = true
+            }
+        }
+        if changed { publish() }
     }
 
     public func reconcilePublishedImages() async {
@@ -220,26 +237,40 @@ public actor OperationExecutor {
     @discardableResult
     public func submit(_ plan: ImageCreationPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.access == .developmentQualification,
-              capabilities.status(for: .createImage, target: .localASIF) == .qualified,
-              plan.filesystem == .apfs, plan.format == .asif else { throw DraftError.unqualifiedCombination }
+        guard capabilities.canCreate(plan.format, filesystem: plan.filesystem) else {
+            throw DraftError.unqualifiedCombination
+        }
         return try enqueue(.create(plan), requested: plan.requestedBytes, expected: plan.logicalBytes)
     }
 
     @discardableResult
     public func submit(_ plan: ImageAttachmentPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.access == .developmentQualification,
+        guard capabilities.supportsImageJobs,
               capabilities.status(for: .attachReadOnly, target: .localASIF) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
         return try enqueue(.attach(plan), requested: plan.logicalBytes, expected: plan.logicalBytes)
     }
 
+    public func prepareEject(attachmentJob: UUID) async throws -> ImageEjectPlan {
+        guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: .localASIF) == .qualified,
+              let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
+        return try await ImageEjectPlan(attachment: attachment, job: attachmentJob)
+    }
+
+    @discardableResult
+    public func submit(_ plan: ImageEjectPlan) throws -> JobRecord {
+        if let existing = records[plan.id] { return existing }
+        guard capabilities.supportsImageJobs, capabilities.status(for: .eject, target: .localASIF) == .qualified,
+              managedImages[plan.attachmentJob] == plan.attachment else { throw ReadError.unavailable }
+        return try enqueue(.eject(plan), requested: plan.attachment.logicalBytes, expected: plan.attachment.logicalBytes)
+    }
+
     public func prepareVerify(attachmentJob: UUID) async throws -> ImageVerifyPlan {
         guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
               records[attachmentJob]?.phase == .completed,
-              let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
+              capabilities.supportsImageJobs, let attachment = managedImages[attachmentJob] else { throw ReadError.unavailable }
         return try await ImageVerifyPlan(attachment: attachment)
     }
 
@@ -247,7 +278,7 @@ public actor OperationExecutor {
     public func submit(_ plan: ImageVerifyPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
         guard capabilities.status(for: .verifyAPFSContainer, target: .localASIF) == .qualified,
-              managedImages.values.contains(where: { $0.registryID == plan.attachment.registryID }) else {
+              capabilities.supportsImageJobs, managedImages.values.contains(where: { $0.registryID == plan.attachment.registryID }) else {
             throw ReadError.unavailable
         }
         return try enqueue(.verify(plan), requested: plan.attachment.logicalBytes,
@@ -277,14 +308,15 @@ public actor OperationExecutor {
         record.blockedBy = nil
         try store(record)
         pending.removeAll { $0.id == id }
+        schedule()
     }
 
     private func isPrunable(_ record: JobRecord) -> Bool {
         record.phase.finished && managedImages[record.id] == nil
     }
 
-    public func activity() -> (records: [JobRecord], canPrune: Bool) {
-        (sorted, records.values.contains(where: isPrunable))
+    public func activity() -> (records: [JobRecord], canPrune: Bool, attachments: [UUID: ManagedImage]) {
+        (sorted, records.values.contains(where: isPrunable), managedImages)
     }
 
     /// Drop finished records so the bounded journal cannot fill and start
@@ -318,15 +350,57 @@ public actor OperationExecutor {
                 continue
             }
             activeReservations[operation.id] = operation
-            pending.removeAll { $0.id == operation.id }
             Task {
                 switch operation {
                 case let .create(plan): await execute(plan)
                 case let .attach(plan): await executeAttachment(plan)
                 case let .verify(plan): await executeVerify(plan)
+                case let .eject(plan): await executeEject(plan)
                 }
             }
         }
+        pending = earlier
+    }
+
+    private func executeEject(_ plan: ImageEjectPlan) async {
+        guard var record = records[plan.id] else { return }
+        defer { releaseResource(plan.attachment.source.device, after: plan.id) }
+        guard record.phase == .queued else { return }
+        var dispatched = false
+        do {
+            guard managedImages[plan.attachmentJob] == plan.attachment else {
+                throw TransactionFailure(result: .destinationChanged)
+            }
+            record.phase = .running
+            record.blockedBy = nil
+            record.managed = plan.attachment
+            try store(record)
+            let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Ejecting a disk image")
+            defer { ProcessInfo.processInfo.endActivity(assertion) }
+            let status = try await plan.dispatch()
+            dispatched = true
+            record.systemError = status
+            record.phase = .reconciling
+            try store(record)
+            let state = await plan.observeRemoval()
+            record.observation = JobObservation(attachedDisk: plan.attachment.disk,
+                                                removed: state == .uncertain ? nil : state == .gone)
+            if state == .gone {
+                managedImages[plan.attachmentJob] = nil
+                record.phase = status == 0 ? .completed : .failed
+                record.result = status == 0 ? .verified : .outputMismatch
+            } else if state == .attached {
+                record.phase = .failed
+                record.result = status == EBUSY ? .busy : .outputMismatch
+            } else {
+                record.phase = .unresolved
+                record.result = .outputMismatch
+            }
+        } catch {
+            record.phase = dispatched ? .unresolved : .failed
+            record.result = (error as? TransactionFailure)?.result ?? .outputMismatch
+        }
+        finalize(record)
     }
 
     private func executeVerify(_ plan: ImageVerifyPlan) async {
@@ -389,6 +463,10 @@ public actor OperationExecutor {
             record.phase = .staging
             record.blockedBy = nil
             try store(record)
+            await refreshAttachments()
+            guard !managedImages.values.contains(where: { $0.source == plan.identity }) else {
+                throw TransactionFailure(result: .attachmentInUse)
+            }
             let fd = try plan.openSource()
             defer { close(fd) }
             let alias = try await plan.freshAlias(fd)
@@ -410,6 +488,7 @@ public actor OperationExecutor {
             try store(record)
             let (observation, attachment) = try await plan.observe(tool, alias: alias)
             record.observation = observation
+            record.managed = attachment
             managedImages[plan.id] = attachment
             record.phase = .completed
             record.result = .verified
@@ -517,12 +596,14 @@ private enum PendingOperation {
     case create(ImageCreationPlan)
     case attach(ImageAttachmentPlan)
     case verify(ImageVerifyPlan)
+    case eject(ImageEjectPlan)
 
     var id: UUID {
         switch self {
         case let .create(plan): plan.id
         case let .attach(plan): plan.id
         case let .verify(plan): plan.id
+        case let .eject(plan): plan.id
         }
     }
 
@@ -531,6 +612,7 @@ private enum PendingOperation {
         case let .create(plan): plan.directoryIdentity
         case let .attach(plan): plan.identity
         case let .verify(plan): plan.attachment.source
+        case let .eject(plan): plan.attachment.source
         }
     }
 
@@ -546,6 +628,7 @@ private enum PendingOperation {
         case .create: .createImage
         case .attach: .attachReadOnly
         case .verify: .verifyAPFSContainer
+        case .eject: .eject
         }
     }
 }

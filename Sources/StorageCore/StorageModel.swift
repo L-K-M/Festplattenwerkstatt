@@ -9,6 +9,17 @@ public struct DiskID: Hashable, Sendable, Codable, Comparable, CustomStringConve
         rawValue = value
     }
 
+    private enum CodingKeys: String, CodingKey { case rawValue }
+
+    public init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let value = try container.decode(String.self, forKey: .rawValue)
+        guard let id = DiskID(value) else {
+            throw DecodingError.dataCorruptedError(forKey: .rawValue, in: container, debugDescription: "Invalid BSD identifier")
+        }
+        self = id
+    }
+
     public static func < (lhs: Self, rhs: Self) -> Bool {
         lhs.rawValue.compare(rhs.rawValue, options: .numeric) == .orderedAscending
     }

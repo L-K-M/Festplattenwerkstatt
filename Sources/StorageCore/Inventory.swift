@@ -139,7 +139,12 @@ public actor Inventory {
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport ?? detail.transport
             detail.internalMedia = event.internalMedia ?? detail.internalMedia
-            node.detail = .lastKnown(detail, Date())
+            let observedAt: Date
+            switch node.detail {
+            case let .observed(_, at), let .lastKnown(_, at): observedAt = at
+            case .pending, .unavailable: observedAt = Date()
+            }
+            node.detail = .lastKnown(detail, observedAt)
         } else {
             var detail = DiskDetail(disk: node.disk)
             detail.mountPoint = event.mountPoint

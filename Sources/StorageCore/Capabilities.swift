@@ -1,5 +1,6 @@
 import Darwin
 import Foundation
+import Security
 
 public enum StorageVerb: String, Codable, Sendable, CaseIterable {
     case inspect, createImage, attachReadOnly, attachWritable, mount, unmount, eject
@@ -13,11 +14,12 @@ public enum CapabilityStatus: String, Codable, Sendable {
 }
 
 public enum AccessPath: String, Codable, Sendable {
+    case developmentStandard
     case shellStandard, shellAdministrator, developmentQualification, distributionStandard, distributionAdministrator
 }
 
 public enum TargetType: String, Codable, Sendable {
-    case inventory, localASIF, externalMedia, startupDisk, otherImage
+    case inventory, localASIF, localRAW, externalMedia, startupDisk, otherImage
 }
 
 public struct CapabilityContext: Sendable {
@@ -29,17 +31,45 @@ public struct CapabilityContext: Sendable {
         self.access = access
     }
 
-    public static func localApp(allowDevelopmentOperations: Bool) -> Self {
+    public var supportsImageJobs: Bool {
+        access == .developmentQualification || access == .developmentStandard
+    }
+
+    public func canCreate(_ format: ImageFormat, filesystem: ImageFilesystem) -> Bool {
+        let target: TargetType = format == .asif ? .localASIF : .localRAW
+        return supportsImageJobs && status(for: .createImage, target: target) == .qualified
+            && (format == .asif || format == .raw) && (filesystem == .apfs || filesystem == .none)
+    }
+
+    private static var hasDevelopmentSignature: Bool {
+        #if arch(arm64)
+        let rule = """
+        anchor apple generic and certificate leaf[subject.OU] = "293A48LC7B" and \
+        certificate leaf[field.1.2.840.113635.100.6.1.12] exists and identifier "ch.lkm.Festplattenwerkstatt"
+        """
+        var code: SecCode?
+        var requirement: SecRequirement?
+        guard SecCodeCopySelf([], &code) == errSecSuccess, let code,
+              SecRequirementCreateWithString(rule as CFString, [], &requirement) == errSecSuccess,
+              let requirement else { return false }
+        return SecCodeCheckValidity(code, [], requirement) == errSecSuccess
+        #else
+        return false
+        #endif
+    }
+
+    public static func localApp() -> Self {
         // Administrator is the built-in macOS group with GID 80.
         let groupCount = getgroups(0, nil)
         var administrator = getgid() == 80
         if groupCount > 0 && groupCount <= 1_024 {
             var groupIDs = [gid_t](repeating: 0, count: Int(groupCount))
             let count = getgroups(groupCount, &groupIDs)
-            if count > 0 { administrator = administrator || groupIDs.prefix(Int(count)).contains(80) }
+            guard count == groupCount else { return current(access: .distributionStandard) }
+            administrator = administrator || groupIDs.prefix(Int(count)).contains(80)
         }
-        if administrator, allowDevelopmentOperations, getuid() != 0, getuid() == geteuid() {
-            return current(access: .developmentQualification)
+        if getuid() != 0, getuid() == geteuid(), (1...1_024).contains(groupCount), hasDevelopmentSignature {
+            return current(access: administrator ? .developmentQualification : .developmentStandard)
         }
         return current(access: administrator ? .distributionAdministrator : .distributionStandard)
     }
@@ -57,9 +87,15 @@ public struct CapabilityContext: Sendable {
     public func status(for verb: StorageVerb, target: TargetType) -> CapabilityStatus {
         if verb == .inspect { return build == "26A434" ? .qualified : .untested }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
-        guard build == "26A434", target == .localASIF else { return .untested }
+        guard build == "26A434" else { return .untested }
+        if target == .localRAW, verb == .createImage, supportsImageJobs { return .qualified }
+        guard target == .localASIF else { return .untested }
         switch (verb, access) {
-        case (.createImage, .developmentQualification), (.attachReadOnly, .developmentQualification), (.verifyAPFSContainer, .developmentQualification):
+        case (.eject, .developmentQualification), (.eject, .developmentStandard),
+             (.createImage, .developmentQualification), (.attachReadOnly, .developmentQualification),
+             (.verifyAPFSContainer, .developmentQualification),
+             (.createImage, .developmentStandard), (.attachReadOnly, .developmentStandard),
+             (.verifyAPFSContainer, .developmentStandard):
             // Developer qualification uses a private stage and exclusive publication.
             return .qualified
         case (.verifyAPFSContainer, .shellAdministrator),

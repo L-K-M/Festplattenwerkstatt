@@ -65,7 +65,9 @@ public struct ToolSpec: Sendable {
                               exitCode: -1, signal: 0, pid: 0, systemError: EINVAL, timedOut: false, incompleteOutput: false)
         }
         let argv: [UnsafePointer<CChar>?] = copies.map { $0.map { UnsafePointer($0) } } + [nil]
-        var out = Data(count: PlistDecoder.maximumBytes)
+        let bulk = arguments == ["list", "-plist"] || arguments.starts(with: ["apfs", "list"])
+            || arguments.starts(with: ["apfs", "listVolumeGroups"]) || tool == .hdiutil
+        var out = Data(count: bulk ? PlistDecoder.maximumBytes : 256 * 1024)
         var err = Data(count: 64 * 1024)
         let result = out.withUnsafeMutableBytes { outBuffer in
             err.withUnsafeMutableBytes { errBuffer in
