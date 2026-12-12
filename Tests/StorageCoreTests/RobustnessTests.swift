@@ -44,6 +44,63 @@ struct RobustnessTests {
         #expect(!missing.matches(filesystem: .apfs, volumeName: nil))
     }
 
+    @Test func systemAndDataMembersOfAMultiStoreContainerShareCapacity() throws {
+        let members: [[String: Any]] = [
+            ["DeviceIdentifier": "disk90s1", "Roles": ["System"], "Name": "System"],
+            ["DeviceIdentifier": "disk90s2", "Roles": ["Data"], "Name": "Data"]
+        ]
+        let group: [String: Any] = ["APFSVolumeGroupUUID": "pair", "Volumes": members]
+        let row: [String: Any] = [
+            "ContainerReference": "disk90", "CapacityCeiling": 100, "CapacityFree": 17,
+            "PhysicalStores": [["DeviceIdentifier": "disk30s2"], ["DeviceIdentifier": "disk31s2"]],
+            "DesignatedPhysicalStore": "disk31s2", "Volumes": members, "VolumeGroups": [group]
+        ]
+        let data = try encoded(["Containers": [row]])
+        let groups = try PlistDecoder.volumeGroups(data)
+        let topology = try PlistDecoder.apfs(data)
+        var snapshot = InventorySnapshot()
+        snapshot.nodes = topology.nodes
+        snapshot.capacities = topology.capacities
+        let container = try #require(snapshot.nodes[DiskID("disk90")!])
+        #expect(container.stores.map(\.rawValue) == ["disk30s2", "disk31s2"])
+        #expect(container.parent?.rawValue == "disk31s2")
+        #expect(snapshot.capacities.count == 1)
+        for (index, role) in ["System", "Data"].enumerated() {
+            let disk = DiskID("disk90s\(index + 1)")!
+            let node = try #require(snapshot.nodes[disk])
+            #expect(groups[disk] == "pair")
+            #expect(node.roles == [role])
+            #expect(snapshot.sharedCapacity(for: node)?.free == 17)
+            #expect(snapshot.sharedCapacity(for: node)?.container == container.disk)
+        }
+    }
+
+    @Test func deterministicSizeFuzzAndExactUnitRoundTrip() throws {
+        var state: UInt64 = 0xA51F_27
+        func next() -> UInt64 {
+            state = state &* 6_364_136_223_846_793_005 &+ 1_442_695_040_888_963_407
+            return state
+        }
+        let glyphs = Array("0123456789,.٠١٥٤۵＋+e- GiBM\t\n\u{0}€")
+        let units = ImageUnit.allCases
+        let locales = ["de_DE", "en_US", "ar_EG"].map(Locale.init(identifier:))
+        for index in 0..<512 {
+            let unit = units[index % units.count]
+            let locale = locales[index % locales.count]
+            let bytes = next() | 1
+            let rendered = unit.display(bytes, locale: locale)
+            let restored = try ImageDraft.parse(rendered, defaultUnit: unit, locale: locale)
+            #expect(restored.0 == bytes)
+            let length = Int(next() % 128)
+            let text = String((0..<length).map { _ in glyphs[Int(next() % UInt64(glyphs.count))] })
+            if let (number, parsedUnit) = try? ImageDraft.parse(text, defaultUnit: unit, locale: locale) {
+                #expect(number > 0)
+                let formatted = parsedUnit.display(number, locale: locale)
+                #expect(try ImageDraft.parse(formatted, defaultUnit: parsedUnit, locale: locale).0 == number)
+            }
+        }
+    }
+
     @Test func signedImageAccessDoesNotQualifyOtherTargets() {
         for access in [AccessPath.developmentQualification, .developmentStandard] {
             let capability = CapabilityContext(build: "26A434", access: access)

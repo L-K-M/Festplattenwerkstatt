@@ -246,6 +246,7 @@ struct InventoryTests {
         let original = try #require(await updates.next()?.nodes[disk]?.id)
         await inventory.requestDetail(original)
         try await probe.waitForProbe()
+        let stalledUntil = ContinuousClock.now.advanced(by: .seconds(5))
         await inventory.receive(MediaEvent(kind: .appeared, disk: other, registryEntry: 44, whole: true,
                                            name: "Independent"))
         #expect(await updates.next()?.nodes[other]?.name == "Independent")
@@ -254,6 +255,9 @@ struct InventoryTests {
         let renamed = try #require(await updates.next()?.nodes[disk])
         #expect(renamed.id == original)
         #expect(renamed.detail.value?.mountPoint == "/Volumes/Renamed")
+        // Discovery and mount updates must arrive before the blocked probe returns.
+        #expect(ContinuousClock.now < stalledUntil)
+        try await Task.sleep(until: stalledUntil, clock: .continuous)
         try await probe.complete(disk, name: "Stale", mount: "/Volumes/Old")
         try await probe.waitForProbe()
         await inventory.receive(MediaEvent(kind: .disappeared, disk: disk, registryEntry: 43))
