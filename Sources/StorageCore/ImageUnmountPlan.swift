@@ -4,7 +4,7 @@ import Foundation
 /// Hold the exact mounted filesystem from preview until dispatch. O_EVTONLY
 /// keeps a reference without making the mount busy. An ordinary open file
 /// must still prevent an unmount. Never fall back to a pathname or force.
-private final class MountedRoot: Sendable {
+final class MountedRoot: Sendable {
     let fd: Int32
 
     init(path: String) throws {

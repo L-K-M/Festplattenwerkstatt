@@ -10,6 +10,7 @@ struct DiskWindow: View {
     @State private var expanded: Set<AttachmentID> = []
     @State private var collapsedMatches: Set<AttachmentID> = []
     @State private var search = ""
+    @State private var renameTarget: DiskNode?
     @FocusState private var filtering: Bool
     @Environment(\.openWindow) private var openWindow
 
@@ -28,6 +29,17 @@ struct DiskWindow: View {
         return result
     }
     private var selected: DiskNode? { selection.flatMap(snapshot.node) }
+
+    private var renameCommand: ImageCommand? {
+        guard let selected, selected.kind == .volume, selected.id.registryEntry != nil,
+              selected.roles.isEmpty, selected.volumeGroup == nil, selected.locked == false,
+              selected.detail.value?.mounted == true, selected.detail.value?.writable == true,
+              selected.detail.value?.transport == "Disk Image", selected.detail.value?.systemImage == false,
+              jobs.loaded, !jobs.journalUnavailable,
+              jobs.capabilities.status(for: .renameVolume, target: .localASIF) == .qualified,
+              snapshot.images.contains(where: { $0.isRenameCandidate(selected.disk) }) else { return nil }
+        return ImageCommand { renameTarget = selected }
+    }
 
     private var managedSelection: (key: UUID, value: ManagedImage)? {
         guard let selected, let root = snapshot.ancestors(of: selected).first else { return nil }
@@ -162,7 +174,7 @@ struct DiskWindow: View {
         .frame(minWidth: 650, minHeight: 420)
         .toolbar {
             ToolbarItemGroup {
-                DiskActions(node: selected, browser: browser, managed: managedSelection != nil)
+                DiskActions(node: selected, browser: browser, managed: managedSelection != nil, rename: renameCommand)
                     .help("Show disk actions and their requirements")
                 if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
                 Menu("Add", systemImage: "plus") {
@@ -190,6 +202,8 @@ struct DiskWindow: View {
                 .help("Refresh the disk list")
             }
         }
+        .sheet(item: $renameTarget) { node in ImageRenameSheet(node: node, jobs: jobs) }
+        .focusedSceneValue(\.renameVolume, renameCommand)
         .focusedSceneValue(\.diskWindow, DiskWindowCommands(
             refresh: refresh, find: { filtering = true }, target: selected?.id
         ))

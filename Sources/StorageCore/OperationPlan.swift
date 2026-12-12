@@ -154,6 +154,7 @@ public struct JobObservation: Codable, Sendable {
     public var checkerPassed: Bool?
     public var containerBytes: UInt64?
     public var partitionCount: Int?
+    public var nameMatches: Bool?
     var createdVersion: FileVersion?
 }
 
@@ -172,6 +173,7 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolSignal: Int32?
     public var toolTimedOut: Bool?
     public var toolOutputDiscarded: UInt64?
+    var renameRecovery: RenameRecovery?
     var publicationRecovery: PublicationRecovery?
     var stagingRecovery: StagingRecovery?
     var managed: ManagedImage?
@@ -298,6 +300,18 @@ public actor OperationExecutor {
                 }
                 record.observation = JobObservation(published: false)
                 record.stagingRecovery = nil
+                finalize(record)
+                continue
+            }
+            if record.verb == .renameVolume, let recovery = record.renameRecovery {
+                let observed = await recovery.observe()
+                guard records[record.id]?.phase == .unresolved else { continue }
+                // No child can survive this in-process write. Without the
+                // original mount, the outcome remains explicitly unknown.
+                record.observation = observed
+                record.phase = .failed
+                record.result = .interrupted
+                record.renameRecovery = nil
                 finalize(record)
                 continue
             }
@@ -471,6 +485,16 @@ public actor OperationExecutor {
     }
 
     @discardableResult
+    public func submit(_ plan: ImageRenamePlan) throws -> JobRecord {
+        if let record = records[plan.id] { return record }
+        guard capabilities.access == .developmentQualification,
+              capabilities.status(for: .renameVolume, target: .localASIF) == .qualified else {
+            throw DraftError.unqualifiedCombination
+        }
+        return try enqueue(.rename(plan), requested: plan.binding.bytes, expected: plan.binding.bytes)
+    }
+
+    @discardableResult
     public func submit(_ plan: ImageMapPlan) throws -> JobRecord {
         if let record = records[plan.id] { return record }
         guard capabilities.status(for: .verifyPartitionMap, target: plan.image.format.target) == .qualified else {
@@ -577,6 +601,7 @@ public actor OperationExecutor {
                 case let .create(plan, secret): await execute(plan, passphrase: secret)
                 case let .attach(plan, secret): await executeAttachment(plan, passphrase: secret)
                 case let .verify(plan): await executeVerify(plan)
+                case let .rename(plan): await executeRename(plan)
                 case let .map(plan): await executeMap(plan)
                 case let .eject(plan): await executeEject(plan)
                 case let .unmount(plan): await executeUnmount(plan)
@@ -666,6 +691,32 @@ public actor OperationExecutor {
             record.phase = dispatched ? .unresolved : .failed
             record.result = (error as? TransactionFailure)?.result ?? .outputMismatch
         }
+        finalize(record)
+    }
+
+    private func executeRename(_ plan: ImageRenamePlan) async {
+        guard var record = records[plan.id] else { return }
+        defer { releaseResource(plan.binding.image.device, after: plan.id) }
+        guard record.phase == .queued else { return }
+        let recovery = RenameRecovery(binding: plan.binding, newName: plan.newName)
+        do {
+            record.phase = .running
+            record.blockedBy = nil
+            record.renameRecovery = recovery
+            try store(record)
+            let status = try await plan.dispatch()
+            record.systemError = status
+            record.phase = .reconciling
+            try? store(record)
+            record.observation = await recovery.observe()
+            let verified = status == 0 && record.observation?.nameMatches == true
+            record.result = verified ? .verified : status == EACCES || status == EPERM ? .denied : .outputMismatch
+            record.phase = verified ? .completed : record.observation == nil ? .unresolved : .failed
+        } catch {
+            record.phase = .failed
+            record.result = error is JournalError ? .stageFailed : .destinationChanged
+        }
+        if record.phase != .unresolved { record.renameRecovery = nil }
         finalize(record)
     }
 
@@ -963,6 +1014,7 @@ private enum PendingOperation {
     case create(ImageCreationPlan, ImagePassphrase?)
     case attach(ImageAttachmentPlan, ImagePassphrase?)
     case verify(ImageVerifyPlan)
+    case rename(ImageRenamePlan)
     case map(ImageMapPlan)
     case eject(ImageEjectPlan)
     case unmount(ImageUnmountPlan)
@@ -972,6 +1024,7 @@ private enum PendingOperation {
         case let .create(plan, _): plan.id
         case let .attach(plan, _): plan.id
         case let .verify(plan): plan.id
+        case let .rename(plan): plan.id
         case let .map(plan): plan.id
         case let .eject(plan): plan.id
         case let .unmount(plan): plan.id
@@ -983,6 +1036,7 @@ private enum PendingOperation {
         case let .create(plan, _): plan.directoryIdentity
         case let .attach(plan, _): plan.identity
         case let .verify(plan): plan.attachment.source
+        case let .rename(plan): plan.binding.image
         case let .map(plan): plan.image.identity
         case let .eject(plan): plan.attachment.source
         case let .unmount(plan): plan.attachment.source
@@ -990,6 +1044,7 @@ private enum PendingOperation {
     }
 
     var conversionSource: FileIdentity? {
+        if case let .rename(plan) = self { return plan.binding.root }
         guard case let .create(plan, _) = self else { return nil }
         return plan.sourceImage?.identity
     }
@@ -1004,6 +1059,8 @@ private enum PendingOperation {
         guard !hosts.isDisjoint(with: other.hosts) else { return false }
         // Creation reserves the destination filesystem. Read-only attach and
         // Verify can share a host while serializing work on the same source.
+        if case .rename = self { return true }
+        if case .rename = other { return true }
         if case .create = self { return true }
         if case .create = other { return true }
         return resource == other.resource
@@ -1014,6 +1071,7 @@ private enum PendingOperation {
         case let .create(plan, _): plan.verb
         case .attach: .attachReadOnly
         case let .verify(plan): plan.verb
+        case .rename: .renameVolume
         case .map: .verifyPartitionMap
         case .eject: .eject
         case .unmount: .unmount

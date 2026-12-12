@@ -441,6 +441,16 @@
         }
       }
     },
+    "Checking the mounted volume…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktiviertes Volume wird geprüft …"
+          }
+        }
+      }
+    },
     "Choose ASIF and APFS to encrypt the image.": {
       "localizations": {
         "de": {
@@ -801,6 +811,16 @@
         }
       }
     },
+    "Current Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bisheriger Name"
+          }
+        }
+      }
+    },
     "Current Size": {
       "localizations": {
         "de": {
@@ -896,7 +916,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Festplattenimage"
+            "value": "Image"
           }
         }
       }
@@ -1007,6 +1027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Image auswerfen und beim erneuten Einbinden die schreibgeschützte Aktivierung wählen."
+          }
+        }
+      }
+    },
+    "Eject the source image and check for other open disk images before continuing.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wirf das Quellimage aus und prüfe, ob weitere Images offen sind, bevor du fortfährst."
           }
         }
       }
@@ -1716,7 +1746,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Einhängepunkt"
+            "value": "Aktivierungspunkt"
           }
         }
       }
@@ -1797,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neues Festplattenimage …"
+          }
+        }
+      }
+    },
+    "New Name": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neuer Name"
           }
         }
       }
@@ -2231,6 +2271,16 @@
         }
       }
     },
+    "Refresh Disks and check Activity. Select a writable, unencrypted ASIF with one mounted APFS volume and no volume group.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktualisiere die Laufwerke und prüfe die Aktivitäten. Wähle ein beschreibbares, unverschlüsseltes ASIF-Image mit einem aktivierten APFS-Volume ohne Volumegruppe."
+          }
+        }
+      }
+    },
     "Refresh the disk list": {
       "localizations": {
         "de": {
@@ -2287,6 +2337,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgeschlossene Aufträge aus dem Aktivitätsprotokoll entfernen."
+          }
+        }
+      }
+    },
+    "Rename APFS Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume umbenennen"
+          }
+        }
+      }
+    },
+    "Rename APFS Volume…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume umbenennen …"
+          }
+        }
+      }
+    },
+    "Rename Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume umbenennen"
+          }
+        }
+      }
+    },
+    "Renaming Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume wird umbenannt"
           }
         }
       }
@@ -2381,6 +2471,16 @@
         }
       }
     },
+    "Review Changes…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Änderungen prüfen …"
+          }
+        }
+      }
+    },
     "SMART Status": {
       "localizations": {
         "de": {
@@ -2417,6 +2517,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Sichern …"
+          }
+        }
+      }
+    },
+    "Select a single APFS volume in an unencrypted ASIF mounted writable by macOS. This build and account must support rename.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle das einzige APFS-Volume eines unverschlüsselten ASIF-Images, das macOS mit Schreibzugriff aktiviert hat. Systemversion und Benutzerkonto müssen das Umbenennen unterstützen."
           }
         }
       }
@@ -2861,12 +2971,32 @@
         }
       }
     },
+    "The observed name differs from the requested name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der festgestellte Name weicht vom gewünschten Namen ab."
+          }
+        }
+      }
+    },
     "The original tool is still running. Check again after it finishes.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Das ursprüngliche Programm läuft noch. Prüfe erneut, sobald es beendet ist."
+          }
+        }
+      }
+    },
+    "The original volume could not be confirmed. Refresh Disks and review the change again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ursprüngliche Volume konnte nicht bestätigt werden. Aktualisiere die Laufwerke und prüfe die Änderung erneut."
           }
         }
       }
@@ -2931,6 +3061,16 @@
         }
       }
     },
+    "The volume has the requested name.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume trägt den gewünschten Namen."
+          }
+        }
+      }
+    },
     "The volume is mounted.": {
       "localizations": {
         "de": {
@@ -2967,6 +3107,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das Volume wird schreibgeschützt aktiviert, ohne ein Finder-Fenster zu öffnen. Vor dem Überprüfen oder Auswerfen des Images das Volume deaktivieren."
+          }
+        }
+      }
+    },
+    "This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Name des Volumes im ursprünglichen ASIF-Image ändert sich. Das Volume bleibt aktiviert. Wenn sich der Aktivierungspunkt ändert, können gespeicherte Pfade ungültig werden."
           }
         }
       }
@@ -3191,6 +3341,16 @@
         }
       }
     },
+    "Use a different name of up to 255 bytes. Avoid slashes, colons, control characters and a leading dash or period.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen anderen Namen mit höchstens 255 Byte, ohne Schrägstrich, Doppelpunkt oder Steuerzeichen. Er darf nicht mit einem Bindestrich oder Punkt beginnen."
+          }
+        }
+      }
+    },
     "Used": {
       "localizations": {
         "de": {
@@ -3371,6 +3531,16 @@
         }
       }
     },
+    "Volume renamed and checked. It remains mounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume wurde umbenannt und geprüft. Es bleibt aktiviert."
+          }
+        }
+      }
+    },
     "Volume unmounted. The disk image is still attached.": {
       "localizations": {
         "de": {
@@ -3417,6 +3587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "macOS denied the rename. Check that you own the mounted image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat das Umbenennen abgelehnt. Prüfe, ob dir das aktivierte Image gehört."
           }
         }
       }

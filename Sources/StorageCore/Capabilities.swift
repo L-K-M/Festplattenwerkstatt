@@ -105,7 +105,7 @@ public struct CapabilityContext: Sendable {
             if verb == .verifyPartitionMap, target == .localRAW { return .qualified }
             if verb == .verifyWithoutSnapshots, target == .localRAW || target == .localASIF { return .qualified }
             if verb == .repairVolume, target == .localASIF || target == .localRAW { return .qualified }
-            if verb == .resizeImage, target == .localASIF { return .qualified }
+            if verb == .resizeImage || verb == .renameVolume, target == .localASIF { return .qualified }
         }
         if target == .localRAW, supportsImageJobs {
             switch verb {

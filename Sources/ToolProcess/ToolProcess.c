@@ -5,7 +5,9 @@
 #include <signal.h>
 #include <spawn.h>
 #include <string.h>
+#include <sys/attr.h>
 #include <sys/disk.h>
+#include <sys/mount.h>
 #include <sys/ioctl.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
@@ -171,4 +173,36 @@ int fpw_eject_readonly_image(int fd, uint64_t logical_bytes) {
     if (writable || !block_size || !blocks || logical_bytes % block_size ||
         logical_bytes / block_size != blocks) return ENODEV;
     return ioctl(fd, DKIOCEJECT) == 0 ? 0 : errno;
+}
+
+// The APFS mount is held across scope checks. Do not fall back to a path,
+// a device name, or a second write if the observed label disagrees.
+int fpw_check_image_mount(int fd, const char *mount, const char *device) {
+    struct statfs fs;
+    if (!mount || !device) return EINVAL;
+    if (fstatfs(fd, &fs) != 0) return errno;
+    if (getuid() == 0 || getuid() != geteuid() || fs.f_owner != getuid() ||
+        strcmp(fs.f_mntfromname, device) || strcmp(fs.f_mntonname, mount) ||
+        strcmp(fs.f_fstypename, "apfs") || (fs.f_flags & (MNT_ROOTFS | MNT_RDONLY)) ||
+        !(fs.f_flags & MNT_LOCAL) || (fs.f_flags & MNT_DONTBROWSE)) return ENODEV;
+    return 0;
+}
+
+int fpw_rename_image_volume(int fd, const char *mount, const char *device, const char *old_name, const char *name) {
+    if (!name || !old_name || !*name || strlen(name) > 255) return EINVAL;
+    int error = fpw_check_image_mount(fd, mount, device);
+    if (error) return error;
+    struct attrlist fields = {.bitmapcount = ATTR_BIT_MAP_COUNT, .volattr = ATTR_VOL_INFO | ATTR_VOL_NAME};
+    struct { uint32_t size; attrreference_t ref; char text[MAXPATHLEN]; } prior = {0};
+    if (fgetattrlist(fd, &fields, &prior, sizeof(prior), 0) != 0) return errno;
+    if (prior.ref.attr_dataoffset != sizeof(prior.ref) ||
+        prior.ref.attr_length > sizeof(prior.text) || prior.ref.attr_length != strlen(old_name) + 1 ||
+        prior.size < offsetof(typeof(prior), text) + prior.ref.attr_length ||
+        memcmp(prior.text, old_name, prior.ref.attr_length)) return ESTALE;
+    // Darwin expects room for a full name and a reference including the NUL.
+    struct { attrreference_t ref; char text[MAXPATHLEN]; } data = {0};
+    data.ref.attr_dataoffset = sizeof(data.ref);
+    data.ref.attr_length = (uint32_t)strlen(name) + 1;
+    memcpy(data.text, name, data.ref.attr_length);
+    return fsetattrlist(fd, &fields, &data, sizeof(data), 0) == 0 ? 0 : errno;
 }

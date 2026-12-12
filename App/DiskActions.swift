@@ -5,6 +5,7 @@ struct DiskActions: View {
     let node: DiskNode?
     let browser: BrowserStore
     let managed: Bool
+    let rename: ImageCommand?
     @State private var show = false
     @State private var readOptions = false
 
@@ -18,6 +19,9 @@ struct DiskActions: View {
                             StorageLimitsView(node: node, browser: browser)
                         } else if let node {
                             Text(browser.snapshot.displayName(for: node)).font(.headline)
+                            if let rename {
+                                Button("Rename APFS Volume…") { show = false; rename.perform() }
+                            }
                             if node.kind == .device {
                                 Button("Read Format Limits") { readOptions = true }
                             } else if node.kind == .container {
@@ -43,7 +47,9 @@ struct DiskActions: View {
                                 }
                                 unavailable("Repair Volume", reason: "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.")
                                 if node.container != nil {
-                                    unavailable("Rename APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
+                                    if rename == nil {
+                                        unavailable("Rename APFS Volume", reason: "Select a single APFS volume in an unencrypted ASIF mounted writable by macOS. This build and account must support rename.")
+                                    }
                                     unavailable("Delete APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
                                 }
                                 unavailable("Erase Volume", reason: "Erase requires a qualified external target and format.")
@@ -77,6 +83,91 @@ struct DiskActions: View {
         VStack(alignment: .leading, spacing: 3) {
             Button(action) {}.disabled(true)
             Text(reason).font(.callout).foregroundStyle(.secondary)
+        }
+    }
+}
+
+struct ImageRenameSheet: View {
+    let node: DiskNode
+    let jobs: JobStore
+    @Environment(\.dismiss) private var dismiss
+    @Environment(\.openWindow) private var openWindow
+    @State private var name = ""
+    @State private var plan: ImageRenamePlan?
+    @State private var working = false
+    @State private var failed = false
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text("Rename APFS Volume").font(.title2.weight(.semibold))
+            if let plan {
+                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                    GridRow { Text("Disk Image"); Text(plan.imagePath).textSelection(.enabled) }
+                    GridRow { Text("Volume UUID"); Text(plan.volumeUUID).textSelection(.enabled) }
+                    GridRow { Text("Mount Point"); Text(plan.mount).textSelection(.enabled) }
+                    GridRow { Text("Current Name"); Text(plan.oldName) }
+                    GridRow { Text("New Name"); Text(plan.newName).bold() }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                Text("This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.")
+            } else {
+                LabeledContent("Current Name", value: node.name)
+                TextField("New Name", text: $name).focused($editing).disabled(working)
+                if !name.isEmpty && !validName {
+                    Text("Use a different name of up to 255 bytes. Avoid slashes, colons, control characters and a leading dash or period.")
+                        .foregroundStyle(.secondary)
+                }
+            }
+            if working { ProgressView("Checking the mounted volume…").controlSize(.small) }
+            if failed {
+                Text("Refresh Disks and check Activity. Select a writable, unencrypted ASIF with one mounted APFS volume and no volume group.")
+                    .foregroundStyle(.secondary)
+            }
+            HStack {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                if let plan {
+                    Button("Back") { self.plan = nil; failed = false; editing = true }
+                    Button("Rename Volume") { submit(plan) }
+                } else {
+                    Button("Review Changes…") { review() }.keyboardShortcut(.defaultAction).disabled(!validName)
+                }
+            }
+            .disabled(working)
+        }
+        .padding(24)
+        .frame(width: 490)
+        .onAppear { editing = true }
+        .interactiveDismissDisabled(working)
+    }
+
+    private var validName: Bool { ImageRenamePlan.permitsRename(from: node.name, to: name) }
+
+    private func review() {
+        guard validName, !working else { return }
+        working = true
+        failed = false
+        let requested = name
+        Task {
+            defer { working = false }
+            do {
+                plan = try await ImageRenamePlan(target: node.id, from: node.name, to: requested,
+                                                 capability: jobs.capabilities)
+            } catch { failed = true }
+        }
+    }
+
+    private func submit(_ reviewed: ImageRenamePlan) {
+        guard !working else { return }
+        working = true
+        Task {
+            defer { working = false }
+            do {
+                try await jobs.submit(reviewed)
+                dismiss()
+                openWindow(id: "activity")
+            } catch { failed = true; plan = nil }
         }
     }
 }

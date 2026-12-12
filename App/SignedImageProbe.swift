@@ -1,6 +1,7 @@
 #if FPW_QUALIFICATION
 import Darwin
 import Foundation
+import IOKit
 import StorageCore
 
 // Built only by the manual signed-path test. No disk identifier or image
@@ -29,6 +30,9 @@ enum SignedImageProbe {
                                                 attributes: [.posixPermissions: 0o700])
         let executor = try OperationExecutor(journal: root.appending(path: "journal/Operations.json"),
                                              capabilities: capability)
+        if capability.status(for: .renameVolume, target: .localASIF) == .qualified {
+            try await renameImage(root: root, capability: capability, executor: executor)
+        }
         if capability.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
             try await encryptedImage(root: root, capability: capability, executor: executor)
         }
@@ -157,6 +161,104 @@ enum SignedImageProbe {
         guard await executor.activity().records.isEmpty else { throw Failure.mismatch }
         try FileManager.default.removeItem(at: root)
         print("All observations matched. Cleanup confirmed.")
+    }
+
+    // The harness mounts only a disposable image made in this run. The
+    // production rename operation takes an existing mount and never mounts,
+    // unmounts or ejects anything itself.
+    private static func renameImage(root: URL, capability: CapabilityContext, executor: OperationExecutor) async throws {
+        var draft = ImageDraft()
+        try draft.applySize(wholeUnits: 256, unit: .MB, locale: .current)
+        let tag = String(UUID().uuidString.prefix(8))
+        draft.volumeName = "FPW-\(tag)"
+        let name = "Bücher \(tag)"
+        let file = root.appending(path: "Label.asif")
+        let create = try ImageCreationPlan.prepare(draft: draft, destination: file, capability: capability)
+        try await executor.submit(create)
+        _ = try await finish(executor, create.id)
+        let original = try await ImageFileInspection.read(file)
+        func rows() async throws -> [ImageAttachment] {
+            try PlistDecoder.attachments(await ToolSpec(.hdiutil, ["info", "-plist"]).run().plist())
+                .filter { $0.path == file.path }
+        }
+        func registry(_ disk: DiskID) throws -> UInt64 {
+            let entry = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, disk.rawValue))
+            guard entry != 0 else { throw Failure.mismatch }
+            defer { IOObjectRelease(entry) }
+            var value: UInt64 = 0
+            guard IORegistryEntryGetRegistryEntryID(entry, &value) == KERN_SUCCESS else { throw Failure.mismatch }
+            return value
+        }
+        var stale: ImageRenamePlan?
+        for pass in 1...2 {
+            guard try await rows().isEmpty, try await ImageFileInspection.read(file).identity == original.identity else {
+                throw Failure.mismatch
+            }
+            let reply = await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
+                                                   "--mountPolicy", "forceMount", file.path], interruptible: false).run()
+            var mounted: ImageAttachment?
+            for _ in 0..<12 {
+                let current = try await rows()
+                if current.count == 1, let row = current.first, let volume = row.entities.last,
+                   row.isRenameCandidate(volume) {
+                    mounted = row
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(150))
+            }
+            print("Rename mount pass \(pass), exit \(reply.exitCode), identified \(mounted != nil)")
+            guard reply.succeeded, let row = mounted, let disk = row.whole,
+                  let volume = row.entities.last, row.isRenameCandidate(volume),
+                  try await rows() == [row] else { throw Failure.mismatch }
+            let target = AttachmentID(disk: volume, registryEntry: try registry(volume))
+            let whole = try registry(disk)
+            var accepted = false
+            do {
+                let plan = try await ImageRenamePlan(target: target, from: draft.volumeName, to: name, capability: capability)
+                if let stale {
+                    try await executor.submit(stale)
+                    let refused = try await finish(executor, stale.id, expected: .destinationChanged)
+                    guard refused.systemError == nil else { throw Failure.mismatch }
+                    try await executor.submit(plan)
+                    let renamed = try await finish(executor, plan.id)
+                    guard renamed.observation?.nameMatches == true, renamed.observation?.volumeMounted == true else {
+                        throw Failure.mismatch
+                    }
+                } else {
+                    stale = plan
+                }
+                accepted = true
+            } catch {
+                print("Rename pass \(pass) failed: \(error)")
+            }
+            let info = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
+            var st = stat()
+            guard info.disk == disk, info.size == draft.exactBytes, info.transport == "Disk Image",
+                  info.internalMedia == false, info.systemImage == false, info.writable == true,
+                  lstat(file.path, &st) == 0, st.st_mode & S_IFMT == S_IFREG, st.st_nlink == 1,
+                  st.st_ino == original.identity.inode, st.st_dev == original.identity.device, st.st_uid == getuid(),
+                  let observed = try await rows().first, observed.entities == row.entities,
+                  observed.isRenameCandidate(volume), try await rows() == [observed],
+                  try registry(volume) == target.registryEntry, try registry(disk) == whole else { throw Failure.mismatch }
+            let eject = await ToolSpec(.diskutil, ["eject", disk.rawValue], interruptible: false).run()
+            // The command may finish before the last registry entry or
+            // attachment row disappears. Observe only, never repeat eject.
+            var gone = false
+            for _ in 0..<20 {
+                if try await rows().isEmpty, (try? registry(disk)) != whole,
+                   (try? registry(volume)) != target.registryEntry {
+                    gone = true
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(150))
+            }
+            guard eject.succeeded, gone else { throw Failure.mismatch }
+            let detached = try await ImageFileInspection.read(file)
+            guard accepted, detached.identity == original.identity,
+                  detached.metadata.partitions.last?.name == (pass == 1 ? draft.volumeName : name) else { throw Failure.mismatch }
+        }
+        try FileManager.default.removeItem(at: file)
+        print("Stale preview refused and new APFS name verified after ejection.")
     }
 
     private static func copies(root: URL, source: URL, inspection: ImageFileInspection, capability: CapabilityContext,

@@ -105,7 +105,7 @@ struct RobustnessTests {
         let tested = CapabilityContext(build: "26B131", access: .developmentQualification)
         let shared: Set<StorageVerb> = [.inspect, .createImage, .attachReadOnly, .mount, .unmount, .verifyAPFSContainer, .verifyWithoutSnapshots, .encryptCopy, .eject]
         for target in [TargetType.localASIF, .localRAW] {
-            let allowed = target == .localASIF ? shared.union([.convertImage, .createEncryptedImage, .openEncryptedImage, .repairVolume, .resizeImage]) : shared.union([.repairVolume, .verifyPartitionMap])
+            let allowed = target == .localASIF ? shared.union([.convertImage, .createEncryptedImage, .openEncryptedImage, .repairVolume, .resizeImage, .renameVolume]) : shared.union([.repairVolume, .verifyPartitionMap])
             let qualified = StorageVerb.allCases.filter { tested.status(for: $0, target: target) == .qualified }
             #expect(Set(qualified) == allowed)
         }

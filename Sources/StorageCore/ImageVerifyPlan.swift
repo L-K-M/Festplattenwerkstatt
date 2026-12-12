@@ -80,7 +80,7 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
               MediaRegistry.registryID(for: attachment.disk) == attachment.registryID else {
             throw TransactionFailure(result: .destinationChanged)
         }
-        let topology = try PlistDecoder.apfs(await ToolSpec(.diskutil, ["apfs", "list", "-plist"]).run().plist())
+        let topology = try await PlistDecoder.liveImageTopology()
         let list = try PlistDecoder.list(await ToolSpec(.diskutil, ["list", "-plist"]).run().plist())
         let partitions = Set(list.values.filter { $0.parent == attachment.disk && $0.kind == .partition }.map(\.disk))
         let containers = topology.nodes.values.filter { $0.kind == .container && !$0.stores.allSatisfy { !partitions.contains($0) } }

@@ -82,6 +82,24 @@ public enum PlistDecoder {
         }
     }
 
+    // A hot-plug can briefly expose a container without PhysicalStores,
+    // including a different container from the one being checked. Discard
+    // the entire incomplete read. Never retry a write, identity mismatch,
+    // or a complete report of a changed layout.
+    static func liveImageTopology(
+        read: () async throws -> Data = {
+            try await ToolSpec(.diskutil, ["apfs", "list", "-plist"]).run().plist()
+        }
+    ) async throws -> APFS {
+        for attempt in 0..<3 {
+            do { return try apfs(await read()) }
+            catch ReadError.missingField("PhysicalStores") where attempt < 2 {
+                try await Task.sleep(for: .milliseconds(150))
+            }
+        }
+        throw ReadError.missingField("PhysicalStores")
+    }
+
     public static func apfs(_ data: Data, readAt: Date = Date()) throws -> APFS {
         var nodes: [DiskID: DiskNode] = [:]
         var capacities: [DiskID: SharedCapacity] = [:]
@@ -108,6 +126,9 @@ public enum PlistDecoder {
                 entry.reserve = bytes("CapacityReserve", volume)
                 entry.roles = volume["Roles"] as? [String] ?? []
                 entry.locked = flag("Locked", volume)
+                entry.ordinaryUnencryptedAPFS = (volume["Roles"] as? [String]) == [] &&
+                    flag("Encryption", volume) == false && flag("FileVault", volume) == false &&
+                    flag("CryptoMigrationOn", volume) == false && entry.locked == false
                 guard nodes.updateValue(entry, forKey: volumeID) == nil else { throw ReadError.malformed }
             }
         }
@@ -202,6 +223,11 @@ public enum PlistDecoder {
             guard let path = row["image-path"] as? String, path.hasPrefix("/") else { return nil }
             let entities = try devices(row)
             var attachment = ImageAttachment(path: path, entities: entities)
+            if flag("writeable", row) == true, flag("image-encrypted", row) == false,
+               row["shadow-path"] == nil, row["shadow-paths"] == nil, row["image-type"] as? String == "read/write disk image",
+               let uid = bytes("owner-uid", row) {
+                attachment.writableOwner = UInt32(exactly: uid)
+            }
             for (disk, entity) in zip(entities, try children("system-entities", in: row)) {
                 if let raw = entity["mount-point"] {
                     guard let point = raw as? String, point.hasPrefix("/"), !point.utf8.contains(0) else {

@@ -13,6 +13,7 @@ public enum JobDiagnostics {
             let checkedVolumesStayedUnmounted: Bool?
             let imagePublished: Bool?
             let volumeMounted: Bool?
+            let requestedNameObserved: Bool?
             let removalConfirmed: Bool?
             let systemError: Int32?
             let survivingTool: Bool?
@@ -31,7 +32,7 @@ public enum JobDiagnostics {
                    discardedOutputBytes: $0.toolOutputDiscarded,
                    checkedVolumesStayedUnmounted: $0.observation?.mountsUnchanged,
                    imagePublished: $0.observation?.published, volumeMounted: $0.observation?.volumeMounted,
-                   removalConfirmed: $0.observation?.removed,
+                   requestedNameObserved: $0.observation?.nameMatches, removalConfirmed: $0.observation?.removed,
                    systemError: $0.systemError, survivingTool: $0.survivingTool)
         }
         let encoder = JSONEncoder()

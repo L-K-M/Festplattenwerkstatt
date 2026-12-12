@@ -58,6 +58,7 @@ extension FocusedValues {
     @Entry var encryptCopy: ImageCommand?
     @Entry var repairCopy: ImageCommand?
     @Entry var resizeCopy: ImageCommand?
+    @Entry var renameVolume: ImageCommand?
     @Entry var verifyMap: ImageCommand?
 }
 
@@ -68,6 +69,7 @@ struct StorageCommands: Commands {
     @FocusedValue(\.encryptCopy) private var encryptCopy
     @FocusedValue(\.repairCopy) private var repairCopy
     @FocusedValue(\.resizeCopy) private var resizeCopy
+    @FocusedValue(\.renameVolume) private var renameVolume
     @FocusedValue(\.verifyMap) private var verifyMap
     @FocusedValue(\.convertImage) private var convertImage
     @Environment(\.openWindow) private var openWindow
@@ -107,6 +109,7 @@ struct StorageCommands: Commands {
                 .disabled(managedImage?.verify == nil)
             Button("Verify Without Snapshots…") { managedImage?.skipSnapshots?() }
                 .disabled(managedImage?.skipSnapshots == nil)
+            Button("Rename APFS Volume…") { renameVolume?.perform() }.disabled(renameVolume == nil)
             Button("Unmount Volume…") { managedImage?.unmount?() }
                 .keyboardShortcut("u", modifiers: [.command, .option])
                 .disabled(managedImage?.unmount == nil)

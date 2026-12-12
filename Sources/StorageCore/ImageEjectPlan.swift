@@ -46,7 +46,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
         self.mountedVolume = attachment.mounts.keys.first
     }
 
-    private static var bootSession: UUID? {
+    static var bootSession: UUID? {
         var value = [CChar](repeating: 0, count: 64)
         var size = value.count
         guard sysctlbyname("kern.bootsessionuuid", &value, &size, nil, 0) == 0 else { return nil }

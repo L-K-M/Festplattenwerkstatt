@@ -122,6 +122,13 @@ final class JobStore {
         targets[plan.id] = (name as NSString).lastPathComponent
     }
 
+    func submit(_ plan: ImageRenamePlan) async throws {
+        guard let executor = await startup?.value else { throw JournalError.invalid }
+        try await executor.submit(plan)
+        targets[plan.id] = plan.oldName
+        await updateActivity(from: executor)
+    }
+
     func submit(_ plan: ImageMapPlan) async throws {
         guard let executor = await startup?.value else { throw JournalError.invalid }
         try await executor.submit(plan)
@@ -275,6 +282,9 @@ struct ImageJobSummary: View {
                 if let mounted = observed.volumeMounted, record.verb == .unmount || record.phase != .completed {
                     Text(mounted ? "The volume is mounted." : "The volume is unmounted.")
                 }
+                if let matches = observed.nameMatches, record.phase != .completed {
+                    Text(matches ? "The volume has the requested name." : "The observed name differs from the requested name.")
+                }
                 if observed.mountsUnchanged == true { Text("All checked volumes remain unmounted.") }
                 if let bytes = observed.containerBytes { LabeledContent("APFS Container", value: DisplayBytes.exact(bytes)) }
                 if let count = observed.partitionCount { LabeledContent("Partitions", value: String(count)) }
@@ -298,6 +308,7 @@ struct ImageJobSummary: View {
             switch record.verb {
             case .verifyWithoutSnapshots: "The APFS check passed. Snapshots were skipped."
             case .verifyPartitionMap: "Both GPT copies passed. The file system was not checked."
+            case .renameVolume: "Volume renamed and checked. It remains mounted."
             case .repairVolume: "The repaired RAW copy passed a separate APFS check."
             case .resizeImage: "Larger ASIF saved. The image and APFS container sizes match the preview."
             case .createEncryptedImage, .encryptCopy: "Encrypted image saved and checked with your password."
@@ -311,10 +322,12 @@ struct ImageJobSummary: View {
             }
         case .imageAccessFailed: "Check the image and password before trying again."
         case .busy: "The disk image is busy. Close files using it and try again."
-        case .destinationChanged: "The destination changed. Choose it again."
+        case .destinationChanged:
+            record.verb == .renameVolume ? "The original volume could not be confirmed. Refresh Disks and review the change again." : "The destination changed. Choose it again."
         case .destinationExists: "A file already exists there. Choose a different name."
         case .noSpace: "The destination is out of space. Choose another disk."
         case .denied:
+            record.verb == .renameVolume ? "macOS denied the rename. Check that you own the mounted image." :
             record.verb == .unmount ? "macOS denied the unmount request. Check the volume in Disks." : "The destination denied access. Choose a writable local folder."
         case .stageFailed: "The private staging folder could not be prepared."
         case .toolFailed: "The image tool did not complete successfully."
@@ -324,7 +337,8 @@ struct ImageJobSummary: View {
         case .cancelled: "Job cancelled before dispatch."
         case .attachmentInUse:
             switch record.verb {
-            case .convertImage: "Eject the source image and check for other open disk images before converting."
+            case .convertImage, .repairVolume, .encryptCopy, .resizeImage, .verifyPartitionMap:
+                "Eject the source image and check for other open disk images before continuing."
             case .attachReadOnly: "This image is attached. Check Disks before trying again."
             default: "Check that the original read-only image is attached with every volume unmounted."
             }
@@ -341,6 +355,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
     case .staging: "Preparing"
     case .running:
         switch verb {
+        case .renameVolume: "Renaming Volume"
         case .repairVolume: "Repairing Copy"
         case .resizeImage: "Growing Copy"
         case .convertImage: "Converting"
@@ -363,6 +378,7 @@ private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     case .verifyPartitionMap: "Verify Partition Map"
     case .verifyWithoutSnapshots: "Verify Without Snapshots"
     case .resizeImage: "Grow ASIF Copy"
+    case .renameVolume: "Rename APFS Volume"
     case .repairVolume: "Repair APFS Copy"
     case .encryptCopy: "Encrypt Copy"
     case .createEncryptedImage: "Create Encrypted Image"

@@ -82,6 +82,7 @@ public struct DiskNode: Identifiable, Sendable {
     public var quota: UInt64?
     public var reserve: UInt64?
     public var locked: Bool?
+    var ordinaryUnencryptedAPFS = false
     public var detail: Fact<DiskDetail> = .pending
     public internal(set) var mountRevision: UInt64 = 0
 
@@ -193,6 +194,13 @@ public struct ImageAttachment: Sendable, Equatable {
     public let path: String
     public let entities: [DiskID]
     var mounts: [DiskID: String] = [:]
+    var writableOwner: UInt32?
+
+    public func isRenameCandidate(_ volume: DiskID) -> Bool {
+        writableOwner == getuid() && getuid() != 0 && getuid() == geteuid()
+            && entities.count == 4 && mounts.count == 1 && mounts[volume] != nil
+            && path.lowercased().hasSuffix(".asif") && !path.utf8.contains(0)
+    }
 
     public var whole: DiskID? {
         let candidates = entities.filter { $0.rawValue.dropFirst(4).allSatisfy(\.isNumber) }
