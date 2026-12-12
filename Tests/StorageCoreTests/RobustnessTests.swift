@@ -101,6 +101,33 @@ struct RobustnessTests {
         }
     }
 
+    @Test func macBookImageQualificationIsSpecificToBuildAccountAndTarget() {
+        let tested = CapabilityContext(build: "26B131", access: .developmentQualification)
+        let shared: Set<StorageVerb> = [.inspect, .createImage, .attachReadOnly, .mount, .unmount, .verifyAPFSContainer, .eject]
+        for target in [TargetType.localASIF, .localRAW] {
+            let allowed = target == .localASIF ? shared.union([.convertImage]) : shared
+            let qualified = StorageVerb.allCases.filter { tested.status(for: $0, target: target) == .qualified }
+            #expect(Set(qualified) == allowed)
+        }
+        for format in ImageFormat.allCases {
+            for filesystem in ImageFilesystem.allCases {
+                let expected = (format == .asif || format == .raw) && (filesystem == .apfs || filesystem == .none)
+                #expect(tested.canCreate(format, filesystem: filesystem) == expected)
+            }
+        }
+        for target in [TargetType.externalMedia, .startupDisk, .otherImage] {
+            #expect(!StorageVerb.allCases.contains { tested.status(for: $0, target: target) == .qualified })
+        }
+        let untested = [AccessPath.developmentStandard, .distributionStandard, .distributionAdministrator,
+                        .shellStandard, .shellAdministrator].map { CapabilityContext(build: "26B131", access: $0) }
+        for context in untested + [CapabilityContext(build: "26B132", access: .developmentQualification)] {
+            #expect(!context.supportsImageJobs)
+            for target in [TargetType.localASIF, .localRAW] {
+                #expect(!StorageVerb.allCases.contains { context.status(for: $0, target: target) == .qualified })
+            }
+        }
+    }
+
     @Test func signedImageAccessDoesNotQualifyOtherTargets() {
         for access in [AccessPath.developmentQualification, .developmentStandard] {
             let capability = CapabilityContext(build: "26A434", access: access)

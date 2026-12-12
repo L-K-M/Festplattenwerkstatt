@@ -32,7 +32,11 @@ public struct CapabilityContext: Sendable {
     }
 
     public var supportsImageJobs: Bool {
-        access == .developmentQualification || access == .developmentStandard
+        switch build {
+        case "26A434": access == .developmentQualification || access == .developmentStandard
+        case "26B131": access == .developmentQualification
+        default: false
+        }
     }
 
     public func canCreate(_ format: ImageFormat, filesystem: ImageFilesystem) -> Bool {
@@ -84,9 +88,14 @@ public struct CapabilityContext: Sendable {
     }
 
     public func status(for verb: StorageVerb, target: TargetType) -> CapabilityStatus {
-        if verb == .inspect { return build == "26A434" ? .qualified : .untested }
+        if verb == .inspect {
+            if build == "26A434" { return .qualified }
+            return supportsImageJobs && (target == .localASIF || target == .localRAW) ? .qualified : .untested
+        }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
-        guard build == "26A434" else { return .untested }
+        // The MacBook Pro run covers the signed administrator image path only.
+        // The shell fixture and standard account have separate evidence on 26A434.
+        guard build == "26A434" || supportsImageJobs else { return .untested }
         if (target == .localRAW || target == .localASIF), supportsImageJobs,
            verb == .mount || verb == .unmount { return .qualified }
         if target == .localRAW, supportsImageJobs {
