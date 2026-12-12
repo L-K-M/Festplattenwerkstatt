@@ -184,7 +184,9 @@ public enum PlistDecoder {
                 ImagePartition(content: partition["content-hint"] as? String,
                                name: (partition["volume-name"] as? String).flatMap { $0 == "N/A" ? nil : $0 },
                                logicalBytes: bytes("total-space", partition), usedBytes: bytes("used-space", partition))
-            } ?? []
+            } ?? [],
+            encryptionKeyBits: bytes("Key Size", encryption),
+            encryptionMethod: encryption["Encryption Method"] as? String
         )
     }
 

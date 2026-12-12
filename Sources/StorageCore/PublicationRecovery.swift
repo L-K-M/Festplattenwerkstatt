@@ -39,9 +39,11 @@ struct PublicationRecovery: Codable, Sendable {
     var format: ImageFormat?
     var filesystem: ImageFilesystem?
     var volumeName: String?
+    var encrypted: Bool?
 
     func observe() async -> JobObservation? {
-        guard let file = try? await ImageFileInspection.read(destination),
+        // Never guess or replay a passphrase after relaunch.
+        guard encrypted != true, let file = try? await ImageFileInspection.read(destination),
               file.identity == publishedIdentity, file.metadata.format == (format ?? .asif).rawValue,
               filesystem.map({ file.metadata.matches(filesystem: $0, volumeName: volumeName) }) ?? true,
               file.metadata.encrypted == false, file.metadata.logicalBytes == logicalBytes else { return nil }

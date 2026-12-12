@@ -68,20 +68,20 @@ final class JobStore {
         canPruneFinished = activity.canPrune
     }
 
-    func submit(_ plan: ImageCreationPlan) async throws {
+    func submit(_ plan: ImageCreationPlan, passphrase: ImagePassphrase? = nil) async throws {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
-        _ = try await executor.submit(plan)
+        _ = try await executor.submit(plan, passphrase: passphrase)
         await updateActivity(from: executor)
         if records.contains(where: { $0.id == plan.id }) {
             targets[plan.id] = plan.destination.lastPathComponent
         }
     }
 
-    func submit(_ plan: ImageAttachmentPlan) async throws {
+    func submit(_ plan: ImageAttachmentPlan, passphrase: ImagePassphrase? = nil) async throws {
         start()
         guard let executor = await startup?.value else { throw JournalError.invalid }
-        _ = try await executor.submit(plan)
+        _ = try await executor.submit(plan, passphrase: passphrase)
         await updateActivity(from: executor)
         if records.contains(where: { $0.id == plan.id }) {
             targets[plan.id] = plan.source.lastPathComponent
@@ -276,7 +276,7 @@ struct ImageJobSummary: View {
             if record.survivingTool == true {
                 Text("The original tool is still running. Check again after it finishes.")
             } else if record.phase == .unresolved {
-                Text(record.verb == .createImage || record.verb == .convertImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
+                Text(record.verb == .createImage || record.verb == .createEncryptedImage || record.verb == .convertImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -287,6 +287,7 @@ struct ImageJobSummary: View {
         switch result {
         case .verified:
             switch record.verb {
+            case .createEncryptedImage: "Encrypted image saved and checked with your password."
             case .convertImage: "RAW copy saved and inspected."
             case .eject: "Disk image ejected."
             case .attachReadOnly:
@@ -295,6 +296,7 @@ struct ImageJobSummary: View {
             case .verifyAPFSContainer: "The APFS checker reported a clean container."
             default: "Image saved and inspected."
             }
+        case .imageAccessFailed: "Check the image and password before trying again."
         case .busy: "The disk image is busy. Close files using it and try again."
         case .destinationChanged: "The destination changed. Choose it again."
         case .destinationExists: "A file already exists there. Choose a different name."
@@ -342,6 +344,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
 
 private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     switch verb {
+    case .createEncryptedImage: "Create Encrypted Image"
     case .convertImage: "Convert to RAW"
     case .eject: "Eject Disk Image"
     case .unmount: "Unmount Volume"

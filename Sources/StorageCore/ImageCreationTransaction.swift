@@ -87,6 +87,7 @@ struct ImageCreationTransaction: Sendable {
     func create() -> ToolSpec {
         var arguments = ["image", "--plist", "create", "blank", "--size", String(plan.logicalBytes),
                          "--format", plan.format.rawValue, "--fs", plan.filesystem.rawValue]
+        if plan.encrypted { arguments += ["--stdinpassphrase", "--encrypt"] }
         if plan.filesystem != .none { arguments += ["--volumeName", plan.volumeName] }
         return ToolSpec(.diskutil, arguments + [file.path], milliseconds: 60_000, interruptible: false)
     }
@@ -97,7 +98,7 @@ struct ImageCreationTransaction: Sendable {
                  milliseconds: 600_000, interruptible: false)
     }
 
-    func reconcile(_ reply: ToolResult, isolation: isolated (any Actor)? = #isolation,
+    func reconcile(_ reply: ToolResult, passphrase: ImagePassphrase? = nil, isolation: isolated (any Actor)? = #isolation,
                    beforePublication: (PublicationRecovery) throws -> Void) async throws -> JobObservation {
         var observation = JobObservation(published: false)
         let name = file.lastPathComponent
@@ -123,7 +124,7 @@ struct ImageCreationTransaction: Sendable {
         }
         let id = FileIdentity(st)
         let version = FileVersion(st)
-        let metadata = try? await ImageFileInspection.metadata(from: fd)
+        let metadata = try? await ImageFileInspection.metadata(from: fd, passphrase: passphrase)
         if let metadata {
             observation.logicalBytes = metadata.logicalBytes
             observation.format = metadata.format.flatMap(ImageFormat.init)
@@ -133,7 +134,7 @@ struct ImageCreationTransaction: Sendable {
         guard let images = try? PlistDecoder.attachments(attached.plist()),
               !images.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == file.path }),
               observation.logicalBytes == plan.logicalBytes, observation.format == plan.format,
-              observation.encrypted == false,
+              observation.encrypted == plan.encrypted, !plan.encrypted || metadata?.usesAES256 == true,
               plan.format != .raw || observation.fileLength == Int64(exactly: plan.logicalBytes),
               metadata?.matches(filesystem: plan.filesystem, volumeName: plan.volumeName) == true
         else {
@@ -151,7 +152,8 @@ struct ImageCreationTransaction: Sendable {
         let output = plan.destination.lastPathComponent
         try beforePublication(PublicationRecovery(destination: plan.destination,
                                                   publishedIdentity: id, logicalBytes: plan.logicalBytes,
-                                                  format: plan.format, filesystem: plan.filesystem, volumeName: plan.volumeName))
+                                                  format: plan.format, filesystem: plan.filesystem, volumeName: plan.volumeName,
+                                                  encrypted: plan.encrypted))
         do { try revalidate() } catch {
             throw TransactionFailure(result: .destinationChanged, observation: observation, unresolved: true)
         }

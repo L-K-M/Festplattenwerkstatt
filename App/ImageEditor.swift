@@ -14,6 +14,7 @@ struct ImageEditor: View {
     @State private var chosen: ImageCreationPlan?
     @State private var panelOpen = false
     @State private var window: NSWindow?
+    @State private var encrypt = false
     @State private var volumeNameEdited = false
     @AppStorage("fpw.lastImageDirectory") private var lastImageDirectory = ""
     @FocusState private var field: Field?
@@ -67,19 +68,27 @@ struct ImageEditor: View {
                         }
                         Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
                             Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
-                            if jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem) {
+                            if !encrypt && jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem) {
                                 Text("Raw Image").tag(ImageFormat.raw)
                             }
                         }
-                        .disabled(!createQualified)
+                        .disabled(!createQualified || encrypt)
                         .help(draft.format == .asif ? "Apple Sparse Image (ASIF)" : "Raw Image")
                         Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
                             Text("APFS").tag(ImageFilesystem.apfs)
-                            if jobs.capabilities.canCreate(draft.format, filesystem: .none) {
+                            if !encrypt && jobs.capabilities.canCreate(draft.format, filesystem: .none) {
                                 Text("None").tag(ImageFilesystem.none)
                             }
                         }
-                        .disabled(!createQualified)
+                        .disabled(!createQualified || encrypt)
+                        if jobs.capabilities.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
+                            Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
+                                .disabled(!supportsEncryption)
+                            if !supportsEncryption {
+                                Text("Choose ASIF and APFS to encrypt the image.")
+                                    .font(.callout).foregroundStyle(.secondary)
+                            }
+                        }
                         if draft.filesystem == .none {
                             Text("The image will contain an unformatted disk with no mountable volume.")
                                 .font(.callout).foregroundStyle(.secondary)
@@ -135,7 +144,7 @@ struct ImageEditor: View {
         .sheet(item: $chosen, onDismiss: { restoreFocus(.size) }) { plan in
             CreateImagePreview(plan: plan) {
                 chosen = nil
-            } create: {
+            } create: { passphrase in
                 guard !creating else { return }
                 chosen = nil
                 // The prior job disappears from this view before the next
@@ -145,7 +154,7 @@ struct ImageEditor: View {
                 Task {
                     defer { submitting = false }
                     do {
-                        try await jobs.submit(plan)
+                        try await jobs.submit(plan, passphrase: passphrase)
                     } catch {
                         submitted = nil
                         issue = String(localized: "The job could not be saved. Check Activity and choose a writable destination.")
@@ -174,8 +183,12 @@ struct ImageEditor: View {
         return nil
     }
 
+    private var supportsEncryption: Bool {
+        draft.filesystem == .apfs && jobs.capabilities.status(for: .createEncryptedImage, target: draft.format.target) == .qualified
+    }
+
     private var canSave: Bool {
-        capabilityUnavailable == nil && !jobs.journalUnavailable
+        capabilityUnavailable == nil && !jobs.journalUnavailable && (!encrypt || supportsEncryption)
     }
 
     private var sizePreview: String? {
@@ -290,11 +303,12 @@ struct ImageEditor: View {
             lastImageDirectory = url.deletingLastPathComponent().path
             let destination = url.pathExtension.isEmpty ? url.appendingPathExtension(expectedExtension) : url
             let draft = draft
+            let encrypted = encrypt
             let capability = jobs.capabilities
             panelOpen = true
             Task {
                 let plan = await Task.detached {
-                    try? ImageCreationPlan.prepare(draft: draft, destination: destination, capability: capability)
+                    try? ImageCreationPlan.prepare(draft: draft, destination: destination, capability: capability, encrypted: encrypted)
                 }.value
                 panelOpen = false
                 if let plan { chosen = plan }
@@ -328,7 +342,10 @@ private struct ImageSizePreset: Identifiable {
 private struct CreateImagePreview: View {
     let plan: ImageCreationPlan
     let cancel: () -> Void
-    let create: () -> Void
+    let create: (ImagePassphrase?) -> Void
+    @State private var password = ""
+    @State private var confirmation = ""
+    @State private var mismatch = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -345,11 +362,32 @@ private struct CreateImagePreview: View {
                 }
             }
             .monospacedDigit()
+            if plan.encrypted {
+                Form {
+                    SecureField("Password", text: $password)
+                    SecureField("Confirm Password", text: $confirmation)
+                }
+                Text("Keep the password safe. You’ll need it to open this image.")
+                    .foregroundStyle(.secondary)
+                if mismatch {
+                    Label("Enter matching passwords of 1 to 255 UTF-8 bytes.", systemImage: "exclamationmark.circle")
+                }
+            }
             Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Create Disk Image", action: create).keyboardShortcut(.defaultAction)
+                Button("Create Disk Image") {
+                    if plan.encrypted {
+                        guard password.utf8.elementsEqual(confirmation.utf8),
+                              let input = try? ImagePassphrase(password) else { mismatch = true; return }
+                        password = ""
+                        confirmation = ""
+                        create(input)
+                    } else {
+                        create(nil)
+                    }
+                }.keyboardShortcut(.defaultAction)
             }
         }
         .padding(24)

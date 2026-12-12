@@ -48,19 +48,21 @@ public struct ToolSpec: Sendable {
         await run(inheriting: nil, as: nil)
     }
 
-    func run(inheriting source: Int32? = nil, as child: Int32? = nil, lease: JobLease? = nil) async -> ToolResult {
+    func run(inheriting source: Int32? = nil, as child: Int32? = nil, lease: JobLease? = nil,
+             passphrase: ImagePassphrase? = nil) async -> ToolResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: runBlocking(source: source, child: child, lease: lease))
+                continuation.resume(returning: runBlocking(source: source, child: child, lease: lease, passphrase: passphrase))
             }
         }
     }
 
-    private func runBlocking(source: Int32?, child: Int32?, lease: JobLease?) -> ToolResult {
+    private func runBlocking(source: Int32?, child: Int32?, lease: JobLease?, passphrase: ImagePassphrase?) -> ToolResult {
         let strings = [tool.rawValue] + arguments
         let copies = strings.map { strdup($0) }
         defer { copies.forEach { free($0) } }
-        guard !strings.contains(where: { $0.utf8.contains(0) }), copies.allSatisfy({ $0 != nil }) else {
+        guard passphrase == nil || (tool == .diskutil && arguments.first == "image" && arguments.contains("--stdinpassphrase")),
+              !strings.contains(where: { $0.utf8.contains(0) }), copies.allSatisfy({ $0 != nil }) else {
             return ToolResult(stdout: Data(), stderr: Data(), discardedStdout: 0, discardedStderr: 0,
                               exitCode: -1, signal: 0, pid: 0, systemError: EINVAL, timedOut: false, incompleteOutput: false)
         }
@@ -71,9 +73,12 @@ public struct ToolSpec: Sendable {
         var err = Data(count: 64 * 1024)
         let result = out.withUnsafeMutableBytes { outBuffer in
             err.withUnsafeMutableBytes { errBuffer in
-                fpw_run_tool(argv, deadlineMilliseconds, interruptible, source ?? -1, child ?? -1, lease?.descriptor ?? -1,
-                             outBuffer.bindMemory(to: UInt8.self).baseAddress, outBuffer.count,
-                             errBuffer.bindMemory(to: UInt8.self).baseAddress, errBuffer.count)
+                (passphrase?.bytes ?? []).withUnsafeBufferPointer { input in
+                    fpw_run_tool(argv, deadlineMilliseconds, interruptible, source ?? -1, child ?? -1, lease?.descriptor ?? -1,
+                                 input.baseAddress, input.count,
+                                 outBuffer.bindMemory(to: UInt8.self).baseAddress, outBuffer.count,
+                                 errBuffer.bindMemory(to: UInt8.self).baseAddress, errBuffer.count)
+                }
             }
         }
         out.count = result.out.count

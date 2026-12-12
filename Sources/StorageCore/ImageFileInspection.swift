@@ -8,7 +8,7 @@ public struct ImageFileInspection: Sendable {
     public let fileLength: UInt64
     public let allocatedBytes: UInt64?
 
-    public static func read(_ file: URL) async throws -> Self {
+    public static func read(_ file: URL, passphrase: ImagePassphrase? = nil) async throws -> Self {
         guard file.isFileURL, ImageFormat.singleFile(at: file) != nil, !file.path.utf8.contains(0) else {
             throw ReadError.unavailable
         }
@@ -19,7 +19,8 @@ public struct ImageFileInspection: Sendable {
         var fs = statfs()
         guard fstat(descriptor, &initial) == 0, initial.st_mode & S_IFMT == S_IFREG,
               fstatfs(descriptor, &fs) == 0, fs.f_flags & UInt32(MNT_LOCAL) != 0 else { throw ReadError.unavailable }
-        let report = try await metadata(from: descriptor)
+        let report = try await metadata(from: descriptor, passphrase: passphrase)
+        guard passphrase == nil || report.usesAES256 else { throw ReadError.unavailable }
         var held = stat()
         var observed = stat()
         guard fstat(descriptor, &held) == 0, FileVersion(held) == FileVersion(initial),
@@ -32,10 +33,11 @@ public struct ImageFileInspection: Sendable {
                     allocatedBytes: blocks.flatMap { $0 <= UInt64.max / 512 ? $0 * 512 : nil })
     }
 
-    static func metadata(from descriptor: Int32, alias: Int32? = nil) async throws -> ImageMetadata {
+    static func metadata(from descriptor: Int32, alias: Int32? = nil,
+                         passphrase: ImagePassphrase? = nil) async throws -> ImageMetadata {
         let child: Int32 = alias ?? (descriptor == 64 ? 65 : 64)
         let spec = ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "info", "/dev/fd/\(child)"])
-        return try PlistDecoder.image(await spec.run(inheriting: descriptor, as: child).plist())
+        return try PlistDecoder.image(await spec.run(inheriting: descriptor, as: child, passphrase: passphrase).plist())
     }
 }
 

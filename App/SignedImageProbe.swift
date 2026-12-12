@@ -29,6 +29,9 @@ enum SignedImageProbe {
                                                 attributes: [.posixPermissions: 0o700])
         let executor = try OperationExecutor(journal: root.appending(path: "journal/Operations.json"),
                                              capabilities: capability)
+        if capability.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
+            try await encryptedImage(root: root, capability: capability, executor: executor)
+        }
         let cases: [(ImageFormat, ImageFilesystem, UInt64)] = [
             (.raw, .none, 256), (.raw, .apfs, 256), (.asif, .none, 256),
             (.asif, .apfs, 256), (.asif, .apfs, 50_000)
@@ -136,6 +139,51 @@ enum SignedImageProbe {
         guard await executor.activity().records.isEmpty else { throw Failure.mismatch }
         try FileManager.default.removeItem(at: root)
         print("All observations matched. Cleanup confirmed.")
+    }
+
+    private static func encryptedImage(root: URL, capability: CapabilityContext, executor: OperationExecutor) async throws {
+        var draft = ImageDraft()
+        try draft.applySize(wholeUnits: 256, unit: .MB, locale: .current)
+        draft.volumeName = "Private Test"
+        let source = root.appending(path: "Private.asif")
+        let creation = try ImageCreationPlan.prepare(draft: draft, destination: source, capability: capability, encrypted: true)
+        let value = UUID().uuidString
+        let key = try ImagePassphrase(value)
+        let wrong = try ImagePassphrase(UUID().uuidString)
+        try await executor.submit(creation, passphrase: key)
+        let saved = try await finish(executor, creation.id)
+        guard saved.observation?.encrypted == true, saved.observation?.published == true,
+              (try? await ImageFileInspection.read(source, passphrase: wrong)) == nil else { throw Failure.mismatch }
+        let inspection = try await ImageFileInspection.read(source, passphrase: key)
+        guard saved.created(inspection), inspection.metadata.encrypted == true,
+              inspection.metadata.encryptionKeyBits == 256 else { throw Failure.mismatch }
+        let rejected = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability)
+        try await executor.submit(rejected, passphrase: wrong)
+        let refusal = try await finish(executor, rejected.id, expected: .imageAccessFailed)
+        guard refusal.phase == .failed, refusal.toolExit == nil else { throw Failure.mismatch }
+        let attach = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability,
+                                                     mountReadOnly: true)
+        try await executor.submit(attach, passphrase: key)
+        let mounted = try await finish(executor, attach.id)
+        guard mounted.observation?.encrypted == true, mounted.observation?.volumeMounted == true else { throw Failure.mismatch }
+        let unmount = try await executor.prepareUnmount(attachmentJob: attach.id)
+        try await executor.submit(unmount)
+        _ = try await finish(executor, unmount.id)
+        let verify = try await executor.prepareVerify(attachmentJob: attach.id)
+        try await executor.submit(verify)
+        _ = try await finish(executor, verify.id)
+        let eject = try await executor.prepareEject(attachmentJob: attach.id)
+        try await executor.submit(eject)
+        let gone = try await finish(executor, eject.id)
+        let journal = try Data(contentsOf: root.appending(path: "journal/Operations.json"))
+        let export = try JobDiagnostics.report(records: await executor.activity().records, build: capability.build)
+        guard gone.observation?.removed == true, journal.range(of: Data(value.utf8)) == nil,
+              export.range(of: Data(value.utf8)) == nil,
+              try await ImageFileInspection.read(source, passphrase: key).identity == inspection.identity else {
+            throw Failure.mismatch
+        }
+        try FileManager.default.removeItem(at: source)
+        print("Encrypted ASIF, wrong input, read-only mount, Verify, removal and redaction matched")
     }
 
     private static func finish(_ executor: OperationExecutor, _ id: UUID, expected: JobResult = .verified) async throws -> JobRecord {

@@ -24,10 +24,18 @@ public struct ImageCreationPlan: Identifiable, Sendable {
     public let format: ImageFormat
     public let filesystem: ImageFilesystem
     public let conversion: ImageAttachmentPlan?
+    public let encrypted: Bool
+    public let verb: StorageVerb
 
     public static func prepare(draft: ImageDraft, destination: URL,
-                               capability: CapabilityContext) throws -> Self {
+                               capability: CapabilityContext, encrypted: Bool = false) throws -> Self {
         try draft.validateName()
+        if encrypted {
+            guard draft.filesystem == .apfs,
+                  capability.status(for: .createEncryptedImage, target: draft.format.target) == .qualified else {
+                throw DraftError.unqualifiedCombination
+            }
+        }
         guard capability.canCreate(draft.format, filesystem: draft.filesystem) else {
             throw DraftError.unqualifiedCombination
         }
@@ -45,7 +53,8 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         }
         return Self(id: UUID(), destination: realDestination, directoryIdentity: FileIdentity(info),
                     volumeName: draft.filesystem == .none ? "" : draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
-                    format: draft.format, filesystem: draft.filesystem, conversion: nil)
+                    format: draft.format, filesystem: draft.filesystem, conversion: nil,
+                    encrypted: encrypted, verb: encrypted ? .createEncryptedImage : .createImage)
     }
 
     public static func convertToRAW(source: URL, inspection: ImageFileInspection, destination: URL,
@@ -59,7 +68,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         let input = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability)
         let filesystem: ImageFilesystem = input.hasAPFS ? .apfs : .none
         let name = inspection.metadata.partitions.last?.name ?? ""
-        guard inspection.metadata.matches(filesystem: filesystem, volumeName: name) else {
+        guard !input.encrypted, inspection.metadata.matches(filesystem: filesystem, volumeName: name) else {
             throw DraftError.unqualifiedCombination
         }
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -69,7 +78,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
               !FileManager.default.fileExists(atPath: output.path) else { throw DraftError.invalidDestination }
         return Self(id: UUID(), destination: output, directoryIdentity: FileIdentity(info),
                     volumeName: name, requestedBytes: input.logicalBytes, logicalBytes: input.logicalBytes,
-                    format: .raw, filesystem: filesystem, conversion: input)
+                    format: .raw, filesystem: filesystem, conversion: input, encrypted: false, verb: .convertImage)
     }
 
     var resource: Int32 { directoryIdentity.device }
@@ -96,6 +105,7 @@ public enum JobPhase: String, Codable, Sendable, CaseIterable {
 }
 
 public enum JobResult: String, Codable, Sendable {
+    case imageAccessFailed
     case verified, destinationChanged, destinationExists, noSpace, denied, stageFailed
     case busy, toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive
 }
@@ -139,7 +149,7 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     var requestedMount: Bool?
 
     public func created(_ image: ImageFileInspection) -> Bool {
-        verb == .createImage && phase == .completed && observation?.published == true
+        (verb == .createImage || verb == .createEncryptedImage) && phase == .completed && observation?.published == true
             && observation?.createdVersion == image.version
     }
 
@@ -352,19 +362,22 @@ public actor OperationExecutor {
     }
 
     @discardableResult
-    public func submit(_ plan: ImageCreationPlan) throws -> JobRecord {
+    public func submit(_ plan: ImageCreationPlan, passphrase: ImagePassphrase? = nil) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.canCreate(plan.format, filesystem: plan.filesystem),
+        guard plan.encrypted == (passphrase != nil),
+              capabilities.status(for: plan.verb, target: plan.conversion?.format.target ?? plan.format.target) == .qualified,
+              capabilities.canCreate(plan.format, filesystem: plan.filesystem),
               plan.conversion == nil || capabilities.status(for: .convertImage, target: .localASIF) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
-        return try enqueue(.create(plan), requested: plan.requestedBytes, expected: plan.logicalBytes)
+        return try enqueue(.create(plan, passphrase), requested: plan.requestedBytes, expected: plan.logicalBytes)
     }
 
     @discardableResult
-    public func submit(_ plan: ImageAttachmentPlan) throws -> JobRecord {
+    public func submit(_ plan: ImageAttachmentPlan, passphrase: ImagePassphrase? = nil) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.supportsImageJobs,
+        guard capabilities.supportsImageJobs, plan.encrypted == (passphrase != nil),
+              !plan.encrypted || capabilities.status(for: .openEncryptedImage, target: plan.format.target) == .qualified,
               capabilities.status(for: .attachReadOnly, target: plan.format.target) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
@@ -372,11 +385,11 @@ public actor OperationExecutor {
             guard plan.hasAPFS, capabilities.status(for: .mount, target: plan.format.target) == .qualified,
                   capabilities.status(for: .unmount, target: plan.format.target) == .qualified,
                   records.values.contains(where: {
-                      $0.verb == .createImage && $0.phase == .completed && $0.observation?.published == true
+                      ($0.verb == .createImage || $0.verb == .createEncryptedImage) && $0.phase == .completed && $0.observation?.published == true
                           && $0.observation?.createdVersion == plan.version
                   }) else { throw ReadError.unavailable }
         }
-        return try enqueue(.attach(plan), requested: plan.logicalBytes, expected: plan.logicalBytes)
+        return try enqueue(.attach(plan, passphrase), requested: plan.logicalBytes, expected: plan.logicalBytes)
     }
 
     public func prepareUnmount(attachmentJob: UUID) async throws -> ImageUnmountPlan {
@@ -506,8 +519,8 @@ public actor OperationExecutor {
             activeReservations[operation.id] = operation
             Task {
                 switch operation {
-                case let .create(plan): await execute(plan)
-                case let .attach(plan): await executeAttachment(plan)
+                case let .create(plan, secret): await execute(plan, passphrase: secret)
+                case let .attach(plan, secret): await executeAttachment(plan, passphrase: secret)
                 case let .verify(plan): await executeVerify(plan)
                 case let .eject(plan): await executeEject(plan)
                 case let .unmount(plan): await executeUnmount(plan)
@@ -652,7 +665,7 @@ public actor OperationExecutor {
         finalize(record)
     }
 
-    private func executeAttachment(_ plan: ImageAttachmentPlan) async {
+    private func executeAttachment(_ plan: ImageAttachmentPlan, passphrase: ImagePassphrase?) async {
         guard var record = records[plan.id] else { return }
         defer {
             releaseResource(plan.identity.device, after: plan.id)
@@ -673,7 +686,9 @@ public actor OperationExecutor {
                 try ImageAttachmentPlan.requireDetached(plan.identity, path: plan.source.path,
                                                         rows: await ImageAttachmentPlan.attachments(), managed: managedImages)
             }
-            let alias = try await plan.freshAlias(fd)
+            let alias: Int32
+            do { alias = try await plan.freshAlias(fd, passphrase: passphrase) }
+            catch where plan.encrypted { throw TransactionFailure(result: .imageAccessFailed) }
             guard reservedAliases.insert(alias).inserted else { throw ReadError.unavailable }
             defer { reservedAliases.remove(alias) }
             let lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
@@ -686,7 +701,7 @@ public actor OperationExecutor {
                                                                   reason: "Attaching a disk image")
             defer { ProcessInfo.processInfo.endActivity(assertion) }
             dispatched = true
-            let tool = await plan.attach(fd, alias: alias, lease: lease)
+            let tool = await plan.attach(fd, alias: alias, lease: lease, passphrase: passphrase)
             record.toolExit = tool.exitCode
             record.toolSignal = tool.signal
             record.toolTimedOut = tool.timedOut
@@ -710,7 +725,7 @@ public actor OperationExecutor {
         finalize(record)
     }
 
-    private func execute(_ plan: ImageCreationPlan) async {
+    private func execute(_ plan: ImageCreationPlan, passphrase: ImagePassphrase?) async {
         guard var record = records[plan.id] else { return }
         defer {
             releaseResource(plan.resource, after: plan.id)
@@ -769,7 +784,7 @@ public actor OperationExecutor {
             let child: Int32 = sourceFD == 64 ? 65 : 64
             reply = await transaction.convert(alias: child).run(inheriting: sourceFD, as: child, lease: lease)
         } else {
-            reply = await transaction.create().run(lease: lease)
+            reply = await transaction.create().run(lease: lease, passphrase: passphrase)
         }
         record.toolExit = reply.exitCode
         record.toolSignal = reply.signal
@@ -787,7 +802,7 @@ public actor OperationExecutor {
                     throw TransactionFailure(result: .attachmentInUse, unresolved: true)
                 }
             }
-            let result = try await transaction.reconcile(reply) { checkpoint in
+            let result = try await transaction.reconcile(reply, passphrase: passphrase) { checkpoint in
                 if let sourceFD {
                     do { try plan.conversion?.validate(sourceFD) }
                     catch { throw TransactionFailure(result: .destinationChanged, unresolved: true) }
@@ -842,16 +857,16 @@ public actor OperationExecutor {
 }
 
 private enum PendingOperation {
-    case create(ImageCreationPlan)
-    case attach(ImageAttachmentPlan)
+    case create(ImageCreationPlan, ImagePassphrase?)
+    case attach(ImageAttachmentPlan, ImagePassphrase?)
     case verify(ImageVerifyPlan)
     case eject(ImageEjectPlan)
     case unmount(ImageUnmountPlan)
 
     var id: UUID {
         switch self {
-        case let .create(plan): plan.id
-        case let .attach(plan): plan.id
+        case let .create(plan, _): plan.id
+        case let .attach(plan, _): plan.id
         case let .verify(plan): plan.id
         case let .eject(plan): plan.id
         case let .unmount(plan): plan.id
@@ -860,8 +875,8 @@ private enum PendingOperation {
 
     var resource: FileIdentity {
         switch self {
-        case let .create(plan): plan.directoryIdentity
-        case let .attach(plan): plan.identity
+        case let .create(plan, _): plan.directoryIdentity
+        case let .attach(plan, _): plan.identity
         case let .verify(plan): plan.attachment.source
         case let .eject(plan): plan.attachment.source
         case let .unmount(plan): plan.attachment.source
@@ -869,7 +884,7 @@ private enum PendingOperation {
     }
 
     var conversionSource: FileIdentity? {
-        guard case let .create(plan) = self else { return nil }
+        guard case let .create(plan, _) = self else { return nil }
         return plan.conversion?.identity
     }
 
@@ -883,13 +898,14 @@ private enum PendingOperation {
         guard !hosts.isDisjoint(with: other.hosts) else { return false }
         // Creation reserves the destination filesystem. Read-only attach and
         // Verify can share a host while serializing work on the same source.
-        return verb == .createImage || other.verb == .createImage || verb == .convertImage ||
-            other.verb == .convertImage || resource == other.resource
+        if case .create = self { return true }
+        if case .create = other { return true }
+        return resource == other.resource
     }
 
     var verb: StorageVerb {
         switch self {
-        case let .create(plan): plan.conversion == nil ? .createImage : .convertImage
+        case let .create(plan, _): plan.verb
         case .attach: .attachReadOnly
         case .verify: .verifyAPFSContainer
         case .eject: .eject

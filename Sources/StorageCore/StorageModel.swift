@@ -180,6 +180,12 @@ public struct ImageMetadata: Sendable {
     public let logicalBytes: UInt64?
     public let encrypted: Bool?
     public let partitions: [ImagePartition]
+    public internal(set) var encryptionKeyBits: UInt64?
+    public internal(set) var encryptionMethod: String?
+
+    var usesAES256: Bool {
+        encrypted == true && encryptionKeyBits == 256 && encryptionMethod == "AES-CBC"
+    }
 }
 
 public struct ImageAttachment: Sendable, Equatable {

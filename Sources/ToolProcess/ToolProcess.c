@@ -40,18 +40,37 @@ static bool drain(int fd, uint8_t *retained, size_t limit, FPWOutput *output) {
 }
 
 FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interruptible,
-                          int inherited_fd, int child_fd, int lease_fd, uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
+                          int inherited_fd, int child_fd, int lease_fd, const uint8_t *input, size_t input_size,
+                          uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
     FPWToolResult result = {.exit_code = -1};
     int stdout_pipe[2] = {-1, -1}, stderr_pipe[2] = {-1, -1};
+    int input_pipe[2] = {-1, -1};
     posix_spawn_file_actions_t actions;
     posix_spawnattr_t attrs;
     pid_t pid = -1;
     char *environment[] = {"PATH=/usr/bin:/bin:/usr/sbin:/sbin", "LC_ALL=C", NULL};
 
+    // The entire private input fits in one pipe write before spawn.
+    // Close the writer first so the child sees EOF even on an early exit.
+    if (input_size) {
+        if (!input || input_size > 255) { result.error = EINVAL; goto close_pipes; }
+        if (pipe(input_pipe) != 0) { result.error = errno; goto close_pipes; }
+        if (input_pipe[0] <= STDERR_FILENO || input_pipe[1] <= STDERR_FILENO ||
+            fcntl(input_pipe[0], F_SETFD, FD_CLOEXEC) == -1 ||
+            fcntl(input_pipe[1], F_SETFD, FD_CLOEXEC) == -1 ||
+            write(input_pipe[1], input, input_size) != (ssize_t)input_size) {
+            result.error = EIO;
+            goto close_pipes;
+        }
+        close(input_pipe[1]);
+        input_pipe[1] = -1;
+    }
     if ((result.error = make_pipe(stdout_pipe)) || (result.error = make_pipe(stderr_pipe))) goto close_pipes;
     if ((result.error = posix_spawn_file_actions_init(&actions))) goto close_pipes;
     if ((result.error = posix_spawnattr_init(&attrs))) goto destroy_actions;
-    if ((result.error = posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)) ||
+    if ((result.error = input_size
+            ? posix_spawn_file_actions_adddup2(&actions, input_pipe[0], STDIN_FILENO)
+            : posix_spawn_file_actions_addopen(&actions, STDIN_FILENO, "/dev/null", O_RDONLY, 0)) ||
         (result.error = posix_spawn_file_actions_adddup2(&actions, stdout_pipe[1], STDOUT_FILENO)) ||
         (result.error = posix_spawn_file_actions_adddup2(&actions, stderr_pipe[1], STDERR_FILENO)) ||
         (result.error = posix_spawn_file_actions_addchdir(&actions, "/")) ||
@@ -76,6 +95,8 @@ destroy_attrs:
 destroy_actions:
     posix_spawn_file_actions_destroy(&actions);
 close_pipes:
+    if (input_pipe[0] != -1) close(input_pipe[0]);
+    if (input_pipe[1] != -1) close(input_pipe[1]);
     if (stdout_pipe[1] != -1) close(stdout_pipe[1]);
     if (stderr_pipe[1] != -1) close(stderr_pipe[1]);
     if (result.error) goto finish;

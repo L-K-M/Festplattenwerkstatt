@@ -13,6 +13,9 @@ struct ImageFileWindow: View {
     let browser: BrowserStore
     @Environment(\.openWindow) private var openWindow
     @State private var plan: ImageAttachmentPlan?
+    @State private var password = ""
+    @State private var unlocking = false
+    @State private var passwordFailed = false
     @State private var mountReadOnly = false
     @State private var job: UUID?
     @State private var submittingAttachment = false
@@ -79,7 +82,18 @@ struct ImageFileWindow: View {
                     if !observation.metadata.partitions.isEmpty { partitionTable(observation.metadata.partitions) }
                 case .failed:
                     Label("The image could not be read. Choose a local ASIF or RAW file that you can access.", systemImage: "exclamationmark.circle")
-                    Button("Retry", action: refresh)
+                    if ImageFormat.singleFile(at: url) == .asif,
+                       jobs.capabilities.status(for: .openEncryptedImage, target: .localASIF) == .qualified {
+                        SecureField("Image Password", text: $password)
+                            .onSubmit(inspectEncrypted)
+                        HStack {
+                            Button("Open Encrypted Image", action: inspectEncrypted)
+                                .disabled(unlocking || password.isEmpty)
+                            if unlocking { ProgressView().controlSize(.small) }
+                        }
+                        if passwordFailed { Text("Check the image and password before trying again.") }
+                    }
+                    Button("Retry", action: refresh).disabled(unlocking)
                 case .reading:
                     ProgressView("Reading image…")
                 }
@@ -113,7 +127,7 @@ struct ImageFileWindow: View {
                     HStack {
                         Button("Attach Read-Only…") { prepare() }
                             .disabled(!readyToAttach)
-                        if inspection.observation?.metadata.format == ImageFormat.asif.rawValue {
+                        if inspection.observation?.metadata.format == ImageFormat.asif.rawValue, inspection.observation?.metadata.encrypted == false {
                             Button("Convert to RAW…", action: chooseDestination)
                                 .disabled(!canConvert)
                         }
@@ -133,7 +147,7 @@ struct ImageFileWindow: View {
                 } else if !canAttach {
                     Text("Read-only attachment needs qualification for this macOS build and app signing path.")
                         .font(.callout).foregroundStyle(.secondary)
-                } else if inspection.observation?.metadata.encrypted == true {
+                } else if inspection.observation?.metadata.encrypted == true && !readyToAttach && current == nil && !isReserved && plan == nil && jobs.loaded {
                     Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
                 } else if inspection.observation != nil, !readyToAttach, !isReserved, current == nil, plan == nil, jobs.loaded {
                     Text("Choose an unencrypted ASIF or RAW image with one APFS volume or an unformatted disk.")
@@ -157,11 +171,15 @@ struct ImageFileWindow: View {
             }
             Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
         }
-        .sheet(item: $plan) { plan in
+        .sheet(item: $plan, onDismiss: { password = "" }) { plan in
             VStack(alignment: .leading, spacing: 14) {
                 Text("Attach Read-Only Image").font(.title2.weight(.semibold))
                 Text(plan.source.path).textSelection(.enabled)
                 LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
+                if plan.encrypted {
+                    SecureField("Image Password", text: $password)
+                    if issue { Text("Check the image and password before trying again.") }
+                }
                 if plan.mountReadOnly, let name = plan.volumeName {
                     LabeledContent("Volume Name", value: name)
                     Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
@@ -173,13 +191,16 @@ struct ImageFileWindow: View {
                     Spacer()
                     Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
                     Button("Attach Read-Only") {
+                        let input = plan.encrypted ? try? ImagePassphrase(password) : nil
+                        guard !plan.encrypted || input != nil else { issue = true; return }
+                        password = ""
                         self.plan = nil
                         job = plan.id
                         submittingAttachment = true
                         Task {
                             defer { submittingAttachment = false }
                             do {
-                                try await jobs.submit(plan)
+                                try await jobs.submit(plan, passphrase: input)
                                 if record == nil { job = nil }
                             } catch {
                                 job = nil
@@ -271,7 +292,24 @@ struct ImageFileWindow: View {
         }
     }
 
+    private func inspectEncrypted() {
+        guard !unlocking, case .failed = inspection else { return }
+        guard let input = try? ImagePassphrase(password) else { passwordFailed = true; return }
+        password = ""
+        passwordFailed = false
+        unlocking = true
+        Task { [revision] in
+            defer { unlocking = false }
+            let result = try? await ImageFileInspection.read(url, passphrase: input)
+            guard revision == self.revision else { return }
+            if let result { inspection = .observed(result) }
+            else { passwordFailed = true }
+        }
+    }
+
     private func refresh() {
+        password = ""
+        passwordFailed = false
         inspection = .reading
         revision += 1
         Task { await jobs.refreshAttachments() }
@@ -287,7 +325,7 @@ struct ImageFileWindow: View {
     }
 
     private var canConvert: Bool {
-        readyToAttach && ImageFormat.singleFile(at: url) == .asif &&
+        readyToAttach && inspection.observation?.metadata.encrypted == false && ImageFormat.singleFile(at: url) == .asif &&
             jobs.capabilities.status(for: .convertImage, target: .localASIF) == .qualified
     }
 

@@ -10,6 +10,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     let version: FileVersion
     let hasAPFS: Bool
     public let mountReadOnly: Bool
+    public let encrypted: Bool
     public let volumeName: String?
 
     public static func prepare(source: URL, inspection: ImageFileInspection,
@@ -18,11 +19,13 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
               let format = ImageFormat.singleFile(at: source),
               capability.status(for: .attachReadOnly, target: format.target) == .qualified,
               source.isFileURL, !source.path.utf8.contains(0),
-              inspection.metadata.format == format.rawValue, inspection.metadata.encrypted == false,
+              inspection.metadata.format == format.rawValue, inspection.metadata.encrypted == false ||
+                  (inspection.metadata.usesAES256 && capability.status(for: .openEncryptedImage, target: format.target) == .qualified),
               let bytes = inspection.metadata.logicalBytes, bytes > 0, bytes.isMultiple(of: 512),
               format != .raw || inspection.fileLength == bytes else { throw DraftError.unqualifiedCombination }
         let hasAPFS = inspection.metadata.matches(filesystem: .apfs, volumeName: inspection.metadata.partitions.last?.name)
-        guard hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
+        guard (hasAPFS || inspection.metadata.encrypted == false),
+              hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
             throw DraftError.unqualifiedCombination
         }
         if mountReadOnly {
@@ -34,6 +37,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
         return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes,
                     format: format, version: inspection.version, hasAPFS: hasAPFS, mountReadOnly: mountReadOnly,
+                    encrypted: inspection.metadata.encrypted == true,
                     volumeName: hasAPFS ? inspection.metadata.partitions.last?.name : nil)
     }
 
@@ -81,7 +85,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
     }
 
-    func freshAlias(_ fd: Int32) async throws -> Int32 {
+    func freshAlias(_ fd: Int32, passphrase: ImagePassphrase? = nil) async throws -> Int32 {
         let images = try await Self.attachments()
         // The pathname is visible in hdiutil after attachment. Avoid any alias
         // already in use and corroborate the tool reply with the new device.
@@ -89,9 +93,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
             candidate != Int(fd) && !images.contains { $0.path == "/dev/fd/\(candidate)" }
         }
         guard let child else { throw ReadError.unavailable }
-        let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child))
+        let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child), passphrase: passphrase)
         guard result.format == format.rawValue, result.logicalBytes == logicalBytes,
-              result.encrypted == false,
+              result.encrypted == encrypted, !encrypted || result.usesAES256,
               result.matches(filesystem: hasAPFS ? .apfs : .none, volumeName: volumeName) else { throw ReadError.mismatchedIdentity }
         return Int32(child)
     }
@@ -100,11 +104,11 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         try PlistDecoder.attachments(await ToolSpec(.hdiutil, ["info", "-plist"]).run().plist())
     }
 
-    func attach(_ fd: Int32, alias: Int32, lease: JobLease) async -> ToolResult {
+    func attach(_ fd: Int32, alias: Int32, lease: JobLease, passphrase: ImagePassphrase? = nil) async -> ToolResult {
         let policy = mountReadOnly ? ["--nobrowse", "--mountPolicy", "forceMount"] : ["--mountPolicy", "noMount"]
         return await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
                                          "--readOnly"] + policy + ["/dev/fd/\(alias)"],
-                       milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias, lease: lease)
+                       milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias, lease: lease, passphrase: passphrase)
     }
 
     func observe(_ tool: ToolResult, alias: Int32) async throws -> (JobObservation, ManagedImage) {
@@ -139,7 +143,7 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
             }
         }
         observation.format = format
-        observation.encrypted = false
+        observation.encrypted = encrypted
         guard MediaRegistry.registryID(for: whole) == registry,
               try await Self.attachments().contains(attached) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)

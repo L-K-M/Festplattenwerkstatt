@@ -391,6 +391,16 @@
         }
       }
     },
+    "Check the image and password before trying again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Überprüfe das Image und das Passwort, bevor du es erneut versuchst."
+          }
+        }
+      }
+    },
     "Check the jobs in Activity and try again.": {
       "localizations": {
         "de": {
@@ -407,6 +417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ergebnis wird geprüft"
+          }
+        }
+      }
+    },
+    "Choose ASIF and APFS to encrypt the image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ASIF und APFS, um das Image zu verschlüsseln."
           }
         }
       }
@@ -487,6 +507,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgeschlossen"
+          }
+        }
+      }
+    },
+    "Confirm Password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort bestätigen"
           }
         }
       }
@@ -657,6 +687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Festplattenimage erstellen"
+          }
+        }
+      }
+    },
+    "Create Encrypted Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsseltes Image erstellen"
           }
         }
       }
@@ -951,6 +991,16 @@
         }
       }
     },
+    "Encrypt Image (AES-256)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image verschlüsseln (AES-256)"
+          }
+        }
+      }
+    },
     "Encrypted": {
       "localizations": {
         "de": {
@@ -967,6 +1017,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses verschlüsselte Image kann derzeit nicht eingebunden werden."
+          }
+        }
+      }
+    },
+    "Encrypted image saved and checked with your password.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsseltes Image gesichert und mit deinem Passwort geprüft."
           }
         }
       }
@@ -1037,6 +1097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gib mindestens 128 MB für dieses Image ein."
+          }
+        }
+      }
+    },
+    "Enter matching passwords of 1 to 255 UTF-8 bytes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gib zweimal dasselbe Passwort mit 1 bis 255 UTF-8-Byte ein."
           }
         }
       }
@@ -1191,6 +1261,16 @@
         }
       }
     },
+    "Image Password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image-Passwort"
+          }
+        }
+      }
+    },
     "Image attached read-only with no mounted volumes.": {
       "localizations": {
         "de": {
@@ -1327,6 +1407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Geöffnet lassen"
+          }
+        }
+      }
+    },
+    "Keep the password safe. You’ll need it to open this image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Bewahre das Passwort sicher auf. Du brauchst es zum Öffnen dieses Images."
           }
         }
       }
@@ -1631,6 +1721,16 @@
         }
       }
     },
+    "Open Encrypted Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Verschlüsseltes Image öffnen"
+          }
+        }
+      }
+    },
     "Open Image": {
       "localizations": {
         "de": {
@@ -1727,6 +1827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partitionen und Volumes"
+          }
+        }
+      }
+    },
+    "Password": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Passwort"
           }
         }
       }

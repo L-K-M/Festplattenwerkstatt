@@ -11,7 +11,7 @@ struct ToolProcessTests {
         let args: [UnsafePointer<CChar>?] = copies.map { $0.map { UnsafePointer($0) } } + [nil]
         var stdout = [UInt8](repeating: 0, count: 1_024)
         var stderr = [UInt8](repeating: 0, count: 1_024)
-        return fpw_run_tool(args, deadline, true, -1, -1, lease, &stdout, 1_024, &stderr, 1_024)
+        return fpw_run_tool(args, deadline, true, -1, -1, lease, nil, 0, &stdout, 1_024, &stderr, 1_024)
     }
 
     @Test func relaunchDetectsAnInheritedReservationWithoutReplaying() async throws {

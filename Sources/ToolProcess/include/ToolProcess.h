@@ -19,6 +19,7 @@ typedef struct {
 } FPWToolResult;
 
 FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interruptible,
-                          int inherited_fd, int child_fd, int lease_fd, uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit);
+                          int inherited_fd, int child_fd, int lease_fd, const uint8_t *input, size_t input_size,
+                          uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit);
 
 int fpw_eject_readonly_image(int fd, uint64_t logical_bytes);
