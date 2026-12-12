@@ -250,7 +250,7 @@ struct ImageJobSummary: View {
             if record.survivingTool == true {
                 Text("The original tool is still running. Check again after it finishes.")
             } else if record.phase == .unresolved {
-                Text(record.verb == .createImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
+                Text(record.verb == .createImage || record.verb == .convertImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
                     .foregroundStyle(.secondary)
             }
         }
@@ -261,6 +261,7 @@ struct ImageJobSummary: View {
         switch result {
         case .verified:
             switch record.verb {
+            case .convertImage: "RAW copy saved and inspected."
             case .eject: "Disk image ejected."
             case .attachReadOnly: "Image attached read-only with no mounted volumes."
             case .verifyAPFSContainer: "The APFS checker reported a clean container."
@@ -290,6 +291,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
     case .staging: "Preparing"
     case .running:
         switch verb {
+        case .convertImage: "Converting"
         case .eject: "Ejecting"
         case .attachReadOnly: "Attaching"
         case .verifyAPFSContainer: "Verifying"
@@ -305,6 +307,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
 
 private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     switch verb {
+    case .convertImage: "Convert to RAW"
     case .eject: "Eject Disk Image"
     case .attachReadOnly: "Attach Read-Only Image"
     case .verifyAPFSContainer: "Verify APFS Container"

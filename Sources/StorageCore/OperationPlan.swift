@@ -23,6 +23,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
     public let logicalBytes: UInt64
     public let format: ImageFormat
     public let filesystem: ImageFilesystem
+    public let conversion: ImageAttachmentPlan?
 
     public static func prepare(draft: ImageDraft, destination: URL,
                                capability: CapabilityContext) throws -> Self {
@@ -44,7 +45,30 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         }
         return Self(id: UUID(), destination: realDestination, directoryIdentity: FileIdentity(info),
                     volumeName: draft.filesystem == .none ? "" : draft.volumeName, requestedBytes: draft.exactBytes, logicalBytes: draft.alignedBytes,
-                    format: draft.format, filesystem: draft.filesystem)
+                    format: draft.format, filesystem: draft.filesystem, conversion: nil)
+    }
+
+    public static func convertToRAW(source: URL, inspection: ImageFileInspection, destination: URL,
+                                    capability: CapabilityContext) throws -> Self {
+        guard capability.status(for: .convertImage, target: .localASIF) == .qualified,
+              destination.isFileURL, destination.pathExtension.lowercased() == ImageFormat.raw.fileExtension,
+              !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty else {
+            throw DraftError.invalidDestination
+        }
+        let input = try ImageAttachmentPlan.prepare(source: source, inspection: inspection, capability: capability)
+        let filesystem: ImageFilesystem = input.hasAPFS ? .apfs : .none
+        let name = inspection.metadata.partitions.last?.name ?? ""
+        guard inspection.metadata.matches(filesystem: filesystem, volumeName: name) else {
+            throw DraftError.unqualifiedCombination
+        }
+        let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
+        let output = folder.appending(path: destination.lastPathComponent)
+        var info = stat()
+        guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR,
+              !FileManager.default.fileExists(atPath: output.path) else { throw DraftError.invalidDestination }
+        return Self(id: UUID(), destination: output, directoryIdentity: FileIdentity(info),
+                    volumeName: name, requestedBytes: input.logicalBytes, logicalBytes: input.logicalBytes,
+                    format: .raw, filesystem: filesystem, conversion: input)
     }
 
     var resource: Int32 { directoryIdentity.device }
@@ -104,9 +128,16 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolOutputDiscarded: UInt64?
     var publicationRecovery: PublicationRecovery?
     var managed: ManagedImage?
+    var conversionSource: FileIdentity?
     var hasToolLease: Bool?
     public var survivingTool: Bool?
     public var systemError: Int32?
+
+    var hosts: Set<Int32> {
+        var devices: Set<Int32> = [directoryIdentity.device]
+        if let conversionSource { devices.insert(conversionSource.device) }
+        return devices
+    }
 }
 
 public enum JournalError: Error {
@@ -280,7 +311,8 @@ public actor OperationExecutor {
     @discardableResult
     public func submit(_ plan: ImageCreationPlan) throws -> JobRecord {
         if let existing = records[plan.id] { return existing }
-        guard capabilities.canCreate(plan.format, filesystem: plan.filesystem) else {
+        guard capabilities.canCreate(plan.format, filesystem: plan.filesystem),
+              plan.conversion == nil || capabilities.status(for: .convertImage, target: .localASIF) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
         return try enqueue(.create(plan), requested: plan.requestedBytes, expected: plan.logicalBytes)
@@ -329,15 +361,17 @@ public actor OperationExecutor {
     }
 
     private func enqueue(_ operation: PendingOperation, requested: UInt64, expected: UInt64) throws -> JobRecord {
-        let device = operation.resource.device
-        guard !records.values.contains(where: { $0.phase == .unresolved && $0.directoryIdentity.device == device })
+        guard !records.values.contains(where: { record in
+            record.phase == .unresolved && !operation.hosts.isDisjoint(with: record.hosts)
+        })
         else { throw JournalError.unresolved }
         guard records.count < 512 else { throw JournalError.full }
         let blockers = (Array(activeReservations.values) + pending).filter { operation.conflicts(with: $0) }
         let blocker = blockers.compactMap { records[$0.id] }.min { $0.started < $1.started }?.id
         let record = JobRecord(id: operation.id, verb: operation.verb, started: Date(),
                                requestedBytes: requested, plannedBytes: expected,
-                               directoryIdentity: operation.resource, phase: .queued, blockedBy: blocker)
+                               directoryIdentity: operation.resource, phase: .queued, blockedBy: blocker,
+                               conversionSource: operation.conversionSource)
         try store(record)
         pending.append(operation)
         schedule()
@@ -561,10 +595,19 @@ public actor OperationExecutor {
         }
         guard record.phase == .queued else { return }
         let transaction: ImageCreationTransaction
+        var sourceFD: Int32?
+        defer { if let sourceFD { close(sourceFD) } }
         do {
             record.phase = .staging
             record.blockedBy = nil
             try store(record)
+            if let source = plan.conversion {
+                await refreshAttachments()
+                guard !managedImages.values.contains(where: { $0.source == source.identity }) else {
+                    throw TransactionFailure(result: .attachmentInUse)
+                }
+                sourceFD = try source.openSource()
+            }
             transaction = try ImageCreationTransaction(plan: plan)
         } catch {
             record.phase = .failed
@@ -580,6 +623,7 @@ public actor OperationExecutor {
             record.phase = .running
             try store(record)
             try transaction.validateDispatch()
+            if let sourceFD { try plan.conversion?.validate(sourceFD) }
         } catch {
             transaction.cleanupEmptyStage()
             record.phase = .failed
@@ -591,7 +635,13 @@ public actor OperationExecutor {
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating a disk image"
         )
         defer { ProcessInfo.processInfo.endActivity(assertion) }
-        let reply = await transaction.create().run(lease: lease)
+        let reply: ToolResult
+        if let sourceFD {
+            let child: Int32 = sourceFD == 64 ? 65 : 64
+            reply = await transaction.convert(alias: child).run(inheriting: sourceFD, as: child, lease: lease)
+        } else {
+            reply = await transaction.create().run(lease: lease)
+        }
         record.toolExit = reply.exitCode
         record.toolSignal = reply.signal
         record.toolTimedOut = reply.timedOut
@@ -600,6 +650,7 @@ public actor OperationExecutor {
         do {
             try store(record)
             let result = try await transaction.reconcile(reply) { checkpoint in
+                if let sourceFD { try plan.conversion?.validate(sourceFD) }
                 record.publicationRecovery = checkpoint
                 try store(record)
             }
@@ -620,7 +671,8 @@ public actor OperationExecutor {
 
     private func releaseResource(_ resource: Int32, after id: UUID) {
         if records[id]?.phase == .unresolved {
-            let blocked = records.values.filter { $0.phase == .queued && $0.directoryIdentity.device == resource }
+            let held = records[id]?.hosts ?? [resource]
+            let blocked = records.values.filter { $0.phase == .queued && !$0.hosts.isDisjoint(with: held) }
             for var item in blocked {
                 item.phase = .failed
                 item.blockedBy = nil
@@ -671,16 +723,28 @@ private enum PendingOperation {
         }
     }
 
+    var conversionSource: FileIdentity? {
+        guard case let .create(plan) = self else { return nil }
+        return plan.conversion?.identity
+    }
+
+    var hosts: Set<Int32> {
+        var devices: Set<Int32> = [resource.device]
+        if let conversionSource { devices.insert(conversionSource.device) }
+        return devices
+    }
+
     func conflicts(with other: Self) -> Bool {
-        guard resource.device == other.resource.device else { return false }
+        guard !hosts.isDisjoint(with: other.hosts) else { return false }
         // Creation reserves the destination filesystem. Read-only attach and
         // Verify can share a host while serializing work on the same source.
-        return verb == .createImage || other.verb == .createImage || resource == other.resource
+        return verb == .createImage || other.verb == .createImage || verb == .convertImage ||
+            other.verb == .convertImage || resource == other.resource
     }
 
     var verb: StorageVerb {
         switch self {
-        case .create: .createImage
+        case let .create(plan): plan.conversion == nil ? .createImage : .convertImage
         case .attach: .attachReadOnly
         case .verify: .verifyAPFSContainer
         case .eject: .eject

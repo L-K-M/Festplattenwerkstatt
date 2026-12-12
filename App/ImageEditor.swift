@@ -362,7 +362,7 @@ private struct CreateImagePreview: View {
     }
 }
 
-private struct WindowReference: NSViewRepresentable {
+struct WindowReference: NSViewRepresentable {
     let resolved: (NSWindow?) -> Void
 
     func makeNSView(context: Context) -> Observer {

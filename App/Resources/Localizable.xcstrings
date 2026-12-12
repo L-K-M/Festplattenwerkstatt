@@ -71,6 +71,16 @@
         }
       }
     },
+    "A separate RAW copy can use up to the full logical size. The original image stays in place.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die separate RAW-Kopie kann die gesamte logische Größe beanspruchen. Das ursprüngliche Image bleibt erhalten."
+          }
+        }
+      }
+    },
     "A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.": {
       "localizations": {
         "de": {
@@ -381,6 +391,16 @@
         }
       }
     },
+    "Choose a new .img filename in a writable local folder and check Activity.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle einen neuen .img-Dateinamen in einem beschreibbaren lokalen Ordner und prüfe die Aktivität."
+          }
+        }
+      }
+    },
     "Choose a new filename. This operation preserves existing files.": {
       "localizations": {
         "de": {
@@ -467,6 +487,36 @@
           "stringUnit": {
             "state": "translated",
             "value": "Verbindung"
+          }
+        }
+      }
+    },
+    "Convert to RAW": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In RAW konvertieren"
+          }
+        }
+      }
+    },
+    "Convert to RAW…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "In RAW konvertieren …"
+          }
+        }
+      }
+    },
+    "Converting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird konvertiert"
           }
         }
       }
@@ -561,12 +611,32 @@
         }
       }
     },
+    "Couldn’t Prepare RAW Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW-Kopie konnte nicht vorbereitet werden"
+          }
+        }
+      }
+    },
     "Create Disk Image": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Festplattenimage erstellen"
+          }
+        }
+      }
+    },
+    "Create RAW Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW-Kopie erstellen"
           }
         }
       }
@@ -607,6 +677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Aktuelle Grösse"
+          }
+        }
+      }
+    },
+    "Destination": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ziel"
           }
         }
       }
@@ -1087,6 +1167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image prüfen"
+          }
+        }
+      }
+    },
+    "Inspect RAW Copy": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW-Kopie prüfen"
           }
         }
       }
@@ -1607,6 +1697,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kontingent"
+          }
+        }
+      }
+    },
+    "RAW copy saved and inspected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "RAW-Kopie gesichert und geprüft."
           }
         }
       }

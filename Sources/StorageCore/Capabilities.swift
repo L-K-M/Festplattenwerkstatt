@@ -91,7 +91,8 @@ public struct CapabilityContext: Sendable {
         if target == .localRAW, verb == .createImage, supportsImageJobs { return .qualified }
         guard target == .localASIF else { return .untested }
         switch (verb, access) {
-        case (.eject, .developmentQualification), (.eject, .developmentStandard),
+        case (.convertImage, .developmentQualification), (.convertImage, .developmentStandard),
+             (.eject, .developmentQualification), (.eject, .developmentStandard),
              (.createImage, .developmentQualification), (.attachReadOnly, .developmentQualification),
              (.verifyAPFSContainer, .developmentQualification),
              (.createImage, .developmentStandard), (.attachReadOnly, .developmentStandard),

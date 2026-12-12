@@ -47,6 +47,10 @@ struct ImageCreationTransaction: Sendable {
               UInt64(fs.f_bavail) > 32_000_000 / UInt64(fs.f_bsize) else {
             throw TransactionFailure(result: .noSpace)
         }
+        if plan.conversion != nil {
+            let blocks = UInt64(fs.f_bavail)
+            guard blocks > plan.logicalBytes / UInt64(fs.f_bsize) else { throw TransactionFailure(result: .noSpace) }
+        }
         try Self.requireMissing(parent, plan.destination.lastPathComponent)
         guard mkdirat(parent, stageName, 0o700) == 0 else { throw Self.failure(errno) }
         madeStage = true
@@ -81,6 +85,12 @@ struct ImageCreationTransaction: Sendable {
                          "--format", plan.format.rawValue, "--fs", plan.filesystem.rawValue]
         if plan.filesystem != .none { arguments += ["--volumeName", plan.volumeName] }
         return ToolSpec(.diskutil, arguments + [file.path], milliseconds: 60_000, interruptible: false)
+    }
+
+    func convert(alias: Int32) -> ToolSpec {
+        ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "create", "from",
+                            "--format", plan.format.rawValue, "/dev/fd/\(alias)", file.path],
+                 milliseconds: 600_000, interruptible: false)
     }
 
     func reconcile(_ reply: ToolResult, isolation: isolated (any Actor)? = #isolation,
@@ -120,6 +130,7 @@ struct ImageCreationTransaction: Sendable {
               !images.contains(where: { URL(fileURLWithPath: $0.path).standardizedFileURL.path == file.path }),
               observation.logicalBytes == plan.logicalBytes, observation.format == plan.format,
               observation.encrypted == false,
+              plan.format != .raw || observation.fileLength == Int64(exactly: plan.logicalBytes),
               metadata?.matches(filesystem: plan.filesystem, volumeName: plan.volumeName) == true
         else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)

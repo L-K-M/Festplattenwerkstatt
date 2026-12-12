@@ -3,7 +3,7 @@ import Foundation
 import StorageCore
 import SwiftUI
 
-struct AttachImageCommand {
+struct ImageCommand {
     let perform: @MainActor () -> Void
 }
 
@@ -18,6 +18,11 @@ struct ImageFileWindow: View {
     @State private var issue = false
     @State private var inspection: InspectionState = .reading
     @State private var revision = 0
+    @State private var window: NSWindow?
+    @State private var conversion: ImageCreationPlan?
+    @State private var submitted: ImageCreationPlan?
+    @State private var choosingDestination = false
+    @State private var conversionFailed = false
 
     private enum InspectionState {
         case reading, observed(ImageFileInspection), failed
@@ -95,8 +100,23 @@ struct ImageFileWindow: View {
                         .id(id)
                 } else {
                     if let record, record.phase != .completed { ImageJobSummary(record: record) }
-                    Button("Attach Read-Only…") { prepare() }
-                        .disabled(!readyToAttach)
+                    HStack {
+                        Button("Attach Read-Only…") { prepare() }
+                            .disabled(!readyToAttach)
+                        if inspection.observation?.metadata.format == ImageFormat.asif.rawValue {
+                            Button("Convert to RAW…", action: chooseDestination)
+                                .disabled(!canConvert)
+                        }
+                    }
+                    if let converted, let submitted {
+                        HStack {
+                            Text(phase(converted.phase, verb: converted.verb))
+                            if converted.phase == .completed {
+                                Button("Inspect RAW Copy") { openWindow(value: submitted.destination) }
+                            }
+                            Button("Show Activity") { openWindow(id: "activity") }.buttonStyle(.link)
+                        }
+                    }
                 }
                 if jobs.journalUnavailable {
                     Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
@@ -159,7 +179,40 @@ struct ImageFileWindow: View {
             .padding(24)
             .frame(width: 460)
         }
-        .focusedSceneValue(\.attachImage, readyToAttach ? AttachImageCommand(perform: prepare) : nil)
+        .background(WindowReference { window = $0 })
+        .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
+        .sheet(item: $conversion) { planned in
+            VStack(alignment: .leading, spacing: 14) {
+                Text("Convert to RAW").font(.title2.weight(.semibold))
+                LabeledContent("Source", value: url.path)
+                LabeledContent("Destination", value: planned.destination.path)
+                LabeledContent("Logical Size", value: DisplayBytes.exact(planned.logicalBytes))
+                Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
+                    Button("Create RAW Copy") {
+                        conversion = nil
+                        submitted = planned
+                        Task {
+                            do { try await jobs.submit(planned) }
+                            catch { submitted = nil; conversionFailed = true }
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .textSelection(.enabled)
+            .padding(24)
+            .frame(width: 510)
+        }
+        .alert("Couldn’t Prepare RAW Copy", isPresented: $conversionFailed) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text("Choose a new .img filename in a writable local folder and check Activity.")
+        }
+        .focusedSceneValue(\.attachImage, readyToAttach ? ImageCommand(perform: prepare) : nil)
         .task {
             jobs.start()
             browser.start()
@@ -214,6 +267,42 @@ struct ImageFileWindow: View {
         return jobs.attachments.first { $0.value.source == identity }
     }
 
+    private var converted: JobRecord? {
+        jobs.records.first { $0.id == submitted?.id }
+    }
+
+    private var canConvert: Bool {
+        guard let metadata = inspection.observation?.metadata,
+              jobs.capabilities.status(for: .convertImage, target: .localASIF) == .qualified,
+              readyToAttach else { return false }
+        return metadata.partitions.count == 1 || metadata.partitions.count == 4 &&
+            metadata.partitions.last?.content == "Apple_APFS_Volume"
+    }
+
+    private func chooseDestination() {
+        guard canConvert, let window, let inspection = inspection.observation else { return }
+        let panel = NSSavePanel()
+        panel.title = String(localized: "Convert to RAW")
+        panel.directoryURL = url.deletingLastPathComponent()
+        panel.nameFieldStringValue = url.deletingPathExtension().lastPathComponent + ".img"
+        panel.isExtensionHidden = false
+        choosingDestination = true
+        panel.beginSheetModal(for: window) { response in
+            guard response == .OK, let output = panel.url else { choosingDestination = false; return }
+            let capability = jobs.capabilities
+            let source = url
+            Task {
+                let plan = await Task.detached {
+                    try? ImageCreationPlan.convertToRAW(source: source, inspection: inspection,
+                                                       destination: output, capability: capability)
+                }.value
+                choosingDestination = false
+                conversion = plan
+                conversionFailed = plan == nil
+            }
+        }
+    }
+
     private var readyToAttach: Bool {
         guard jobs.loaded, !jobs.journalUnavailable, canAttach, current == nil, !isReserved, plan == nil,
               let observation = inspection.observation else { return false }
@@ -221,7 +310,9 @@ struct ImageFileWindow: View {
     }
 
     private var isReserved: Bool {
-        if submittingAttachment { return true }
+        if submittingAttachment || choosingDestination || conversion != nil || converted?.phase.active == true {
+            return true
+        }
         guard let record else { return false }
         return switch record.phase {
         case .failed, .cancelled, .completed: false

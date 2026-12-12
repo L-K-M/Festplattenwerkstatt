@@ -27,6 +27,14 @@ struct LiveCreationTests {
         #expect(inspected.metadata.encrypted == false)
         #expect(inspected.metadata.partitions.contains { $0.name == draft.volumeName })
 
+        let occupied = root.appending(path: "Occupied.img")
+        let witness = Data("existing output".utf8)
+        try witness.write(to: occupied)
+        #expect(throws: DraftError.invalidDestination) {
+            try ImageCreationPlan.convertToRAW(source: path, inspection: inspected, destination: occupied,
+                                               capability: capability)
+        }
+        #expect(try Data(contentsOf: occupied) == witness)
         let recoveredPath = root.appending(path: "recovered/Operations.json")
         try FileManager.default.createDirectory(at: recoveredPath.deletingLastPathComponent(),
                                                 withIntermediateDirectories: false,
@@ -49,6 +57,18 @@ struct LiveCreationTests {
         #expect(verified.publicationRecovery == nil)
         #expect(try await ImageFileInspection.read(path).identity == inspected.identity)
 
+        let stale = try ImageCreationPlan.convertToRAW(source: path, inspection: inspected,
+                                                       destination: root.appending(path: "Stale.img"), capability: capability)
+        let original = output.appending(path: "Original.asif")
+        try FileManager.default.moveItem(at: path, to: original)
+        try witness.write(to: path)
+        try await executor.submit(stale)
+        let rejected = try await terminal(id: stale.id, from: &stream)
+        #expect(rejected.phase == .failed && rejected.result == .destinationChanged)
+        #expect(rejected.toolExit == nil && !FileManager.default.fileExists(atPath: stale.destination.path))
+        try #require(Data(contentsOf: path) == witness)
+        try FileManager.default.removeItem(at: path)
+        try FileManager.default.moveItem(at: original, to: path)
         let attachments = try await ImageAttachmentPlan.attachments()
         let isDetached = !attachments.contains { $0.path.hasPrefix(output.path + "/") }
         let files = try FileManager.default.contentsOfDirectory(at: output, includingPropertiesForKeys: nil)

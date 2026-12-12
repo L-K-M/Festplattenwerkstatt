@@ -53,13 +53,15 @@ struct DiskWindowCommands {
 extension FocusedValues {
     @Entry var diskWindow: DiskWindowCommands?
     @Entry var managedImage: ManagedImageCommands?
-    @Entry var attachImage: AttachImageCommand?
+    @Entry var attachImage: ImageCommand?
+    @Entry var convertImage: ImageCommand?
 }
 
 struct StorageCommands: Commands {
     @FocusedValue(\.diskWindow) private var diskWindow
     @FocusedValue(\.managedImage) private var managedImage
     @FocusedValue(\.attachImage) private var attachImage
+    @FocusedValue(\.convertImage) private var convertImage
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -86,6 +88,8 @@ struct StorageCommands: Commands {
             Button("Attach Read-Only…") { attachImage?.perform() }
                 .keyboardShortcut("a", modifiers: [.command, .option])
                 .disabled(attachImage == nil)
+            Button("Convert to RAW…") { convertImage?.perform() }
+                .disabled(convertImage == nil)
             Button("Verify APFS Container…") { managedImage?.verify?() }
                 .keyboardShortcut("v", modifiers: [.command, .option])
                 .disabled(managedImage?.verify == nil)

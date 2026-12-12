@@ -29,69 +29,83 @@ enum SignedImageProbe {
                                                 attributes: [.posixPermissions: 0o700])
         let executor = try OperationExecutor(journal: root.appending(path: "journal/Operations.json"),
                                              capabilities: capability)
-        for format in [ImageFormat.raw, .asif] {
-            for filesystem in [ImageFilesystem.none, .apfs] {
-                var draft = ImageDraft()
-                draft.format = format
-                draft.filesystem = filesystem
-                draft.volumeName = "Werkstatt \(UUID().uuidString.prefix(8))"
-                if format == .raw || filesystem == .none {
-                    try draft.applySize(wholeUnits: 256, unit: .MB, locale: .current)
+        let cases: [(ImageFormat, ImageFilesystem, UInt64)] = [
+            (.raw, .none, 256), (.raw, .apfs, 256), (.asif, .none, 256),
+            (.asif, .apfs, 256), (.asif, .apfs, 50_000)
+        ]
+        for (format, filesystem, megabytes) in cases {
+            var draft = ImageDraft()
+            draft.format = format
+            draft.filesystem = filesystem
+            draft.volumeName = "Werkstatt \(UUID().uuidString.prefix(8))"
+            try draft.applySize(wholeUnits: megabytes, unit: .MB, locale: .current)
+            let url = root.appending(path: "\(UUID().uuidString).\(format.fileExtension)")
+            let create = try ImageCreationPlan.prepare(draft: draft, destination: url, capability: capability)
+            try await executor.submit(create)
+            let result = try await finish(executor, create.id)
+            let inspection = try await ImageFileInspection.read(url)
+            guard result.observation?.published == true, inspection.metadata.format == format.rawValue,
+                  inspection.metadata.logicalBytes == draft.exactBytes else { throw Failure.mismatch }
+            print("Created \(format.rawValue) \(filesystem.rawValue) \(draft.exactBytes)")
+            if format == .asif && megabytes == 256 {
+                let converted = root.appending(path: "Converted.img")
+                let conversion = try ImageCreationPlan.convertToRAW(source: url, inspection: inspection,
+                                                                   destination: converted, capability: capability)
+                try await executor.submit(conversion)
+                let output = try await finish(executor, conversion.id)
+                guard output.observation?.published == true, output.observation?.format == .raw,
+                      output.observation?.logicalBytes == draft.exactBytes else { throw Failure.mismatch }
+                let raw = try await ImageFileInspection.read(converted)
+                guard raw.fileLength == draft.exactBytes, raw.metadata.logicalBytes == draft.exactBytes else {
+                    throw Failure.mismatch
                 }
-                let url = root.appending(path: "\(UUID().uuidString).\(format.fileExtension)")
-                let create = try ImageCreationPlan.prepare(draft: draft, destination: url, capability: capability)
-                try await executor.submit(create)
-                let result = try await finish(executor, create.id)
-                let inspection = try await ImageFileInspection.read(url)
-                guard result.observation?.published == true, inspection.metadata.format == format.rawValue,
-                      inspection.metadata.logicalBytes == draft.exactBytes else { throw Failure.mismatch }
-                print("Created \(format.rawValue) \(filesystem.rawValue) \(draft.exactBytes)")
-                if format == .asif {
-                    let attach = try ImageAttachmentPlan.prepare(source: url, inspection: inspection, capability: capability)
-                    try await executor.submit(attach)
-                    _ = try await finish(executor, attach.id)
-                    let eject = try await executor.prepareEject(attachmentJob: attach.id)
-                    let stale = try await executor.prepareEject(attachmentJob: attach.id)
-                    if filesystem == .apfs {
-                        let verify = try await executor.prepareVerify(attachmentJob: attach.id)
-                        try await executor.submit(verify)
-                        guard try await finish(executor, verify.id).observation?.mountsUnchanged == true else {
-                            throw Failure.mismatch
-                        }
-                        let busy = try await executor.prepareEject(attachmentJob: attach.id)
-                        guard let store = busy.devices.first(where: {
-                            $0.rawValue.hasPrefix(busy.attachment.disk.rawValue + "s")
-                        }) else { throw Failure.mismatch }
-                        let fd = Darwin.open("/dev/r" + store.rawValue, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
-                        guard fd >= 0 else { throw Failure.unavailable }
-                        do {
-                            defer { close(fd) }
-                            try await executor.submit(busy)
-                            let blocked = try await finish(executor, busy.id, expected: .busy)
-                            guard blocked.observation?.removed == false else { throw Failure.mismatch }
-                        }
-                    }
-                    try await executor.submit(eject)
-                    guard try await finish(executor, eject.id).observation?.removed == true else { throw Failure.mismatch }
-                    guard try await executor.submit(eject).phase == .completed else { throw Failure.mismatch }
-                    // Reattach the same filesystem with identical UUIDs. Refuse the old confirmed plan.
-                    let next = try ImageAttachmentPlan.prepare(source: url, inspection: try await ImageFileInspection.read(url),
-                                                               capability: capability)
-                    try await executor.submit(next)
-                    _ = try await finish(executor, next.id)
-                    do {
-                        _ = try await executor.submit(stale)
-                        throw Failure.mismatch
-                    } catch ReadError.unavailable {}
-                    let replacement = try await executor.prepareEject(attachmentJob: next.id)
-                    guard replacement.attachment.registryID != stale.attachment.registryID else { throw Failure.mismatch }
-                    print("Old plan refused. BSD reused: \(replacement.attachment.disk == stale.attachment.disk)")
-                    try await executor.submit(replacement)
-                    guard try await finish(executor, replacement.id).observation?.removed == true else { throw Failure.mismatch }
-                }
-                guard try await ImageFileInspection.read(url).identity == inspection.identity else { throw Failure.mismatch }
-                try FileManager.default.removeItem(at: url)
+                try FileManager.default.removeItem(at: converted)
             }
+            if format == .asif {
+                let attach = try ImageAttachmentPlan.prepare(source: url, inspection: inspection, capability: capability)
+                try await executor.submit(attach)
+                _ = try await finish(executor, attach.id)
+                let eject = try await executor.prepareEject(attachmentJob: attach.id)
+                let stale = try await executor.prepareEject(attachmentJob: attach.id)
+                if filesystem == .apfs {
+                    let verify = try await executor.prepareVerify(attachmentJob: attach.id)
+                    try await executor.submit(verify)
+                    guard try await finish(executor, verify.id).observation?.mountsUnchanged == true else {
+                        throw Failure.mismatch
+                    }
+                    let busy = try await executor.prepareEject(attachmentJob: attach.id)
+                    guard let store = busy.devices.first(where: {
+                        $0.rawValue.hasPrefix(busy.attachment.disk.rawValue + "s")
+                    }) else { throw Failure.mismatch }
+                    let fd = Darwin.open("/dev/r" + store.rawValue, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC)
+                    guard fd >= 0 else { throw Failure.unavailable }
+                    do {
+                        defer { close(fd) }
+                        try await executor.submit(busy)
+                        let blocked = try await finish(executor, busy.id, expected: .busy)
+                        guard blocked.observation?.removed == false else { throw Failure.mismatch }
+                    }
+                }
+                try await executor.submit(eject)
+                guard try await finish(executor, eject.id).observation?.removed == true else { throw Failure.mismatch }
+                guard try await executor.submit(eject).phase == .completed else { throw Failure.mismatch }
+                // Reattach the same filesystem with identical UUIDs. Refuse the old confirmed plan.
+                let next = try ImageAttachmentPlan.prepare(source: url, inspection: try await ImageFileInspection.read(url),
+                                                           capability: capability)
+                try await executor.submit(next)
+                _ = try await finish(executor, next.id)
+                do {
+                    _ = try await executor.submit(stale)
+                    throw Failure.mismatch
+                } catch ReadError.unavailable {}
+                let replacement = try await executor.prepareEject(attachmentJob: next.id)
+                guard replacement.attachment.registryID != stale.attachment.registryID else { throw Failure.mismatch }
+                print("Old plan refused. BSD reused: \(replacement.attachment.disk == stale.attachment.disk)")
+                try await executor.submit(replacement)
+                guard try await finish(executor, replacement.id).observation?.removed == true else { throw Failure.mismatch }
+            }
+            guard try await ImageFileInspection.read(url).identity == inspection.identity else { throw Failure.mismatch }
+            try FileManager.default.removeItem(at: url)
         }
         _ = try await executor.pruneFinished()
         guard await executor.activity().records.isEmpty else { throw Failure.mismatch }
