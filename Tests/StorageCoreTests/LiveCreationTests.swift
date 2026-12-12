@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 import Testing
 @testable import StorageCore
@@ -99,7 +100,79 @@ struct LiveCreationTests {
         let job = try await terminal(id: plan.id, from: &stream)
         try #require(job.phase == .failed && job.result == .noSpace && job.toolExit == nil)
         try #require(FileManager.default.contentsOfDirectory(atPath: folder.path) == ["journal"])
+        if ProcessInfo.processInfo.environment["FPW_LOW_SPACE_DISK"] != nil {
+            try await exerciseJournalExhaustion(on: volume, in: folder, journal: journal, executor: executor,
+                                                 capability: capability)
+        }
         try FileManager.default.removeItem(at: folder)
+    }
+
+    // Only the image harness supplies all three values. Check both the
+    // mounted filesystem and its virtual backing before filling the small
+    // disposable volume. All writes use the pinned file, with a hard byte cap.
+    private func exerciseJournalExhaustion(on volume: URL, in folder: URL, journal: URL,
+                                            executor: OperationExecutor, capability: CapabilityContext) async throws {
+        let env = ProcessInfo.processInfo.environment
+        let disk = try #require(env["FPW_LOW_SPACE_DISK"].flatMap(DiskID.init))
+        let device = try #require(env["FPW_LOW_SPACE_DEVICE"].flatMap(Int32.init))
+        let root = volume.deletingLastPathComponent()
+        try #require(root.lastPathComponent.hasPrefix("fpw-space-") && volume.lastPathComponent == "Mounted")
+        let detail = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
+        try #require(detail.disk == disk && detail.transport == "Disk Image")
+        try #require(detail.systemImage == false && detail.internalMedia == false)
+        try #require((detail.size ?? .max) <= 32_000_000)
+        let rows = try await ImageAttachmentPlan.attachments()
+        try #require(rows.filter { $0.whole == disk && $0.path == root.appending(path: "Small.dmg").path }.count == 1)
+        let before = try Data(contentsOf: journal)
+        let plan = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: "Journal.asif"),
+                                                 capability: capability)
+        let filler = folder.appending(path: "bounded-filler")
+        let fd = Darwin.open(filler.path, O_WRONLY | O_CREAT | O_EXCL | O_NOFOLLOW | O_CLOEXEC, 0o600)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var info = stat()
+        var parent = stat()
+        var fs = statfs()
+        try #require(fstat(fd, &info) == 0 && fstatfs(fd, &fs) == 0 && lstat(root.path, &parent) == 0)
+        try #require(info.st_dev == device && device != parent.st_dev && info.st_nlink == 1)
+        try #require(fs.f_bsize > 0 && fs.f_blocks > 0 && fs.f_blocks <= 32_000_000 / UInt64(fs.f_bsize))
+        let source = withUnsafeBytes(of: fs.f_mntfromname) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        try #require(rows.contains { $0.whole == disk && $0.entities.contains { source == "/dev/" + $0.rawValue } })
+        let block = [UInt8](repeating: 0xAC, count: 65_536)
+        let full = block.withUnsafeBytes { buffer in
+            var total = 0
+            for length in [buffer.count, 4096, 512, 1] {
+                for _ in 0..<512 {
+                    guard total + length <= 32_000_000 else { return false }
+                    let written = Darwin.write(fd, buffer.baseAddress, length)
+                    if written < 0 {
+                        guard errno == ENOSPC else { return false }
+                        if length == 1 { return true }
+                        break
+                    }
+                    guard written > 0 else { return false }
+                    total += written
+                }
+            }
+            return false
+        }
+        try #require(full)
+        do {
+            try await executor.submit(plan)
+            Issue.record("An exhausted journal accepted an intent")
+        } catch {
+            if let error = error as? JournalError {
+                #expect(error == .persistenceFailed)
+            } else {
+                let cause = error as NSError
+                #expect((cause.domain == NSCocoaErrorDomain && cause.code == NSFileWriteOutOfSpaceError) ||
+                        (cause.domain == NSPOSIXErrorDomain && cause.code == Int(ENOSPC)))
+            }
+        }
+        #expect(await executor.activity().records.allSatisfy { $0.id != plan.id })
+        #expect(try Data(contentsOf: journal) == before)
+        #expect(!FileManager.default.fileExists(atPath: plan.destination.path))
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".festplattenwerkstatt-\(plan.id)").path))
     }
 
     private func terminal(id: UUID, from stream: inout AsyncStream<[JobRecord]>.Iterator) async throws -> JobRecord {

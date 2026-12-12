@@ -49,7 +49,8 @@ def main():
 
     confirm()
     try:
-        env = dict(os.environ, FPW_LOW_SPACE_DIR=str(mount))
+        env = dict(os.environ, FPW_LOW_SPACE_DIR=str(mount), FPW_LOW_SPACE_DISK=whole,
+                   FPW_LOW_SPACE_DEVICE=str(mount.stat().st_dev))
         subprocess.run(["swift", "test", "--scratch-path", str(root.parent / "fpw-low-space-build"),
                         "-Xswiftc", "-warnings-as-errors", "-Xcc", "-Werror"],
                        env=env, check=True)
