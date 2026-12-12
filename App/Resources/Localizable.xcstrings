@@ -391,6 +391,16 @@
         }
       }
     },
+    "Check the jobs in Activity and try again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Prüfe die Aufträge unter „Aktivität“ und versuche es erneut."
+          }
+        }
+      }
+    },
     "Checking Result": {
       "localizations": {
         "de": {
@@ -617,6 +627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgeschlossene Aufträge konnten nicht entfernt werden"
+          }
+        }
+      }
+    },
+    "Couldn’t Prepare Diagnostics": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diagnosedaten konnten nicht vorbereitet werden"
           }
         }
       }

@@ -71,6 +71,7 @@ struct ImageEditor: View {
                             Text("Raw Image").tag(ImageFormat.raw).disabled(!jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem))
                             Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
                         }
+                        .help(draft.format == .asif ? "Apple Sparse Image (ASIF)" : "Raw Image")
                         Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
                             Text("APFS").tag(ImageFilesystem.apfs)
                             Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)

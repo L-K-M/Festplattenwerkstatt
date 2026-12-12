@@ -142,8 +142,13 @@ final class JobStore {
 
 struct ActivityWindow: View {
     let jobs: JobStore
-    @State private var diagnostics: Data?
-    @State private var showingDiagnostics = false
+    private struct Report: Identifiable {
+        let id = UUID()
+        let data: Data
+    }
+
+    @State private var diagnostics: Report?
+    @State private var reportFailed = false
 
     @State private var showingPruneFailure = false
 
@@ -212,13 +217,19 @@ struct ActivityWindow: View {
             .disabled(!jobs.canPruneFinished)
             .help("Remove finished jobs from the Activity journal.")
             Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
-                diagnostics = try? JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build)
-                showingDiagnostics = diagnostics != nil
+                do {
+                    diagnostics = Report(data: try JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build))
+                } catch { reportFailed = true }
             }
             .disabled(jobs.records.isEmpty)
         }
-        .sheet(isPresented: $showingDiagnostics) {
-            if let diagnostics { DiagnosticsExport(data: diagnostics) }
+        .sheet(item: $diagnostics) { report in
+            DiagnosticsExport(data: report.data)
+        }
+        .alert("Couldn’t Prepare Diagnostics", isPresented: $reportFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Check the jobs in Activity and try again.")
         }
         .alert("Couldn’t Clear Finished Jobs", isPresented: $showingPruneFailure) {
             Button("OK", role: .cancel) {}

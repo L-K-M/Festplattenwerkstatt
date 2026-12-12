@@ -92,7 +92,14 @@ struct OperationTests {
                                publicationRecovery: PublicationRecovery(destination: destination,
                                                                         publishedIdentity: plan.directoryIdentity,
                                                                         logicalBytes: plan.logicalBytes))
-        let report = String(decoding: try JobDiagnostics.report(records: [record], build: "26A434"), as: UTF8.self)
+        var example = record
+        example.observation = JobObservation(attachedDisk: DiskID("disk521"), mountsUnchanged: true, removed: false)
+        example.systemError = EBUSY
+        let report = String(decoding: try JobDiagnostics.report(records: [example], build: "26A434"), as: UTF8.self)
+        #expect(report.contains("removalConfirmed"))
+        #expect(report.contains("checkedVolumesStayedUnmounted"))
+        #expect(report.contains("systemError"))
+        #expect(!report.contains("disk521"))
         #expect(report.contains("createImage"))
         #expect(report.contains("unresolved"))
         #expect(!report.contains("private-witness"))

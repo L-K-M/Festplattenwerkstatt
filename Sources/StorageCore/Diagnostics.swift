@@ -11,6 +11,10 @@ public enum JobDiagnostics {
             let exceededDeadline: Bool?
             let discardedOutputBytes: UInt64?
             let checkedVolumesStayedUnmounted: Bool?
+            let imagePublished: Bool?
+            let removalConfirmed: Bool?
+            let systemError: Int32?
+            let survivingTool: Bool?
         }
 
         struct Report: Encodable {
@@ -24,7 +28,10 @@ public enum JobDiagnostics {
             Record(verb: $0.verb, phase: $0.phase, result: $0.result, exitCode: $0.toolExit,
                    signal: $0.toolSignal, exceededDeadline: $0.toolTimedOut,
                    discardedOutputBytes: $0.toolOutputDiscarded,
-                   checkedVolumesStayedUnmounted: $0.observation?.mountsUnchanged)
+                   checkedVolumesStayedUnmounted: $0.observation?.mountsUnchanged,
+                   imagePublished: $0.observation?.published,
+                   removalConfirmed: $0.observation?.removed,
+                   systemError: $0.systemError, survivingTool: $0.survivingTool)
         }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]

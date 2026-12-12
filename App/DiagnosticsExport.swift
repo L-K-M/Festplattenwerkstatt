@@ -8,6 +8,7 @@ struct DiagnosticsExport: View {
     @Environment(\.dismiss) private var dismiss
     @State private var saveFailed = false
     @State private var saving = false
+    @State private var window: NSWindow?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
@@ -34,15 +35,16 @@ struct DiagnosticsExport: View {
         }
         .padding(20)
         .frame(width: 570, height: 440)
+        .background(WindowReference { window = $0 })
     }
 
     private func save() {
-        guard !saving else { return }
+        guard !saving, let window else { return }
         saving = true
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Festplattenwerkstatt-Diagnostics.json"
         panel.allowedContentTypes = [.json]
-        panel.begin { response in
+        panel.beginSheetModal(for: window) { response in
             guard response == .OK, let url = panel.url else {
                 saving = false
                 return
