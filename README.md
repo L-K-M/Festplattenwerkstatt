@@ -21,7 +21,21 @@ The image operations above require an Apple Development build signed for team `2
 | 27.0.1 | 26A434 | Administrator and standard account |
 | 27.2.1 | 26B131 | Administrator account |
 
-Attachment requires a matching single-file format and an unencrypted, single-volume APFS or unformatted layout. Other builds retain read-only discovery. External lifecycle operations, repair, erase, partitioning, APFS changes and encryption are withheld. There is no privileged helper or public release.
+The table covers plain APFS and unformatted images. Other builds retain read-only discovery. The following additional operations require the signed administrator path on one of the two listed builds.
+
+| Task | Where to start | Scope |
+| --- | --- | --- |
+| Encrypt a blank image | **New Disk Image → Encrypt Image (AES-256)** | ASIF with one APFS volume. Enter and confirm a password in the preview. |
+| Read an encrypted ASIF | **Open Image → Open Encrypted Image** | Enter the password to inspect, then again to attach read-only. Keep the password safe. The app has no password recovery. |
+| Encrypt an existing image | Open a detached, plain single-volume APFS image and choose **Image Actions → Encrypt Copy** | Creates a separate AES-256 ASIF. The original remains unencrypted. |
+| Check the partition map | **Image Actions → Verify Partition Map** | Checks both GPT copies and partition boundaries for the supported detached RAW APFS layout. This gives no filesystem verdict. |
+| Repair an APFS copy | **Image Actions → Repair APFS Copy** | Detached RAW or ASIF input with one APFS volume. Choose a new RAW destination. Allow twice the image’s logical capacity in free space. The copy must pass an independent check. Repair can discard data. |
+| Grow an image | **Image Actions → Grow ASIF Copy** | The new ASIF and its APFS container grow together. Use a larger size divisible by 4,096 bytes. |
+| Rename a mounted volume | Select the volume in **Disks → Disk → Rename APFS Volume** | Changes the original. Use a local ASIF that you own and that macOS has already mounted writable under `/Volumes`. It must have a single unencrypted APFS volume without a special role or group. The app’s own read-only attachment cannot be renamed. Review the image path, UUID, mount point and names. Saved paths can break. |
+| Skip snapshots in Verify | **Disk → Verify Without Snapshots** | Managed unmounted APFS image. Use the ordinary Verify command to include snapshots. |
+| Create a FAT image | Choose **Raw Image** first, then **ExFAT** or **MS-DOS** | 256 MB through 50 GB. Use 1–11 uppercase ASCII letters, digits or underscores. Supports read-only attachment without mounting and checked ejection. |
+
+The physical device commands remain unavailable. In-place repair, APFS add and delete, external unlock, erase, partition changes, snapshot deletion, folder and device imaging, restore and RAID operations still need implementation or qualification. There is no privileged helper or public release.
 
 ## Build and test
 

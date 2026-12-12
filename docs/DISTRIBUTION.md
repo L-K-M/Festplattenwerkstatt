@@ -1,6 +1,6 @@
 # Direct distribution
 
-**Release status on 2026-12-12** — blocked. This Mac has Apple Development signing only. The Festplattenwerkstatt notary profile is unavailable. The Developer ID capability records deliberately withhold storage jobs until the corresponding installed access paths pass qualification. A successful archive or signature check alone cannot open those gates.
+**Release status on 2026-12-12** — blocked. The Studio has Apple Development signing only. Its Festplattenwerkstatt notary profile is unavailable. The laptop listed a Developer ID Application identity for team `RY935S6RFA`. The test builds use `293A48LC7B`. The laptop’s default Keychain was locked in the remote session, so the notarization profile there remains unknown. No team change or credential modification was made. The Developer ID capability records deliberately withhold storage jobs until the corresponding installed access paths pass qualification. A successful archive or signature check alone cannot open those gates.
 
 The preview is gated on the exit tests in [PLAN.md](../PLAN.md). The local packaging script uses Developer ID Application signing and hardened runtime, verifies the new app, submits the zip to Apple, staples the ticket to the app, checks Gatekeeper assessment, and produces a final zip and SHA-256 file. The script leaves its output in the chosen directory. Publishing remains a separate, explicitly authorized action.
 
