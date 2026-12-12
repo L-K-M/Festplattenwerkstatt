@@ -22,3 +22,41 @@ Pass `--apfs-changes` to exercise rename, repair and deletion in the same dispos
 Run `scripts/image-format-matrix.py /path/to/private/scratch` to exercise clean blank creation with RAW, ASIF and UDSB, each paired with APFS, ExFAT, MS-DOS and no filesystem. It validates the returned path and observes capacity, format, encryption, partition hints, file length, allocated space and detachment. For ExFAT and MS-DOS the detached metadata on the reference build reported the same Microsoft Basic Data content hint. A release workflow needs independent filesystem identification after creation.
 
 The extended backend probe is `scripts/extended-images.py /path/to/private/scratch`. It checks a generated folder's witness after ASIF-to-RAW conversion and after detached ASIF image-only growth, then verifies both disposable attachments are gone before cleaning up.
+
+## Additional reference checks on 26A434
+
+Use an absolute, private scratch directory on local storage. The harnesses create unique test folders. Inspect preserved folders after a refusal. Never clean up a disk by guessing its current BSD name.
+
+```sh
+scratch=/path/to/private/scratch
+FPW_LIVE_IMAGE_DIR="$scratch" scripts/low-space.py "$scratch"
+python3 scripts/test-hardware-check.py
+```
+
+The first command runs the package suite with both live tests enabled. It creates a disposable 20 MiB HFS+ image with `hdiutil create`, uses `diskutil image --plist attach --nobrowse --mountPoint <private> --mountPolicy forceMount`, checks mount and image identity, and exercises insufficient-space refusal before creation. It then fills only the checked disposable volume through a pinned descriptor, with a 32 MB cap, and verifies that journal ENOSPC preserves the previous record and refuses a new dispatch. A second disposable image tests publication, interrupted observation and source and destination replacement. The wrapper verifies removal before cleanup. The hardware tests use synthetic inputs entirely offline.
+
+### Apple Development process probe
+
+This is a separately compiled test entry point. Always use a separate derived-data directory. Never install or distribute the probe. The normal application does not accept these arguments.
+
+```sh
+xcodegen generate
+xcodebuild -scheme Festplattenwerkstatt -configuration Release \
+  -derivedDataPath "$scratch/SignedProbe" CODE_SIGN_STYLE=Manual \
+  DEVELOPMENT_TEAM=293A48LC7B CODE_SIGN_IDENTITY="Apple Development" \
+  SWIFT_ACTIVE_COMPILATION_CONDITIONS=FPW_QUALIFICATION build
+app="$scratch/SignedProbe/Build/Products/Release/Festplattenwerkstatt.app"
+codesign --verify --deep --strict "$app"
+"$app/Contents/MacOS/Festplattenwerkstatt" "$scratch"
+```
+
+Run under each account with read and execute access to the verified probe and a private writable scratch directory for that account. It accepts a parent directory only. It generates a new journal and all of its own test files. The signed probes, GUI observations and exact test environment are recorded in [qualification evidence](../docs/QUALIFICATION.md).
+
+| Signed operation | Execution and postcondition |
+| --- | --- |
+| Create | `diskutil image --plist create blank --size <bytes> --format <ASIF or RAW> --fs <APFS or None> [--volumeName <name>] <stage>`. Inspect path, detached image metadata, allocation and exclusive publication. |
+| Inspect | `diskutil image --plist --stdinpassphrase info /dev/fd/<inherited>` with closed stdin. Verify the file version and path identity again. |
+| Convert | `diskutil image --plist --stdinpassphrase create from --format RAW /dev/fd/<source> <stage>`. Validate detached source, unchanged source version, exact capacity, layout and RAW file length. |
+| Attach | `diskutil image --plist --stdinpassphrase attach --readOnly --mountPolicy noMount /dev/fd/<inherited>`. Corroborate the device set with `hdiutil info -plist`, I/O Registry and device detail. |
+| Verify | `fsck_apfs -n -W /dev/fd/<raw-store>`. Check scope and unmounted state again after exit. |
+| Eject | SDK `DKIOCEJECT` on a verified open whole-image block handle. Expect busy with a holder, confirmed removal after explicit retry, and refusal of a stale confirmation on reattachment. |

@@ -1,25 +1,29 @@
 # Festplattenwerkstatt
 
-Native macOS storage browser. [PLAN.md](PLAN.md) defines the release gates, and [qualification evidence](docs/QUALIFICATION.md) records completed checks.
+A native macOS storage browser and disk image utility under development. [PLAN.md](PLAN.md) defines the release gates. The [qualification log](docs/QUALIFICATION.md) separates local checks from distribution and hardware evidence.
 
-## What works today
+## Using the app
 
-- A read-only browser for internal and external media and disk images, with independent windows, a proportional partition map and an APFS inspector that shows shared free space once per container.
-- The narrow image workflow on the reference build: create a blank APFS ASIF through the native Save flow, inspect it, attach it read-only with no volumes mounted, and run a scoped APFS container Verify, all visible in the Activity window.
-- A bounded Activity journal with redacted diagnostics export and finished-job pruning.
+- Compare devices in independent disk windows. Select a partition in the map or its table. The APFS inspector shows shared free space once per container and lists each volume’s consumption separately.
+- Choose **File → New Disk Image** (⌥⌘N). Enter a size such as `50 GB`, choose Apple Sparse Image or Raw Image, then APFS or no filesystem. The preview compares the request with the aligned logical size. Save to a **new** local file. Existing files are preserved.
+- Choose **Inspect Image** or open a local `.asif` or `.img` file. Compare the logical capacity, file length and actual space allocated. **Attach Read-Only** (⌥⌘A) leaves the volumes unmounted. **Show in Disks** opens the attached device in its own window.
+- **Verify APFS Container** (⌥⌘V) checks the unmounted container and its volume. **Eject Image** (⌥⌘E) checks every related device and requires removal to be observed. Only verified, app-managed attachments qualify. A busy image stays attached.
+- For a detached ASIF, **Convert to RAW** creates a separate `.img` file. Allow space for the full logical size. Inspect the new copy after creation.
+- Open **Window → Activity** (⌥⌘0) to see jobs and blockers, cancel queued work, recheck interrupted jobs or preview and export redacted diagnostics. Closing a disk window leaves its jobs running.
 
-Mount, unmount, eject, repair, erase, partition, resize, APFS mutations and encryption stay disabled until each one qualifies for its target and access path. `docs/QUALIFICATION.md` records the evidence and `docs/DECISIONS.md` the reasons.
+The image operations above are enabled only for the tested Apple Development signing path on Apple silicon, macOS 27.0.1 build 26A434, team `293A48LC7B`. Attachment requires a matching single-file format and an unencrypted, single-volume APFS or unformatted layout. Other builds retain read-only discovery. External lifecycle operations, repair, erase, partitioning, APFS changes and encryption are withheld. There is no privileged helper or public release.
 
-Generate the Xcode project with XcodeGen, then build the shared scheme. XcodeGen also generates `Festplattenwerkstatt-Info.plist`; both the project and the plist are git-ignored.
+## Build and test
+
+Use XcodeGen and the shared scheme. The generated project and Info.plist stay outside version control. Give each checkout its own build directory.
 
 ```sh
 xcodegen generate
-xcodebuild -scheme Festplattenwerkstatt -configuration Debug -derivedDataPath DerivedData build
+xcodebuild -scheme Festplattenwerkstatt -configuration Debug -derivedDataPath "$PWD/DerivedData" CODE_SIGNING_ALLOWED=NO build
 swift test -Xswiftc -warnings-as-errors -Xcc -Werror
+python3 scripts/test-hardware-check.py
 ```
 
-For Apple Development signing, pass your team's `DEVELOPMENT_TEAM` and `CODE_SIGN_IDENTITY="Apple Development"`. Use the [fixture harness](fixtures/VERBS.md) for the disposable-image integration test. A Debug app launched with `FPW_FIXTURE` set to the absolute fixture path uses that inventory for visual comparison.
+For a locally signed build replace `CODE_SIGNING_ALLOWED=NO` with `CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=293A48LC7B CODE_SIGN_IDENTITY="Apple Development"` if the matching identity is available. Debug and Release configurations use the same signing and build checks. A Debug app launched with `FPW_FIXTURE` set to the absolute golden fixture path displays its recorded inventory.
 
-The development qualification build on macOS 27.0.1 (26A434) can exercise the narrow image workflow. Launch the signed Debug executable with `FPW_LOCAL_QUALIFICATION=1`. Create a new APFS ASIF, use **Inspect Image**, then **Attach Read-Only…** and **Verify APFS Container…**. Attachment explicitly leaves all volumes unmounted. The release configuration opens the read-only browser and image inspector. The development flag has no effect there.
-
-See the [qualification matrix](docs/QUALIFICATION.md) for tested and pending paths and the [distribution procedure](docs/DISTRIBUTION.md) for local packaging with release credentials.
+See the [fixture and live test commands](fixtures/VERBS.md), [decision log](docs/DECISIONS.md), [hardware procedure](docs/HARDWARE.md) and [distribution procedure](docs/DISTRIBUTION.md).
