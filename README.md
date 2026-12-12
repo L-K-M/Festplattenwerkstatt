@@ -14,7 +14,14 @@ A native macOS storage browser and disk image utility under development. [PLAN.m
 
 For USB drives, the inspector distinguishes the whole device, partition size and usable filesystem space. The USB product, port and serial suffix can help identify a device. To check a test drive from Terminal, run `scripts/hardware-check.py --inspect diskN` with its current whole-device identifier. See the [hardware procedure](docs/HARDWARE.md) for the additional requirements for destructive tests.
 
-The image operations above are enabled only for the tested Apple Development signing path on Apple silicon, macOS 27.0.1 build 26A434, team `293A48LC7B`. Attachment requires a matching single-file format and an unencrypted, single-volume APFS or unformatted layout. Other builds retain read-only discovery. External lifecycle operations, repair, erase, partitioning, APFS changes and encryption are withheld. There is no privileged helper or public release.
+The image operations above require an Apple Development build signed for team `293A48LC7B`, running on Apple silicon without elevation. The tested accounts depend on the exact macOS build.
+
+| macOS | Build | Signed image operations |
+| --- | --- | --- |
+| 27.0.1 | 26A434 | Administrator and standard account |
+| 27.2.1 | 26B131 | Administrator account |
+
+Attachment requires a matching single-file format and an unencrypted, single-volume APFS or unformatted layout. Other builds retain read-only discovery. External lifecycle operations, repair, erase, partitioning, APFS changes and encryption are withheld. There is no privileged helper or public release.
 
 ## Build and test
 
