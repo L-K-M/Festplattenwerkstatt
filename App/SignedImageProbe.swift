@@ -62,9 +62,33 @@ enum SignedImageProbe {
                 try FileManager.default.removeItem(at: converted)
             }
             do {
-                let attach = try ImageAttachmentPlan.prepare(source: url, inspection: inspection, capability: capability)
+                let mounted = filesystem == .apfs
+                let attach = try ImageAttachmentPlan.prepare(source: url, inspection: inspection, capability: capability,
+                                                             mountReadOnly: mounted)
                 try await executor.submit(attach)
-                _ = try await finish(executor, attach.id)
+                let attached = try await finish(executor, attach.id)
+                guard attached.observation?.volumeMounted == mounted else { throw Failure.mismatch }
+                if mounted {
+                    let busy = try await executor.prepareUnmount(attachmentJob: attach.id)
+                    let fd = Darwin.open(busy.mountPoint, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC)
+                    guard fd >= 0 else { throw Failure.unavailable }
+                    do {
+                        defer { close(fd) }
+                        try await executor.submit(busy)
+                        let rejected = try await finish(executor, busy.id, expected: .busy)
+                        guard rejected.observation?.volumeMounted == true else { throw Failure.mismatch }
+                    }
+                    let staleMount = try await executor.prepareUnmount(attachmentJob: attach.id)
+                    let unmount = try await executor.prepareUnmount(attachmentJob: attach.id)
+                    try await executor.submit(unmount)
+                    let observed = try await finish(executor, unmount.id)
+                    guard observed.observation?.volumeMounted == false,
+                          try await executor.submit(unmount).phase == .completed else { throw Failure.mismatch }
+                    do {
+                        try await executor.submit(staleMount)
+                        throw Failure.mismatch
+                    } catch ReadError.unavailable {}
+                }
                 let eject = try await executor.prepareEject(attachmentJob: attach.id)
                 guard eject.attachment.format == format else { throw Failure.mismatch }
                 let stale = try await executor.prepareEject(attachmentJob: attach.id)

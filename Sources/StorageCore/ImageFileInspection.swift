@@ -39,7 +39,7 @@ public struct ImageFileInspection: Sendable {
     }
 }
 
-struct FileVersion: Equatable, Sendable {
+struct FileVersion: Codable, Equatable, Sendable {
     let identity: FileIdentity
     let size: Int64
     let modificationSeconds: Int

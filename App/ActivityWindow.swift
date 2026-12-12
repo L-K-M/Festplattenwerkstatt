@@ -100,6 +100,17 @@ final class JobStore {
         await updateActivity(from: executor)
     }
 
+    func prepareUnmount(_ attachment: UUID) async throws -> ImageUnmountPlan {
+        guard let executor = await startup?.value else { throw ReadError.unavailable }
+        return try await executor.prepareUnmount(attachmentJob: attachment)
+    }
+
+    func submit(_ plan: ImageUnmountPlan, name: String) async throws {
+        guard let executor = await startup?.value else { throw ReadError.unavailable }
+        try await executor.submit(plan)
+        targets[plan.id] = (name as NSString).lastPathComponent
+    }
+
     func prepareEject(_ attachment: UUID) async throws -> ImageEjectPlan {
         guard let executor = await startup?.value else { throw ReadError.unavailable }
         return try await executor.prepareEject(attachmentJob: attachment)
@@ -254,6 +265,9 @@ struct ImageJobSummary: View {
                 if let removed = observed.removed {
                     Text(removed ? "Image removal confirmed." : "The disk image is still attached.")
                 }
+                if let mounted = observed.volumeMounted, record.verb == .unmount || record.phase != .completed {
+                    Text(mounted ? "The volume is mounted." : "The volume is unmounted.")
+                }
                 if observed.mountsUnchanged == true { Text("All checked volumes remain unmounted.") }
                 if let bytes = observed.logicalBytes { LabeledContent("Logical Size", value: DisplayBytes.exact(bytes)) }
                 if let size = observed.fileLength { LabeledContent("File Length", value: DisplayBytes.exact(UInt64(max(0, size)))) }
@@ -275,7 +289,9 @@ struct ImageJobSummary: View {
             switch record.verb {
             case .convertImage: "RAW copy saved and inspected."
             case .eject: "Disk image ejected."
-            case .attachReadOnly: "Image attached read-only with no mounted volumes."
+            case .attachReadOnly:
+                record.observation?.volumeMounted == true ? "Image attached with its APFS volume mounted read-only." : "Image attached read-only with no mounted volumes."
+            case .unmount: "Volume unmounted. The disk image is still attached."
             case .verifyAPFSContainer: "The APFS checker reported a clean container."
             default: "Image saved and inspected."
             }
@@ -283,7 +299,8 @@ struct ImageJobSummary: View {
         case .destinationChanged: "The destination changed. Choose it again."
         case .destinationExists: "A file already exists there. Choose a different name."
         case .noSpace: "The destination is out of space. Choose another disk."
-        case .denied: "The destination denied access. Choose a writable local folder."
+        case .denied:
+            record.verb == .unmount ? "macOS denied the unmount request. Check the volume in Disks." : "The destination denied access. Choose a writable local folder."
         case .stageFailed: "The private staging folder could not be prepared."
         case .toolFailed: "The image tool did not complete successfully."
         case .outputMismatch: "The observed image did not match the plan."
@@ -310,6 +327,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
         switch verb {
         case .convertImage: "Converting"
         case .eject: "Ejecting"
+        case .unmount: "Unmounting"
         case .attachReadOnly: "Attaching"
         case .verifyAPFSContainer: "Verifying"
         default: "Creating"
@@ -326,6 +344,7 @@ private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     switch verb {
     case .convertImage: "Convert to RAW"
     case .eject: "Eject Disk Image"
+    case .unmount: "Unmount Volume"
     case .attachReadOnly: "Attach Read-Only Image"
     case .verifyAPFSContainer: "Verify APFS Container"
     default: "Create Disk Image"

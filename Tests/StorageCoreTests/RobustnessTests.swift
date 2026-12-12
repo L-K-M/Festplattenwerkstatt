@@ -112,7 +112,7 @@ struct RobustnessTests {
             #expect(capability.status(for: .eject, target: .externalMedia) == .untested)
             #expect(capability.status(for: .eject, target: .startupDisk) == .unsupported)
             for target in [TargetType.localRAW, .localASIF] {
-                for verb in [StorageVerb.eject, .attachReadOnly, .verifyAPFSContainer] {
+                for verb in [StorageVerb.eject, .attachReadOnly, .verifyAPFSContainer, .mount, .unmount] {
                     #expect(capability.status(for: verb, target: target) == .qualified)
                 }
                 #expect(capability.status(for: .attachWritable, target: target) == .untested)
@@ -120,7 +120,12 @@ struct RobustnessTests {
             #expect(capability.status(for: .convertImage, target: .localRAW) == .untested)
         }
         for access in [AccessPath.distributionStandard, .distributionAdministrator, .shellAdministrator, .shellStandard] {
-            #expect(!CapabilityContext(build: "26A434", access: access).canCreate(.asif, filesystem: .apfs))
+            let path = CapabilityContext(build: "26A434", access: access)
+            #expect(!path.canCreate(.asif, filesystem: .apfs))
+            for verb in [StorageVerb.mount, .unmount] {
+                #expect(path.status(for: verb, target: .localASIF) != .qualified)
+                #expect(path.status(for: verb, target: .localRAW) != .qualified)
+            }
         }
     }
 }

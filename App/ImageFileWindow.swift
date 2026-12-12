@@ -13,6 +13,7 @@ struct ImageFileWindow: View {
     let browser: BrowserStore
     @Environment(\.openWindow) private var openWindow
     @State private var plan: ImageAttachmentPlan?
+    @State private var mountReadOnly = false
     @State private var job: UUID?
     @State private var submittingAttachment = false
     @State private var issue = false
@@ -101,6 +102,14 @@ struct ImageFileWindow: View {
                         .id(id)
                 } else {
                     if let record, record.phase != .completed { ImageJobSummary(record: record) }
+                    if canMount {
+                        Toggle("Mount APFS Volume Read-Only", isOn: $mountReadOnly)
+                            .disabled(!readyToAttach)
+                            .help("Mount without opening a Finder window")
+                    } else if readyToAttach, inspection.observation?.metadata.partitions.last?.content == "Apple_APFS_Volume" {
+                        Text("To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.")
+                            .font(.callout).foregroundStyle(.secondary)
+                    }
                     HStack {
                         Button("Attach Read-Only…") { prepare() }
                             .disabled(!readyToAttach)
@@ -153,7 +162,13 @@ struct ImageFileWindow: View {
                 Text("Attach Read-Only Image").font(.title2.weight(.semibold))
                 Text(plan.source.path).textSelection(.enabled)
                 LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
-                Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
+                if plan.mountReadOnly, let name = plan.volumeName {
+                    LabeledContent("Volume Name", value: name)
+                    Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
+                }
                 HStack {
                     Spacer()
                     Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
@@ -318,6 +333,13 @@ struct ImageFileWindow: View {
         }
     }
 
+    private var canMount: Bool {
+        guard let image = inspection.observation, let format = ImageFormat.singleFile(at: url),
+              jobs.capabilities.status(for: .mount, target: format.target) == .qualified,
+              jobs.capabilities.status(for: .unmount, target: format.target) == .qualified else { return false }
+        return jobs.records.contains { $0.created(image) }
+    }
+
     private var canAttach: Bool {
         jobs.capabilities.status(for: .attachReadOnly, target: ImageFormat.singleFile(at: url)?.target ?? .otherImage) == .qualified
     }
@@ -325,7 +347,9 @@ struct ImageFileWindow: View {
     private func prepare() {
         guard let observation = inspection.observation else { return }
         do {
-            plan = try ImageAttachmentPlan.prepare(source: url, inspection: observation, capability: jobs.capabilities)
+            guard readyToAttach else { return }
+            plan = try ImageAttachmentPlan.prepare(source: url, inspection: observation, capability: jobs.capabilities,
+                                                   mountReadOnly: canMount && mountReadOnly)
             issue = false
         } catch { issue = true }
     }

@@ -32,8 +32,15 @@ struct DiskActions: View {
                             }
                             if filesystem {
                                 unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
-                                unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
-                                unavailable("Unmount", reason: "Unmount needs a qualified lifecycle path for this volume.")
+                                if managed {
+                                    if node.detail.value?.mounted != true {
+                                        unavailable("Mount", reason: "Eject the image and choose read-only mounting when you attach it again.")
+                                    }
+                                } else if node.detail.value?.mounted == true {
+                                    unavailable("Unmount", reason: "Unmount is available for read-only APFS images mounted here. Use Disk Utility for other volumes.")
+                                } else {
+                                    unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
+                                }
                                 unavailable("Repair Volume", reason: "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.")
                                 if node.container != nil {
                                     unavailable("Rename APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")

@@ -28,6 +28,9 @@ struct LiveCreationTests {
         #expect(inspected.metadata.encrypted == false)
         #expect(inspected.metadata.partitions.contains { $0.name == draft.volumeName })
 
+        #expect(job.created(inspected))
+        let mount = try ImageAttachmentPlan.prepare(source: path, inspection: inspected,
+                                                    capability: capability, mountReadOnly: true)
         let occupied = root.appending(path: "Occupied.img")
         let witness = Data("existing output".utf8)
         try witness.write(to: occupied)
@@ -58,11 +61,18 @@ struct LiveCreationTests {
         #expect(verified.publicationRecovery == nil)
         #expect(try await ImageFileInspection.read(path).identity == inspected.identity)
 
+        // A matching path and identical metadata without the original
+        // publication version cannot authorize mounting.
+        await #expect(throws: ReadError.unavailable) { try await resumed.submit(mount) }
         let stale = try ImageCreationPlan.convertToRAW(source: path, inspection: inspected,
                                                        destination: root.appending(path: "Stale.img"), capability: capability)
         let original = output.appending(path: "Original.asif")
         try FileManager.default.moveItem(at: path, to: original)
         try witness.write(to: path)
+        try await executor.submit(mount)
+        let refusedMount = try await terminal(id: mount.id, from: &stream)
+        #expect(refusedMount.phase == .failed && refusedMount.result == .destinationChanged)
+        #expect(refusedMount.toolExit == nil && refusedMount.observation == nil)
         try await executor.submit(stale)
         let rejected = try await terminal(id: stale.id, from: &stream)
         #expect(rejected.phase == .failed && rejected.result == .destinationChanged)

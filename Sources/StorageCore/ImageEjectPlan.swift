@@ -10,6 +10,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
     public let registryID: UInt64
     public let logicalBytes: UInt64
     public let hasAPFS: Bool
+    public internal(set) var mountedVolume: DiskID?
     // Attachments journaled before RAW support were exclusively ASIF.
     private let imageFormat: ImageFormat?
     public var format: ImageFormat { imageFormat ?? .asif }
@@ -39,6 +40,7 @@ public struct ManagedImage: Codable, Sendable, Equatable {
         self.logicalBytes = logicalBytes
         self.hasAPFS = hasAPFS
         self.imageFormat = format
+        self.mountedVolume = attachment.mounts.keys.first
     }
 
     private static var bootSession: UUID? {

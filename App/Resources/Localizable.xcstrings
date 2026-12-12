@@ -901,6 +901,16 @@
         }
       }
     },
+    "Eject the image and choose read-only mounting when you attach it again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Image auswerfen und beim erneuten Einbinden die schreibgeschützte Aktivierung wählen."
+          }
+        }
+      }
+    },
     "Eject the source image and check for other open disk images before converting.": {
       "localizations": {
         "de": {
@@ -1191,6 +1201,16 @@
         }
       }
     },
+    "Image attached with its APFS volume mounted read-only.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Image eingebunden und APFS-Volume schreibgeschützt aktiviert."
+          }
+        }
+      }
+    },
     "Image creation needs qualification for this macOS build and app signing path.": {
       "localizations": {
         "de": {
@@ -1421,6 +1441,16 @@
         }
       }
     },
+    "Mount APFS Volume Read-Only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume schreibgeschützt aktivieren"
+          }
+        }
+      }
+    },
     "Mount Point": {
       "localizations": {
         "de": {
@@ -1447,6 +1477,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mount without opening a Finder window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren, ohne ein Finder-Fenster zu öffnen"
           }
         }
       }
@@ -1901,12 +1941,12 @@
         }
       }
     },
-    "Refresh the disk list and check Activity. The original read-only image must be attached with all volumes unmounted.": {
+    "Refresh the disk list and check Activity. The original image and its mount state must match the preview.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Aktualisiere die Liste und prüfe die Aktivität. Das ursprüngliche Image muss schreibgeschützt verbunden sein. Alle Volumes müssen deaktiviert sein."
+            "value": "Die Laufwerksliste aktualisieren und „Aktivität“ prüfen. Das ursprüngliche Image und sein Aktivierungszustand müssen der Vorschau entsprechen."
           }
         }
       }
@@ -2491,6 +2531,46 @@
         }
       }
     },
+    "The volume is mounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume ist aktiviert."
+          }
+        }
+      }
+    },
+    "The volume is unmounted.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume ist deaktiviert."
+          }
+        }
+      }
+    },
+    "The volume will become unavailable. The disk image will stay attached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume ist danach nicht mehr verfügbar. Das Image bleibt eingebunden."
+          }
+        }
+      }
+    },
+    "The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Volume wird schreibgeschützt aktiviert, ohne ein Finder-Fenster zu öffnen. Vor dem Überprüfen oder Auswerfen des Images das Volume deaktivieren."
+          }
+        }
+      }
+    },
     "This device’s capacity is outside the reported range.": {
       "localizations": {
         "de": {
@@ -2507,6 +2587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Image ist verbunden. Prüfe die Laufwerke vor einem erneuten Versuch."
+          }
+        }
+      }
+    },
+    "To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktivieren beim Einbinden ein hier erstelltes, unverändertes APFS-Image wählen. Der Erstellungsauftrag muss noch unter „Aktivität“ stehen."
           }
         }
       }
@@ -2591,12 +2681,62 @@
         }
       }
     },
+    "Unmount Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume deaktivieren"
+          }
+        }
+      }
+    },
+    "Unmount Volume…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume deaktivieren …"
+          }
+        }
+      }
+    },
+    "Unmount is available for read-only APFS images mounted here. Use Disk Utility for other volumes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier aktivierte, schreibgeschützte APFS-Images lassen sich hier deaktivieren. Für andere Volumes das Festplattendienstprogramm verwenden."
+          }
+        }
+      }
+    },
+    "Unmount the read-only volume before verifying or ejecting the image.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor dem Überprüfen oder Auswerfen des Images das schreibgeschützte Volume deaktivieren."
+          }
+        }
+      }
+    },
     "Unmounted": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Nicht eingebunden"
+          }
+        }
+      }
+    },
+    "Unmounting": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deaktivieren"
           }
         }
       }
@@ -2771,6 +2911,16 @@
         }
       }
     },
+    "Volume unmounted. The disk image is still attached.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume deaktiviert. Das Image ist weiterhin eingebunden."
+          }
+        }
+      }
+    },
     "Volumes": {
       "localizations": {
         "de": {
@@ -2807,6 +2957,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "macOS denied the unmount request. Check the volume in Disks.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "macOS hat das Deaktivieren verweigert. Das Volume unter „Laufwerke“ prüfen."
           }
         }
       }

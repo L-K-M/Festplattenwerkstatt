@@ -185,6 +185,7 @@ public struct ImageMetadata: Sendable {
 public struct ImageAttachment: Sendable, Equatable {
     public let path: String
     public let entities: [DiskID]
+    var mounts: [DiskID: String] = [:]
 
     public var whole: DiskID? {
         let candidates = entities.filter { $0.rawValue.dropFirst(4).allSatisfy(\.isNumber) }

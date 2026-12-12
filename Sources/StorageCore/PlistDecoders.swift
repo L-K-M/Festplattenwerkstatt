@@ -199,7 +199,16 @@ public enum PlistDecoder {
         try children("images", in: dictionary(data)).compactMap { row in
             guard let path = row["image-path"] as? String, path.hasPrefix("/") else { return nil }
             let entities = try devices(row)
-            return ImageAttachment(path: path, entities: entities)
+            var attachment = ImageAttachment(path: path, entities: entities)
+            for (disk, entity) in zip(entities, try children("system-entities", in: row)) {
+                if let raw = entity["mount-point"] {
+                    guard let point = raw as? String, point.hasPrefix("/"), !point.utf8.contains(0) else {
+                        throw ReadError.malformed
+                    }
+                    attachment.mounts[disk] = point
+                }
+            }
+            return attachment
         }
     }
 

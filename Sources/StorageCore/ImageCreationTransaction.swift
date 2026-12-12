@@ -174,6 +174,11 @@ struct ImageCreationTransaction: Sendable {
               unlinkat(parent, stageName, AT_REMOVEDIR) == 0 else {
             throw TransactionFailure(result: .publicationUncertain, observation: observation, unresolved: true)
         }
+        if plan.conversion == nil, plan.filesystem == .apfs, fstat(fd, &st) == 0,
+           FileIdentity(st) == id, st.st_nlink == 1, st.st_size == version.size,
+           st.st_mtimespec.tv_sec == version.modificationSeconds, st.st_mtimespec.tv_nsec == version.modificationNanos {
+            observation.createdVersion = FileVersion(st)
+        }
         return observation
     }
 

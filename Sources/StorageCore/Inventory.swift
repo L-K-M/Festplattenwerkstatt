@@ -172,7 +172,6 @@ public actor Inventory {
             node.detail = .lastKnown(detail, observedAt)
         } else {
             var detail = DiskDetail(disk: node.disk)
-            detail.volumeSpace = nil
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport

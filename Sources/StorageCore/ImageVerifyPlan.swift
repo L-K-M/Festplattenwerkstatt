@@ -65,13 +65,14 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
                               milliseconds: 120_000).run(inheriting: fd, as: child, lease: lease)
     }
 
-    private static func readScope(_ attachment: ManagedImage) async throws
+    static func readScope(_ attachment: ManagedImage, mounted: DiskID? = nil) async throws
     -> (container: DiskID, store: DiskID, volumes: Set<VolumeBinding>) {
         guard attachment.matchesRegistry else { throw TransactionFailure(result: .destinationChanged) }
         let records = try await ImageAttachmentPlan.attachments()
         let rows = records.filter { $0.path == attachment.alias }
         guard rows.count == 1, rows.first?.whole == attachment.disk,
               rows.first.map({ Set($0.entities) }) == attachment.entities,
+              rows.first.map({ Set($0.mounts.keys) }) == Set([mounted].compactMap { $0 }),
               MediaRegistry.registryID(for: attachment.disk) == attachment.registryID else {
             throw TransactionFailure(result: .destinationChanged)
         }
@@ -94,9 +95,21 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
             volumes.insert(VolumeBinding(disk: item.disk, uuid: uuid))
         }
         guard !volumes.isEmpty else { throw TransactionFailure(result: .outputMismatch) }
+        if let mounted {
+            guard volumes.count == 1, volumes.first?.disk == mounted,
+                  topology.nodes[mounted]?.roles == [], topology.nodes[mounted]?.volumeGroup == nil,
+                  attachment.entities == [attachment.disk, container.disk, store, mounted],
+                  partitions == [store] else { throw TransactionFailure(result: .destinationChanged) }
+        }
         for disk in attachment.entities.sorted() {
             let info = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
-            guard info.disk == disk, info.writable == false, info.mounted != true, info.mountPoint == nil,
+            if disk == mounted {
+                guard info.mounted == true, info.mountPoint == rows.first?.mounts[disk],
+                      info.volumeUUID == volumes.first?.uuid else { throw TransactionFailure(result: .destinationChanged) }
+            } else if info.mounted == true || info.mountPoint != nil {
+                throw TransactionFailure(result: .attachmentInUse)
+            }
+            guard info.disk == disk, info.writable == false,
                   info.transport == "Disk Image", info.internalMedia == false, info.systemImage == false,
                   disk != attachment.disk || info.size == attachment.logicalBytes else {
                 throw TransactionFailure(result: .attachmentInUse)

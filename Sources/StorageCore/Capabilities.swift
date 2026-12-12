@@ -87,6 +87,8 @@ public struct CapabilityContext: Sendable {
         if verb == .inspect { return build == "26A434" ? .qualified : .untested }
         if target == .startupDisk, verb != .snapshots { return .unsupported }
         guard build == "26A434" else { return .untested }
+        if (target == .localRAW || target == .localASIF), supportsImageJobs,
+           verb == .mount || verb == .unmount { return .qualified }
         if target == .localRAW, supportsImageJobs {
             switch verb {
             case .createImage, .attachReadOnly, .verifyAPFSContainer, .eject: return .qualified

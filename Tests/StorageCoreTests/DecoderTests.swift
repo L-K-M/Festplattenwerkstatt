@@ -91,6 +91,23 @@ struct DecoderTests {
         }
     }
 
+    @Test func mountPointsArePartOfTheAttachmentObservation() throws {
+        func decode(_ point: Any?) throws -> ImageAttachment {
+            var volume: [String: Any] = ["dev-entry": "/dev/disk41s1"]
+            volume["mount-point"] = point
+            let image: [String: Any] = ["image-path": "/dev/fd/80",
+                                       "system-entities": [["dev-entry": "/dev/disk40"], volume]]
+            let data = try PropertyListSerialization.data(fromPropertyList: ["images": [image]], format: .binary, options: 0)
+            return try #require(PlistDecoder.attachments(data).first)
+        }
+        let first = try decode("/Volumes/Test")
+        #expect(try first != decode(nil))
+        #expect(try first != decode("/Volumes/Test 1"))
+        #expect(first.mounts == [DiskID("disk41s1")!: "/Volumes/Test"])
+        #expect(throws: ReadError.malformed) { try decode(1) }
+        #expect(throws: ReadError.malformed) { try decode("relative") }
+    }
+
     @Test func diskToolRunsWithStructuredOutput() async throws {
         // Restrict this test to a usage error so the fast suite has no live media dependency.
         let result = await ToolSpec(.diskutil, ["fpw-invalid-test-verb"]).run()

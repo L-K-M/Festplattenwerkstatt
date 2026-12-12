@@ -110,6 +110,8 @@ public struct JobObservation: Codable, Sendable {
     public var attachedDisk: DiskID?
     public var mountsUnchanged: Bool?
     public var removed: Bool?
+    public var volumeMounted: Bool?
+    var createdVersion: FileVersion?
 }
 
 public struct JobRecord: Identifiable, Codable, Sendable {
@@ -134,6 +136,12 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     var hasToolLease: Bool?
     public var survivingTool: Bool?
     public var systemError: Int32?
+    var requestedMount: Bool?
+
+    public func created(_ image: ImageFileInspection) -> Bool {
+        verb == .createImage && phase == .completed && observation?.published == true
+            && observation?.createdVersion == image.version
+    }
 
     var hosts: Set<Int32> {
         var devices: Set<Int32> = [directoryIdentity.device]
@@ -202,7 +210,11 @@ public actor OperationExecutor {
             if state == .gone {
                 if confirmedGone.insert(record.id).inserted { changed = true }
             } else if confirmedGone.remove(record.id) != nil { changed = true }
-            let observed = state == .attached ? image : nil
+            var observed = state == .attached ? image : nil
+            if let volume = image.mountedVolume, let row = rows.first(where: { $0.whole == image.disk }),
+               row.mounts[volume] == nil {
+                observed?.mountedVolume = nil
+            }
             if managedImages[record.id] != observed {
                 managedImages[record.id] = observed
                 changed = true
@@ -249,6 +261,10 @@ public actor OperationExecutor {
                 // The mount state is observable even when the verdict was lost.
                 record.observation = JobObservation(attachedDisk: managed.disk, mountsUnchanged: true)
                 record.result = .checkerInconclusive
+            case .unmount:
+                guard let state = await ImageUnmountPlan.observe(managed) else { continue }
+                record.observation = state
+                record.result = .interrupted
             case .eject:
                 let state = await ImageEjectPlan.observeRemoval(of: managed)
                 guard state != .uncertain else { continue }
@@ -348,7 +364,33 @@ public actor OperationExecutor {
               capabilities.status(for: .attachReadOnly, target: plan.format.target) == .qualified else {
             throw DraftError.unqualifiedCombination
         }
+        if plan.mountReadOnly {
+            guard plan.hasAPFS, capabilities.status(for: .mount, target: plan.format.target) == .qualified,
+                  capabilities.status(for: .unmount, target: plan.format.target) == .qualified,
+                  records.values.contains(where: {
+                      $0.verb == .createImage && $0.phase == .completed && $0.observation?.published == true
+                          && $0.observation?.createdVersion == plan.version
+                  }) else { throw ReadError.unavailable }
+        }
         return try enqueue(.attach(plan), requested: plan.logicalBytes, expected: plan.logicalBytes)
+    }
+
+    public func prepareUnmount(attachmentJob: UUID) async throws -> ImageUnmountPlan {
+        guard let image = managedImages[attachmentJob], image.mountedVolume != nil,
+              capabilities.status(for: .unmount, target: image.format.target) == .qualified else {
+            throw ReadError.unavailable
+        }
+        return try await ImageUnmountPlan(attachment: image, job: attachmentJob)
+    }
+
+    @discardableResult
+    public func submit(_ plan: ImageUnmountPlan) throws -> JobRecord {
+        if let existing = records[plan.id] { return existing }
+        guard managedImages[plan.attachmentJob] == plan.attachment,
+              capabilities.status(for: .unmount, target: plan.attachment.format.target) == .qualified else {
+            throw ReadError.unavailable
+        }
+        return try enqueue(.unmount(plan), requested: plan.attachment.logicalBytes, expected: plan.attachment.logicalBytes)
     }
 
     public func prepareEject(attachmentJob: UUID) async throws -> ImageEjectPlan {
@@ -464,10 +506,52 @@ public actor OperationExecutor {
                 case let .attach(plan): await executeAttachment(plan)
                 case let .verify(plan): await executeVerify(plan)
                 case let .eject(plan): await executeEject(plan)
+                case let .unmount(plan): await executeUnmount(plan)
                 }
             }
         }
         pending = earlier
+    }
+
+    private func executeUnmount(_ plan: ImageUnmountPlan) async {
+        guard var record = records[plan.id] else { return }
+        defer { releaseResource(plan.attachment.source.device, after: plan.id) }
+        guard record.phase == .queued else { return }
+        var dispatched = false
+        do {
+            guard managedImages[plan.attachmentJob] == plan.attachment else {
+                throw TransactionFailure(result: .destinationChanged)
+            }
+            record.phase = .running
+            record.blockedBy = nil
+            record.managed = plan.attachment
+            try store(record)
+            let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated, reason: "Unmounting a disk image volume")
+            defer { ProcessInfo.processInfo.endActivity(assertion) }
+            let status = try await plan.dispatch()
+            dispatched = true
+            record.systemError = status
+            record.phase = .reconciling
+            try store(record)
+            record.observation = await ImageUnmountPlan.observe(plan.attachment)
+            let mounted = record.observation?.volumeMounted
+            if mounted == false && status == 0 {
+                record.phase = .completed
+                record.result = .verified
+            } else {
+                record.phase = record.observation == nil ? .unresolved : .failed
+                switch status {
+                case EBUSY: record.result = .busy
+                case EPERM, EACCES: record.result = .denied
+                default: record.result = .outputMismatch
+                }
+            }
+            await refreshAttachments()
+        } catch {
+            record.phase = dispatched ? .unresolved : .failed
+            record.result = (error as? TransactionFailure)?.result ?? .outputMismatch
+        }
+        finalize(record)
     }
 
     private func executeEject(_ plan: ImageEjectPlan) async {
@@ -581,12 +665,17 @@ public actor OperationExecutor {
             }
             let fd = try plan.openSource()
             defer { close(fd) }
+            if plan.mountReadOnly {
+                try ImageAttachmentPlan.requireDetached(plan.identity, path: plan.source.path,
+                                                        rows: await ImageAttachmentPlan.attachments(), managed: managedImages)
+            }
             let alias = try await plan.freshAlias(fd)
             guard reservedAliases.insert(alias).inserted else { throw ReadError.unavailable }
             defer { reservedAliases.remove(alias) }
             let lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
             record.hasToolLease = true
             record.phase = .running
+            record.requestedMount = plan.mountReadOnly
             try store(record)
             try plan.validate(fd)
             let assertion = ProcessInfo.processInfo.beginActivity(options: .userInitiated,
@@ -753,6 +842,7 @@ private enum PendingOperation {
     case attach(ImageAttachmentPlan)
     case verify(ImageVerifyPlan)
     case eject(ImageEjectPlan)
+    case unmount(ImageUnmountPlan)
 
     var id: UUID {
         switch self {
@@ -760,6 +850,7 @@ private enum PendingOperation {
         case let .attach(plan): plan.id
         case let .verify(plan): plan.id
         case let .eject(plan): plan.id
+        case let .unmount(plan): plan.id
         }
     }
 
@@ -769,6 +860,7 @@ private enum PendingOperation {
         case let .attach(plan): plan.identity
         case let .verify(plan): plan.attachment.source
         case let .eject(plan): plan.attachment.source
+        case let .unmount(plan): plan.attachment.source
         }
     }
 
@@ -797,6 +889,7 @@ private enum PendingOperation {
         case .attach: .attachReadOnly
         case .verify: .verifyAPFSContainer
         case .eject: .eject
+        case .unmount: .unmount
         }
     }
 }

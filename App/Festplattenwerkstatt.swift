@@ -93,9 +93,12 @@ struct StorageCommands: Commands {
             Button("Verify APFS Container…") { managedImage?.verify?() }
                 .keyboardShortcut("v", modifiers: [.command, .option])
                 .disabled(managedImage?.verify == nil)
-            Button("Eject Image…") { managedImage?.eject() }
+            Button("Unmount Volume…") { managedImage?.unmount?() }
+                .keyboardShortcut("u", modifiers: [.command, .option])
+                .disabled(managedImage?.unmount == nil)
+            Button("Eject Image…") { managedImage?.eject?() }
                 .keyboardShortcut("e", modifiers: [.command, .option])
-                .disabled(managedImage == nil)
+                .disabled(managedImage?.eject == nil)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Activity") { openWindow(id: "activity") }

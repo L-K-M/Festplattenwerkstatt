@@ -9,9 +9,11 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     public let format: ImageFormat
     let version: FileVersion
     let hasAPFS: Bool
+    public let mountReadOnly: Bool
+    public let volumeName: String?
 
     public static func prepare(source: URL, inspection: ImageFileInspection,
-                               capability: CapabilityContext) throws -> Self {
+                               capability: CapabilityContext, mountReadOnly: Bool = false) throws -> Self {
         guard capability.supportsImageJobs,
               let format = ImageFormat.singleFile(at: source),
               capability.status(for: .attachReadOnly, target: format.target) == .qualified,
@@ -23,8 +25,16 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         guard hasAPFS || inspection.metadata.matches(filesystem: .none, volumeName: nil) else {
             throw DraftError.unqualifiedCombination
         }
+        if mountReadOnly {
+            guard hasAPFS, inspection.identity.owner == getuid(),
+                  capability.status(for: .mount, target: format.target) == .qualified,
+                  capability.status(for: .unmount, target: format.target) == .qualified else {
+                throw DraftError.unqualifiedCombination
+            }
+        }
         return Self(id: UUID(), source: source, identity: inspection.identity, logicalBytes: bytes,
-                    format: format, version: inspection.version, hasAPFS: hasAPFS)
+                    format: format, version: inspection.version, hasAPFS: hasAPFS, mountReadOnly: mountReadOnly,
+                    volumeName: hasAPFS ? inspection.metadata.partitions.last?.name : nil)
     }
 
     func openSource() throws -> Int32 {
@@ -81,7 +91,8 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         guard let child else { throw ReadError.unavailable }
         let result = try await ImageFileInspection.metadata(from: fd, alias: Int32(child))
         guard result.format == format.rawValue, result.logicalBytes == logicalBytes,
-              result.encrypted == false else { throw ReadError.mismatchedIdentity }
+              result.encrypted == false,
+              result.matches(filesystem: hasAPFS ? .apfs : .none, volumeName: volumeName) else { throw ReadError.mismatchedIdentity }
         return Int32(child)
     }
 
@@ -90,8 +101,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     }
 
     func attach(_ fd: Int32, alias: Int32, lease: JobLease) async -> ToolResult {
-        await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
-                                  "--readOnly", "--mountPolicy", "noMount", "/dev/fd/\(alias)"],
+        let policy = mountReadOnly ? ["--nobrowse", "--mountPolicy", "forceMount"] : ["--mountPolicy", "noMount"]
+        return await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
+                                         "--readOnly"] + policy + ["/dev/fd/\(alias)"],
                        milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias, lease: lease)
     }
 
@@ -104,10 +116,12 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         let detail = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", whole.rawValue]).run().plist())
         observation.logicalBytes = detail.size
         observation.attachedDisk = detail.disk
+        observation.volumeMounted = !attached.mounts.isEmpty
         let typed = try? PlistDecoder.attachedDevices(tool.plist())
         guard tool.succeeded, detail.disk == whole, detail.size == logicalBytes, detail.transport == "Disk Image",
               detail.mountPoint == nil, detail.mounted != true, Set(attached.entities).count == attached.entities.count,
               detail.writable == false, detail.systemImage == false, detail.internalMedia == false,
+              attached.mounts.count == (mountReadOnly ? 1 : 0), attached.mounts[whole] == nil,
               Set(typed ?? []) == Set(attached.entities) else {
             throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
         }
@@ -116,7 +130,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
         for disk in attached.entities where disk != whole {
             let volume = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
-            guard volume.disk == disk, volume.mountPoint == nil, volume.mounted != true,
+            guard volume.disk == disk, volume.mountPoint == attached.mounts[disk],
+                  (volume.mounted == true) == (attached.mounts[disk] != nil),
+                  attached.mounts[disk] == nil || volume.name == volumeName,
                   volume.writable == false, volume.transport == "Disk Image",
                   volume.systemImage == false, volume.internalMedia == false else {
                 throw TransactionFailure(result: .outputMismatch, observation: observation, unresolved: true)
@@ -131,6 +147,9 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         let managed = try ManagedImage(source: identity, attachment: attached, logicalBytes: logicalBytes,
                                        hasAPFS: hasAPFS, format: format)
         guard managed.registryID == registry else { throw ReadError.mismatchedIdentity }
+        if mountReadOnly {
+            _ = try await ImageUnmountPlan(attachment: managed, job: id)
+        }
         return (observation, managed)
     }
 }

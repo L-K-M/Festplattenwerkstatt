@@ -3,7 +3,8 @@ import SwiftUI
 
 struct ManagedImageCommands {
     let verify: (@MainActor () -> Void)?
-    let eject: @MainActor () -> Void
+    let eject: (@MainActor () -> Void)?
+    let unmount: (@MainActor () -> Void)?
 }
 
 struct ManagedImageControl: View {
@@ -13,6 +14,7 @@ struct ManagedImageControl: View {
     let name: String
     @Environment(\.openWindow) private var openWindow
     @State private var verifyPlan: ImageVerifyPlan?
+    @State private var unmountPlan: ImageUnmountPlan?
     @State private var ejectPlan: ImageEjectPlan?
     @State private var preparing = false
     @State private var failed = false
@@ -21,14 +23,23 @@ struct ManagedImageControl: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
             HStack {
-                if image.hasAPFS {
-                    Button("Verify APFS Container…", action: verify)
-                        .help("Verify the unmounted container and its volumes")
+                if let volume = image.mountedVolume {
+                    Text(volume.rawValue)
+                    Button("Unmount Volume…", action: unmount)
+                } else {
+                    if image.hasAPFS {
+                        Button("Verify APFS Container…", action: verify)
+                            .help("Verify the unmounted container and its volumes")
+                    }
+                    Button("Eject Image…", action: eject)
                 }
-                Button("Eject Image…", action: eject)
                 if preparing { ProgressView().controlSize(.small) }
             }
             .disabled(preparing)
+            if image.mountedVolume != nil {
+                Text("Unmount the read-only volume before verifying or ejecting the image.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
             if let record = jobs.records.first(where: { $0.id == submitted }) {
                 HStack {
                     Text(phase(record.phase, verb: record.verb))
@@ -38,8 +49,35 @@ struct ManagedImageControl: View {
             }
         }
         .focusedSceneValue(\.managedImage, preparing ? nil : ManagedImageCommands(
-            verify: image.hasAPFS ? verify : nil, eject: eject
+            verify: image.hasAPFS && image.mountedVolume == nil ? verify : nil,
+            eject: image.mountedVolume == nil ? eject : nil,
+            unmount: image.mountedVolume == nil ? nil : unmount
         ))
+        .sheet(item: $unmountPlan) { plan in
+            VStack(alignment: .leading, spacing: 12) {
+                Text("Unmount Volume").font(.title2.weight(.semibold))
+                Text(name).textSelection(.enabled)
+                LabeledContent("Device Identifier", value: plan.volume.rawValue)
+                LabeledContent("Mount Point", value: plan.mountPoint)
+                Text("The volume will become unavailable. The disk image will stay attached.")
+                    .foregroundStyle(.secondary)
+                HStack {
+                    Spacer()
+                    Button("Cancel") { unmountPlan = nil }.keyboardShortcut(.cancelAction)
+                    Button("Unmount Volume") {
+                        unmountPlan = nil
+                        submitted = plan.id
+                        Task {
+                            do { try await jobs.submit(plan, name: name) }
+                            catch { failed = true }
+                        }
+                    }
+                    .keyboardShortcut(.defaultAction)
+                }
+            }
+            .padding(24)
+            .frame(width: 480)
+        }
         .sheet(item: $verifyPlan) { plan in
             VStack(alignment: .leading, spacing: 12) {
                 Text("Verify APFS Container").font(.title2.weight(.semibold))
@@ -96,12 +134,22 @@ struct ManagedImageControl: View {
         .alert("Disk Image Unavailable", isPresented: $failed) {
             Button("Done", role: .cancel) {}
         } message: {
-            Text("Refresh the disk list and check Activity. The original read-only image must be attached with all volumes unmounted.")
+            Text("Refresh the disk list and check Activity. The original image and its mount state must match the preview.")
+        }
+    }
+
+    private func unmount() {
+        guard !preparing, image.mountedVolume != nil, verifyPlan == nil, ejectPlan == nil, unmountPlan == nil else { return }
+        preparing = true
+        Task {
+            defer { preparing = false }
+            do { unmountPlan = try await jobs.prepareUnmount(attachment) }
+            catch { failed = true }
         }
     }
 
     private func verify() {
-        guard !preparing, verifyPlan == nil, ejectPlan == nil else { return }
+        guard !preparing, image.mountedVolume == nil, verifyPlan == nil, ejectPlan == nil, unmountPlan == nil else { return }
         preparing = true
         Task {
             defer { preparing = false }
@@ -111,7 +159,7 @@ struct ManagedImageControl: View {
     }
 
     private func eject() {
-        guard !preparing, verifyPlan == nil, ejectPlan == nil else { return }
+        guard !preparing, image.mountedVolume == nil, verifyPlan == nil, ejectPlan == nil, unmountPlan == nil else { return }
         preparing = true
         Task {
             defer { preparing = false }
