@@ -321,6 +321,16 @@
         }
       }
     },
+    "Check Interrupted Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Unterbrochene Aufträge prüfen"
+          }
+        }
+      }
+    },
     "Check access to the app’s Activity journal.": {
       "localizations": {
         "de": {
@@ -1471,6 +1481,16 @@
         }
       }
     },
+    "Opened From": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Geöffnet von"
+          }
+        }
+      }
+    },
     "Opened from a file descriptor": {
       "localizations": {
         "de": {
@@ -2257,6 +2277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das geprüfte Image entspricht nicht der Vorschau."
+          }
+        }
+      }
+    },
+    "The original tool is still running. Check again after it finishes.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das ursprüngliche Programm läuft noch. Prüfe erneut, sobald es beendet ist."
           }
         }
       }

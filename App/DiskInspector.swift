@@ -4,11 +4,13 @@ import SwiftUI
 struct DiskInspector: View {
     let node: DiskNode
     let snapshot: InventorySnapshot
+    let originalImage: URL?
     let select: (AttachmentID) -> Void
     let loadSnapshots: () async throws -> [VolumeSnapshot]
     @State private var snapshots: [VolumeSnapshot]?
     @State private var loadingSnapshots = false
     @State private var snapshotReadFailed = false
+    @State private var snapshotRequest: UUID?
 
     var body: some View {
         ScrollView {
@@ -71,7 +73,8 @@ struct DiskInspector: View {
                     }
                     if node.locked == true { field("Encryption", String(localized: "Locked")) }
                     if let attached = attachment {
-                        if !attached.path.hasPrefix("/dev/fd/") { field("Backing File", attached.path) }
+                        if let originalImage { field("Opened From", originalImage.path) }
+                        else if !attached.path.hasPrefix("/dev/fd/") { field("Backing File", attached.path) }
                         else { field("Attachment", String(localized: "Opened from a file descriptor")) }
                     }
                     if node.kind == .device, attachment == nil, node.detail.value?.transport != "Disk Image" {
@@ -90,6 +93,12 @@ struct DiskInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+        .onChange(of: node.mountRevision) {
+            snapshotRequest = nil
+            snapshots = nil
+            snapshotReadFailed = false
+            loadingSnapshots = false
+        }
     }
 
     @ViewBuilder
@@ -139,9 +148,13 @@ struct DiskInspector: View {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
                     snapshotReadFailed = false
+                    let request = UUID()
+                    snapshotRequest = request
                     Task {
-                        do { snapshots = try await loadSnapshots() }
-                        catch { snapshots = nil; snapshotReadFailed = true }
+                        let observation = try? await loadSnapshots()
+                        guard request == snapshotRequest else { return }
+                        snapshots = observation
+                        snapshotReadFailed = observation == nil
                         loadingSnapshots = false
                     }
                 }

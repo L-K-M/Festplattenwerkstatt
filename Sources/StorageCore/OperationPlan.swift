@@ -104,6 +104,8 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var toolOutputDiscarded: UInt64?
     var publicationRecovery: PublicationRecovery?
     var managed: ManagedImage?
+    var hasToolLease: Bool?
+    public var survivingTool: Bool?
     public var systemError: Int32?
 }
 
@@ -171,10 +173,51 @@ public actor OperationExecutor {
         if changed { publish() }
     }
 
+    public func reconcileInterruptions() async {
+        await refreshAttachments()
+        let interrupted = records.values.filter { $0.phase == .unresolved }
+        for var record in interrupted {
+            if record.hasToolLease == true {
+                do {
+                    _ = try JobLease(job: record.id, folder: journal.deletingLastPathComponent(), create: false)
+                } catch JournalError.unresolved {
+                    if record.survivingTool != true {
+                        record.survivingTool = true
+                        finalize(record)
+                    }
+                    continue
+                } catch { continue }
+                if record.survivingTool == true {
+                    record.survivingTool = false
+                    finalize(record)
+                }
+            }
+            guard let managed = record.managed else { continue }
+            switch record.verb {
+            case .verifyAPFSContainer:
+                guard record.hasToolLease == true, (try? await ImageVerifyPlan(attachment: managed)) != nil else { continue }
+                // The mount state is observable even when the verdict was lost.
+                record.observation = JobObservation(attachedDisk: managed.disk, mountsUnchanged: true)
+                record.result = .checkerInconclusive
+            case .eject:
+                let state = await ImageEjectPlan.observeRemoval(of: managed)
+                guard state != .uncertain else { continue }
+                record.observation = JobObservation(attachedDisk: managed.disk, removed: state == .gone)
+                record.result = .interrupted
+            default: continue
+            }
+            guard records[record.id]?.phase == .unresolved else { continue }
+            record.phase = .failed
+            finalize(record)
+        }
+        await reconcilePublishedImages()
+    }
+
     public func reconcilePublishedImages() async {
         let interrupted = records.values.filter { $0.phase == .unresolved && $0.publicationRecovery != nil }
         for var record in interrupted {
-            guard let probe = record.publicationRecovery, let observed = await probe.observe(),
+            guard record.survivingTool != true, let probe = record.publicationRecovery,
+                  let observed = await probe.observe(),
                   records[record.id]?.phase == .unresolved else { continue }
             record.phase = .completed
             record.result = .verified
@@ -312,7 +355,7 @@ public actor OperationExecutor {
     }
 
     private func isPrunable(_ record: JobRecord) -> Bool {
-        record.phase.finished && managedImages[record.id] == nil
+        record.phase.finished && managedImages[record.id] == nil && activeReservations[record.id] == nil
     }
 
     public func activity() -> (records: [JobRecord], canPrune: Bool, attachments: [UUID: ManagedImage]) {
@@ -331,6 +374,9 @@ public actor OperationExecutor {
         for id in removable { next[id] = nil }
         try Self.persist(Array(next.values), to: journal)
         records = next
+        for id in removable {
+            unlink(JobLease.file(for: id, in: journal.deletingLastPathComponent()).path)
+        }
         publish()
         return removable
     }
@@ -382,7 +428,7 @@ public actor OperationExecutor {
             record.systemError = status
             record.phase = .reconciling
             try store(record)
-            let state = await plan.observeRemoval()
+            let state = await ImageEjectPlan.observeRemoval(of: plan.attachment)
             record.observation = JobObservation(attachedDisk: plan.attachment.disk,
                                                 removed: state == .uncertain ? nil : state == .gone)
             if state == .gone {
@@ -413,6 +459,9 @@ public actor OperationExecutor {
             record.blockedBy = nil
             try store(record)
             try await plan.validate()
+            let lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
+            record.hasToolLease = true
+            record.managed = plan.attachment
             record.phase = .running
             try store(record)
             #if DEBUG
@@ -428,7 +477,7 @@ public actor OperationExecutor {
                                                                   reason: "Verifying an APFS container")
             defer { ProcessInfo.processInfo.endActivity(assertion) }
             dispatched = true
-            let tool = await plan.run(fd)
+            let tool = await plan.run(fd, lease: lease)
             record.toolExit = tool.exitCode
             record.toolSignal = tool.signal
             record.toolTimedOut = tool.timedOut
@@ -472,6 +521,8 @@ public actor OperationExecutor {
             let alias = try await plan.freshAlias(fd)
             guard reservedAliases.insert(alias).inserted else { throw ReadError.unavailable }
             defer { reservedAliases.remove(alias) }
+            let lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
+            record.hasToolLease = true
             record.phase = .running
             try store(record)
             try plan.validate(fd)
@@ -479,7 +530,7 @@ public actor OperationExecutor {
                                                                   reason: "Attaching a disk image")
             defer { ProcessInfo.processInfo.endActivity(assertion) }
             dispatched = true
-            let tool = await plan.attach(fd, alias: alias)
+            let tool = await plan.attach(fd, alias: alias, lease: lease)
             record.toolExit = tool.exitCode
             record.toolSignal = tool.signal
             record.toolTimedOut = tool.timedOut
@@ -522,7 +573,10 @@ public actor OperationExecutor {
             return
         }
         defer { transaction.closeDescriptors() }
+        let lease: JobLease
         do {
+            lease = try JobLease(job: plan.id, folder: journal.deletingLastPathComponent(), create: true)
+            record.hasToolLease = true
             record.phase = .running
             try store(record)
             try transaction.validateDispatch()
@@ -537,7 +591,7 @@ public actor OperationExecutor {
             options: [.userInitiated, .idleSystemSleepDisabled], reason: "Creating a disk image"
         )
         defer { ProcessInfo.processInfo.endActivity(assertion) }
-        let reply = await transaction.create().run()
+        let reply = await transaction.create().run(lease: lease)
         record.toolExit = reply.exitCode
         record.toolSignal = reply.signal
         record.toolTimedOut = reply.timedOut
@@ -577,6 +631,7 @@ public actor OperationExecutor {
         }
         activeReservations[id] = nil
         schedule()
+        publish()
     }
 
     private func finalize(_ record: JobRecord) {

@@ -5,6 +5,15 @@ import StorageCore
 final class AppDelegate: NSObject, NSApplicationDelegate {
     let jobs = JobStore()
 
+    func applicationDidFinishLaunching(_ notification: Notification) {
+        NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(didWake),
+                                                           name: NSWorkspace.didWakeNotification, object: nil)
+    }
+
+    @objc private func didWake() {
+        Task { await jobs.reconcile() }
+    }
+
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         guard jobs.hasStarted else { return .terminateNow }
         Task {

@@ -57,12 +57,12 @@ public struct ImageVerifyPlan: Sendable, Identifiable {
         return fd
     }
 
-    func run(_ fd: Int32) async -> ToolResult {
+    func run(_ fd: Int32, lease: JobLease) async -> ToolResult {
         // The Darwin descriptor path duplicates the open raw media handle.
         // The container is unmounted, and -n disallows repair.
         let child: Int32 = fd == 64 ? 65 : 64
         return await ToolSpec(.fsckAPFS, ["-n", "-W", "/dev/fd/\(child)"],
-                              milliseconds: 120_000).run(inheriting: fd, as: child)
+                              milliseconds: 120_000).run(inheriting: fd, as: child, lease: lease)
     }
 
     private static func readScope(_ attachment: ManagedImage) async throws

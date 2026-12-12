@@ -68,10 +68,10 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         try PlistDecoder.attachments(await ToolSpec(.hdiutil, ["info", "-plist"]).run().plist())
     }
 
-    func attach(_ fd: Int32, alias: Int32) async -> ToolResult {
+    func attach(_ fd: Int32, alias: Int32, lease: JobLease) async -> ToolResult {
         await ToolSpec(.diskutil, ["image", "--plist", "--stdinpassphrase", "attach",
                                   "--readOnly", "--mountPolicy", "noMount", "/dev/fd/\(alias)"],
-                       milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias)
+                       milliseconds: 30_000, interruptible: false).run(inheriting: fd, as: alias, lease: lease)
     }
 
     func observe(_ tool: ToolResult, alias: Int32) async throws -> (JobObservation, ManagedImage) {

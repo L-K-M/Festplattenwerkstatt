@@ -110,7 +110,7 @@ public struct ImageEjectPlan: Sendable, Identifiable {
         return fpw_eject_readonly_image(fd, attachment.logicalBytes)
     }
 
-    func observeRemoval() async -> ManagedImage.Presence {
+    static func observeRemoval(of attachment: ManagedImage) async -> ManagedImage.Presence {
         for attempt in 0..<6 {
             if attempt > 0 { try? await Task.sleep(for: .milliseconds(150)) }
             guard let rows = try? await ImageAttachmentPlan.attachments() else { return .uncertain }
@@ -119,7 +119,7 @@ public struct ImageEjectPlan: Sendable, Identifiable {
                 guard let data = try? await ToolSpec(.diskutil, ["list", "-plist"]).run().plist(),
                       let list = try? PlistDecoder.list(data),
                       list[attachment.disk] == nil, !rows.contains(where: { $0.path == attachment.alias }),
-                      devices.allSatisfy({ MediaRegistry.registryID(for: $0) != attachment.registry[$0] })
+                      attachment.entities.allSatisfy({ MediaRegistry.registryID(for: $0) != attachment.registry[$0] })
                 else { return .uncertain }
                 return .gone
             }

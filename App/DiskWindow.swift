@@ -19,7 +19,14 @@ struct DiskWindow: View {
         _selection = State(initialValue: initialSelection)
     }
 
-    private var snapshot: InventorySnapshot { browser.snapshot }
+    private var snapshot: InventorySnapshot {
+        var result = browser.snapshot
+        for (job, image) in jobs.attachments {
+            guard let name = jobs.targets[job], result.nodes[image.disk]?.id.registryEntry == image.registryID else { continue }
+            result.nodes[image.disk]?.name = name
+        }
+        return result
+    }
     private var selected: DiskNode? { selection.flatMap(snapshot.node) }
 
     private var managedSelection: (key: UUID, value: ManagedImage)? {
@@ -111,13 +118,15 @@ struct DiskWindow: View {
         } detail: {
             Group {
                 if let selected {
-                    DiskInspector(node: selected, snapshot: snapshot, select: { selection = $0 },
+                    DiskInspector(node: selected, snapshot: snapshot,
+                                  originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
+                                  select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) })
                         .id(selected.id)
                         .safeAreaInset(edge: .bottom) {
                             if let managed = managedSelection {
                                 ManagedImageControl(jobs: jobs, attachment: managed.key, image: managed.value,
-                                                    name: jobs.targets[managed.key] ?? managed.value.disk.rawValue)
+                                                    name: jobs.sourceURLs[managed.key]?.path ?? managed.value.disk.rawValue)
                                     .id(managed.key)
                                     .padding()
                                     .frame(maxWidth: .infinity, alignment: .leading)

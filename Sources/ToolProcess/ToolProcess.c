@@ -5,6 +5,9 @@
 #include <signal.h>
 #include <spawn.h>
 #include <string.h>
+#include <sys/disk.h>
+#include <sys/ioctl.h>
+#include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
@@ -37,7 +40,7 @@ static bool drain(int fd, uint8_t *retained, size_t limit, FPWOutput *output) {
 }
 
 FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interruptible,
-                          int inherited_fd, int child_fd, uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
+                          int inherited_fd, int child_fd, int lease_fd, uint8_t *out, size_t out_limit, uint8_t *err, size_t err_limit) {
     FPWToolResult result = {.exit_code = -1};
     int stdout_pipe[2] = {-1, -1}, stderr_pipe[2] = {-1, -1};
     posix_spawn_file_actions_t actions;
@@ -55,6 +58,13 @@ FPWToolResult fpw_run_tool(const char *const *argv, int deadline_ms, bool interr
         (result.error = posix_spawnattr_setpgroup(&attrs, 0)) ||
         (result.error = posix_spawnattr_setflags(&attrs, POSIX_SPAWN_SETPGROUP | POSIX_SPAWN_CLOEXEC_DEFAULT))) {
         goto destroy_attrs;
+    }
+    // Duplicate the lease before installing the tool's image alias. Never
+    // overwrite a source descriptor that is still needed by a file action.
+    if (lease_fd >= 0) {
+        int slot = 60;
+        while (slot == inherited_fd || slot == child_fd || slot == lease_fd) slot++;
+        if ((result.error = posix_spawn_file_actions_adddup2(&actions, lease_fd, slot))) goto destroy_attrs;
     }
     if (inherited_fd >= 0 &&
         (result.error = posix_spawn_file_actions_adddup2(&actions, inherited_fd, child_fd))) {
@@ -125,10 +135,6 @@ finish:
     if (stderr_pipe[0] != -1) close(stderr_pipe[0]);
     return result;
 }
-
-#include <sys/disk.h>
-#include <sys/ioctl.h>
-#include <sys/stat.h>
 
 // Only called with a checked, open whole-image block device. The kernel
 // refuses ejection when another device node on this anchor is still open.

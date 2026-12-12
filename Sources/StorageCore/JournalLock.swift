@@ -23,3 +23,34 @@ final class JournalLock: Sendable {
 
     deinit { close(descriptor) }
 }
+
+/// The tool inherits the same open file description. If the app dies, its
+/// successor can detect that the original tool still owns the reservation
+/// without guessing identity from a reusable PID.
+final class JobLease: Sendable {
+    let descriptor: Int32
+
+    static func file(for job: UUID, in folder: URL) -> URL {
+        folder.appending(path: "\(job.uuidString).lease")
+    }
+
+    init(job: UUID, folder: URL, create: Bool) throws {
+        let path = Self.file(for: job, in: folder)
+        let flags = O_RDWR | O_NOFOLLOW | O_CLOEXEC | (create ? O_CREAT | O_EXCL : 0)
+        let fd = Darwin.open(path.path, flags, 0o600)
+        guard fd >= 0 else { throw JournalError.invalid }
+        var info = stat()
+        guard fstat(fd, &info) == 0, info.st_mode & S_IFMT == S_IFREG, info.st_uid == getuid(),
+              info.st_nlink == 1, info.st_mode & 0o077 == 0 else {
+            close(fd)
+            throw JournalError.invalid
+        }
+        guard flock(fd, LOCK_EX | LOCK_NB) == 0 else {
+            close(fd)
+            throw JournalError.unresolved
+        }
+        descriptor = fd
+    }
+
+    deinit { close(descriptor) }
+}

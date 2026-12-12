@@ -131,6 +131,7 @@ public actor Inventory {
     }
 
     private func apply(_ event: MediaEvent, to node: inout DiskNode) {
+        if event.kind == .changed || node.detail.value?.mountPoint != event.mountPoint { node.mountRevision += 1 }
         if let name = event.name, !name.isEmpty { node.name = name }
         node.size = node.size ?? event.size
         if let old = node.detail.value {
@@ -217,6 +218,7 @@ public actor Inventory {
             if let old = snapshot.nodes[id] {
                 node = copy(node, with: old.id)
                 node.detail = old.detail
+                node.mountRevision = old.mountRevision
                 if let name = old.detail.value?.name, node.name == node.disk.rawValue { node.name = name }
             }
             if let name = events[id]?.name, !name.isEmpty { node.name = name }
@@ -252,9 +254,11 @@ public actor Inventory {
     public func snapshots(for id: AttachmentID) async throws -> [VolumeSnapshot] {
         guard let node = snapshot.node(id), node.kind == .volume, node.container != nil,
               node.locked == false, node.detail.value?.mounted == true else { throw ReadError.unavailable }
-        let epoch = eventRevision
         let data = try await read(ToolSpec(.diskutil, ["apfs", "listSnapshots", "-plist", id.disk.rawValue]))
-        guard eventRevision == epoch, snapshot.node(id)?.kind == .volume else { throw ReadError.mismatchedIdentity }
+        guard let current = snapshot.node(id), current.kind == .volume, current.locked == false,
+              current.mountRevision == node.mountRevision, current.detail.value?.mounted == true else {
+            throw ReadError.mismatchedIdentity
+        }
         return try PlistDecoder.snapshots(data)
     }
 
@@ -289,6 +293,9 @@ public actor Inventory {
             return
         }
         if let detail, detail.disk == id.disk {
+            if node.detail.value?.mountPoint != detail.mountPoint || node.detail.value?.mounted != detail.mounted {
+                node.mountRevision += 1
+            }
             node.detail = .observed(detail, Date())
             if let name = detail.name { node.name = name }
             node.size = node.size ?? detail.size

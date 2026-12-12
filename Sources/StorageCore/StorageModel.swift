@@ -83,6 +83,7 @@ public struct DiskNode: Identifiable, Sendable {
     public var reserve: UInt64?
     public var locked: Bool?
     public var detail: Fact<DiskDetail> = .pending
+    public internal(set) var mountRevision: UInt64 = 0
 
     public var disk: DiskID { id.disk }
 

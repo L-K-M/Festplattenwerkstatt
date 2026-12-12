@@ -48,15 +48,15 @@ public struct ToolSpec: Sendable {
         await run(inheriting: nil, as: nil)
     }
 
-    func run(inheriting source: Int32?, as child: Int32?) async -> ToolResult {
+    func run(inheriting source: Int32? = nil, as child: Int32? = nil, lease: JobLease? = nil) async -> ToolResult {
         await withCheckedContinuation { continuation in
             DispatchQueue.global(qos: .userInitiated).async {
-                continuation.resume(returning: runBlocking(source: source, child: child))
+                continuation.resume(returning: runBlocking(source: source, child: child, lease: lease))
             }
         }
     }
 
-    private func runBlocking(source: Int32?, child: Int32?) -> ToolResult {
+    private func runBlocking(source: Int32?, child: Int32?, lease: JobLease?) -> ToolResult {
         let strings = [tool.rawValue] + arguments
         let copies = strings.map { strdup($0) }
         defer { copies.forEach { free($0) } }
@@ -71,7 +71,7 @@ public struct ToolSpec: Sendable {
         var err = Data(count: 64 * 1024)
         let result = out.withUnsafeMutableBytes { outBuffer in
             err.withUnsafeMutableBytes { errBuffer in
-                fpw_run_tool(argv, deadlineMilliseconds, interruptible, source ?? -1, child ?? -1,
+                fpw_run_tool(argv, deadlineMilliseconds, interruptible, source ?? -1, child ?? -1, lease?.descriptor ?? -1,
                              outBuffer.bindMemory(to: UInt8.self).baseAddress, outBuffer.count,
                              errBuffer.bindMemory(to: UInt8.self).baseAddress, errBuffer.count)
             }

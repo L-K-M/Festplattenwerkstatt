@@ -8,6 +8,7 @@ final class JobStore {
     private(set) var records: [JobRecord] = []
     private(set) var attachments: [UUID: ManagedImage] = [:]
     private(set) var loaded = false
+    private(set) var sourceURLs: [UUID: URL] = [:]
     private(set) var journalUnavailable = false
     private(set) var canPruneFinished = false
     private(set) var targets: [UUID: String] = [:]
@@ -54,7 +55,7 @@ final class JobStore {
             }
             self.executor = executor
             await executor.refreshAttachments()
-            Task { await executor.reconcilePublishedImages() }
+            Task { await executor.reconcileInterruptions() }
             for await _ in await executor.updates() { await updateActivity(from: executor) }
         }
     }
@@ -84,7 +85,13 @@ final class JobStore {
         await updateActivity(from: executor)
         if records.contains(where: { $0.id == plan.id }) {
             targets[plan.id] = plan.source.lastPathComponent
+            sourceURLs[plan.id] = plan.source
         }
+    }
+
+    func reconcile() async {
+        guard let executor = await startup?.value else { return }
+        await executor.reconcileInterruptions()
     }
 
     func refreshAttachments() async {
@@ -125,7 +132,10 @@ final class JobStore {
     func pruneFinished() async throws {
         guard let executor else { return }
         let removed = try await executor.pruneFinished()
-        for id in removed { targets[id] = nil }
+        for id in removed {
+            targets[id] = nil
+            sourceURLs[id] = nil
+        }
         if !removed.isEmpty { await updateActivity(from: executor) }
     }
 }
@@ -188,6 +198,11 @@ struct ActivityWindow: View {
         }
         .frame(minWidth: 475, minHeight: 300)
         .toolbar {
+            if jobs.records.contains(where: { $0.phase == .unresolved }) {
+                Button("Check Interrupted Jobs", systemImage: "arrow.clockwise") {
+                    Task { await jobs.reconcile() }
+                }
+            }
             Button("Clear Finished Jobs", systemImage: "trash") {
                 Task {
                     do { try await jobs.pruneFinished() }
@@ -232,7 +247,9 @@ struct ImageJobSummary: View {
                 if let size = observed.fileLength { LabeledContent("File Length", value: DisplayBytes.exact(UInt64(max(0, size)))) }
                 if let size = observed.allocatedBytes { LabeledContent("Space on Disk", value: DisplayBytes.exact(UInt64(max(0, size)))) }
             }
-            if record.phase == .unresolved {
+            if record.survivingTool == true {
+                Text("The original tool is still running. Check again after it finishes.")
+            } else if record.phase == .unresolved {
                 Text(record.verb == .createImage ? "Check the destination and its hidden staging folder before retrying." : "Check the disk list for the image before retrying.")
                     .foregroundStyle(.secondary)
             }

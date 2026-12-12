@@ -101,10 +101,6 @@ struct ImageEditor: View {
                     if let record {
                         ImageJobSummary(record: record)
                             .frame(maxWidth: .infinity, alignment: .leading)
-                        if record.phase == .completed, let lastDestination {
-                            Button("Inspect Image") { openWindow(value: lastDestination) }
-                                .keyboardShortcut("i", modifiers: [.command, .shift])
-                        }
                     }
                     if draft.format == .asif {
                         Text("A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.")
@@ -115,6 +111,10 @@ struct ImageEditor: View {
                 .padding(4)
             }
             HStack {
+                if record?.phase == .completed, let lastDestination {
+                    Button("Inspect Image") { openWindow(value: lastDestination) }
+                        .keyboardShortcut("i", modifiers: [.command, .shift])
+                }
                 Spacer()
                 Button("Save…", action: save)
                     .keyboardShortcut(.defaultAction)
