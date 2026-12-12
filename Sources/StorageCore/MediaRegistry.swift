@@ -1,3 +1,4 @@
+import Foundation
 import IOKit
 
 internal enum MediaRegistry {
@@ -7,5 +8,31 @@ internal enum MediaRegistry {
         defer { IOObjectRelease(media) }
         var identity: UInt64 = 0
         return IORegistryEntryGetRegistryEntryID(media, &identity) == KERN_SUCCESS ? identity : nil
+    }
+
+    /// Stop at the first USB device. A hub farther up the chain can be
+    /// shared by several drives and cannot identify a particular medium.
+    static func usbBridge(for id: AttachmentID) -> (serial: String?, port: UInt32?)? {
+        guard let expected = id.registryEntry else { return nil }
+        var entry = IOServiceGetMatchingService(kIOMainPortDefault, IOBSDNameMatching(kIOMainPortDefault, 0, id.disk.rawValue))
+        guard entry != 0 else { return nil }
+        defer { IOObjectRelease(entry) }
+        var current: UInt64 = 0
+        guard IORegistryEntryGetRegistryEntryID(entry, &current) == KERN_SUCCESS, current == expected else { return nil }
+        for _ in 0..<32 {
+            if IOObjectConformsTo(entry, "IOUSBHostDevice") != 0 {
+                let serial = IORegistryEntryCreateCFProperty(entry, "USB Serial Number" as CFString,
+                                                              kCFAllocatorDefault, 0)?.takeRetainedValue() as? String
+                let port = IORegistryEntryCreateCFProperty(entry, "locationID" as CFString,
+                                                            kCFAllocatorDefault, 0)?.takeRetainedValue() as? UInt32
+                guard registryID(for: id.disk) == expected else { return nil }
+                return (serial?.trimmingCharacters(in: .whitespacesAndNewlines), port)
+            }
+            var parent: io_registry_entry_t = 0
+            guard IORegistryEntryGetParentEntry(entry, kIOServicePlane, &parent) == KERN_SUCCESS else { return nil }
+            IOObjectRelease(entry)
+            entry = parent
+        }
+        return nil
     }
 }

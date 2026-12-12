@@ -331,6 +331,9 @@ private struct DiskBranch: View {
             if let used = node.used { parts.append(String(localized: "\(DisplayBytes.short(used)) used")) }
         } else {
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
+            if node.kind == .device, let port = node.detail.value?.usbPort {
+                parts.append(String(format: "0x%08X", port))
+            }
             if node.kind == .device, let transport = node.detail.value?.transport, !snapshot.isDiskImage(node) {
                 parts.append(transport)
             }

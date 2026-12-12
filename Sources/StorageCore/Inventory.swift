@@ -307,7 +307,14 @@ public actor Inventory {
             guard let node = snapshot.node(id) else { continue }
             details[id] = Task {
                 let data = try? await read(ToolSpec(.diskutil, ["info", "-plist", id.disk.rawValue]))
-                let detail = data.flatMap { try? PlistDecoder.detail($0) }
+                var detail = data.flatMap { try? PlistDecoder.detail($0) }
+                if node.kind == .device, detail?.transport == "USB",
+                   let bridge = MediaRegistry.usbBridge(for: node.id) {
+                    detail?.usbPort = bridge.port
+                    if let serial = bridge.serial, !serial.isEmpty {
+                        detail?.bridgeSerialSuffix = String(serial.suffix(8))
+                    }
+                }
                 finishDetail(detail, id: node.id)
             }
         }

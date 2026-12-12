@@ -18,8 +18,11 @@ jobs:
           xcodebuild -version
           xcrun --sdk macosx26.5 --show-sdk-path
           brew install xcodegen
+      - run: python3 scripts/test-hardware-check.py
       - run: swift test --sdk "$(xcrun --sdk macosx26.5 --show-sdk-path)" -Xswiftc -warnings-as-errors -Xcc -Werror
       - run: |
           xcodegen generate
-          xcodebuild -scheme Festplattenwerkstatt -configuration Debug -sdk macosx26.5 \
-            -derivedDataPath "$RUNNER_TEMP/Festplattenwerkstatt" CODE_SIGNING_ALLOWED=NO build
+          for config in Debug Release; do
+            xcodebuild -scheme Festplattenwerkstatt -configuration "$config" -sdk macosx26.5 \
+              -derivedDataPath "$RUNNER_TEMP/Festplattenwerkstatt" CODE_SIGNING_ALLOWED=NO build
+          done

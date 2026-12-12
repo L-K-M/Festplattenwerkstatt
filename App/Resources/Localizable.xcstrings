@@ -2451,6 +2451,26 @@
         }
       }
     },
+    "USB Bridge Serial Suffix": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Endung der USB-Brückenseriennummer"
+          }
+        }
+      }
+    },
+    "USB Location": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB-Anschluss"
+          }
+        }
+      }
+    },
     "Unavailable": {
       "localizations": {
         "de": {

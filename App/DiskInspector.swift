@@ -62,6 +62,8 @@ struct DiskInspector: View {
                         }
                         if let location = detail.location { field("Location", location) }
                         if let serial = detail.serial { field("Serial Suffix", String(serial.suffix(8))) }
+                        if let bridge = detail.bridgeSerialSuffix { field("USB Bridge Serial Suffix", bridge) }
+                        if let port = detail.usbPort { field("USB Location", String(format: "0x%08X", port)) }
                         if let ejectable = detail.ejectable { field("Ejectable", yesNo(ejectable)) }
                         if let writable = detail.writable { field("Writable", yesNo(writable)) }
                         if detail.systemImage == true { field("System Image", yesNo(true)) }

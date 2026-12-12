@@ -135,6 +135,8 @@ public struct DiskDetail: Sendable {
     public var filesystem: String?
     public var location: String?
     public var serial: String?
+    public var bridgeSerialSuffix: String?
+    public var usbPort: UInt32?
     public var ejectable: Bool?
     public var writable: Bool?
     public var imagePath: String?
