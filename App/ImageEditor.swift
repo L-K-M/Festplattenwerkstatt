@@ -9,9 +9,8 @@ struct ImageEditor: View {
     @Environment(\.locale) private var locale
     @State private var draft = ImageDraft()
     @State private var issue: String?
-    @State private var active: UUID?
-    @State private var lastJob: UUID?
-    @State private var lastDestination: URL?
+    @State private var submitted: ImageCreationPlan?
+    @State private var submitting = false
     @State private var chosen: ImageCreationPlan?
     @State private var panelOpen = false
     @State private var window: NSWindow?
@@ -68,16 +67,19 @@ struct ImageEditor: View {
                         }
                         Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
                             Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
-                            Text("Raw Image").tag(ImageFormat.raw).disabled(!jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem))
-                            Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
+                            if jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem) {
+                                Text("Raw Image").tag(ImageFormat.raw)
+                            }
                         }
+                        .disabled(!createQualified)
                         .help(draft.format == .asif ? "Apple Sparse Image (ASIF)" : "Raw Image")
                         Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
                             Text("APFS").tag(ImageFilesystem.apfs)
-                            Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)
-                            Text("MS-DOS").tag(ImageFilesystem.fat).disabled(true)
-                            Text("None").tag(ImageFilesystem.none).disabled(!jobs.capabilities.canCreate(draft.format, filesystem: .none))
+                            if jobs.capabilities.canCreate(draft.format, filesystem: .none) {
+                                Text("None").tag(ImageFilesystem.none)
+                            }
                         }
+                        .disabled(!createQualified)
                         if draft.filesystem == .none {
                             Text("The image will contain an unformatted disk with no mountable volume.")
                                 .font(.callout).foregroundStyle(.secondary)
@@ -94,7 +96,7 @@ struct ImageEditor: View {
                         }
                     }
                     .formStyle(.columns)
-                    .disabled(active != nil)
+                    .disabled(creating)
                     if let record {
                         ImageJobSummary(record: record)
                             .frame(maxWidth: .infinity, alignment: .leading)
@@ -112,14 +114,14 @@ struct ImageEditor: View {
                 .padding(4)
             }
             HStack {
-                if record?.phase == .completed, let lastDestination {
-                    Button("Inspect Image") { openWindow(value: lastDestination) }
+                if record?.phase == .completed, let submitted {
+                    Button("Inspect Image") { openWindow(value: submitted.destination) }
                         .keyboardShortcut("i", modifiers: [.command, .shift])
                 }
                 Spacer()
                 Button("Save…", action: save)
                     .keyboardShortcut(.defaultAction)
-                    .disabled(panelOpen || active != nil || !canSave)
+                    .disabled(panelOpen || chosen != nil || creating || !canSave)
             }
         }
         .padding(24)
@@ -127,38 +129,26 @@ struct ImageEditor: View {
         .background(WindowReference { window = $0 })
         .defaultFocus($field, .size)
         .task { jobs.start() }
-        .onChange(of: record?.phase) { previous, current in
-            if previous != nil, current == nil {
-                lastJob = nil
-                lastDestination = nil
-            }
-            if let current, current.active { return }
-            if previous == nil, current == nil { return }
-            if active != nil {
-                active = nil
-                restoreFocus(.size)
-            }
+        .onChange(of: creating) { _, running in
+            if !running { restoreFocus(.size) }
         }
         .sheet(item: $chosen, onDismiss: { restoreFocus(.size) }) { plan in
             CreateImagePreview(plan: plan) {
                 chosen = nil
             } create: {
+                guard !creating else { return }
                 chosen = nil
-                lastJob = plan.id
-                lastDestination = plan.destination
-                active = plan.id
+                // The prior job disappears from this view before the next
+                // record arrives. Keep the new plan across that gap.
+                submitting = true
+                submitted = plan
                 Task {
+                    defer { submitting = false }
                     do {
                         try await jobs.submit(plan)
-                        if record == nil {
-                            active = nil
-                            lastJob = nil
-                            lastDestination = nil
-                            restoreFocus(.size)
-                        }
                     } catch {
+                        submitted = nil
                         issue = String(localized: "The job could not be saved. Check Activity and choose a writable destination.")
-                        active = nil
                         restoreFocus(.size)
                     }
                 }
@@ -167,9 +157,11 @@ struct ImageEditor: View {
     }
 
     private var record: JobRecord? {
-        guard let id = active ?? lastJob else { return nil }
-        return jobs.records.first { $0.id == id }
+        guard let submitted else { return nil }
+        return jobs.records.first { $0.id == submitted.id }
     }
+
+    private var creating: Bool { submitting || record?.phase.active == true }
 
     private var createQualified: Bool {
         jobs.capabilities.canCreate(draft.format, filesystem: draft.filesystem)
@@ -213,6 +205,7 @@ struct ImageEditor: View {
     }
 
     private func setFormat(_ format: ImageFormat) {
+        guard jobs.capabilities.canCreate(format, filesystem: draft.filesystem) else { return }
         let previous = field
         do {
             try draft.commitSize(locale: locale)
@@ -227,6 +220,7 @@ struct ImageEditor: View {
     }
 
     private func setFilesystem(_ filesystem: ImageFilesystem) {
+        guard jobs.capabilities.canCreate(draft.format, filesystem: filesystem) else { return }
         let previous = field
         draft.filesystem = filesystem
         restoreFocus(previous == .volumeName && filesystem == .none ? .size : previous)
@@ -246,7 +240,7 @@ struct ImageEditor: View {
     }
 
     private func save() {
-        guard canSave, active == nil, !panelOpen, let window else { return }
+        guard canSave, !creating, chosen == nil, !panelOpen, let window else { return }
         let previous = field ?? .size
         do { try draft.commitSize(locale: locale) }
         catch { showSizeIssue(); return }
