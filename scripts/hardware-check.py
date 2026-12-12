@@ -37,7 +37,7 @@ def load_allowlist(path):
                 and type(row["capacity"]) is int and row["capacity"] > 0
                 and all(type(row[k]) is str and row[k].strip() for k in ("model", "serial", "bridge")),
                 "invalid hardware tuple")
-    require(len({row["serial"] for row in rows}) == len(rows), "duplicate serial in allowlist")
+    require(len({row["serial"].casefold() for row in rows}) == len(rows), "duplicate serial in allowlist")
     return rows
 
 
@@ -57,20 +57,31 @@ def registry():
             require(disk not in result, "ambiguous registry ownership")
             result[disk] = (drive["IORegistryEntryID"], traits.get("Serial Number", "").strip(),
                             traits.get("Product Name", "").strip())
+    return result, usb_bridges(read(IOREG, "-a", "-l", "-r", "-c", "IOUSBHostDevice"), result)
+
+
+def usb_bridges(roots, entries):
+    # ioreg -r can return just the outer hub. Carry the nearest endpoint
+    # down each branch, including through multiple levels of USB hubs.
     bridges = {}
-    for usb in read(IOREG, "-a", "-l", "-r", "-c", "IOUSBHostDevice"):
-        # Walk upward from each disk by visiting only the nearest USB device.
-        stack = [usb]
-        while stack:
-            node = stack.pop()
-            if node is not usb and node.get("IOObjectClass") == "IOUSBHostDevice":
-                continue
-            if node.get("Whole") is True and node.get("IOObjectClass") == "IOMedia":
-                key = node["BSD Name"]
-                bridge = f"USB:{usb['idVendor']:04x}:{usb['idProduct']:04x}"
-                require(bridges.setdefault(key, bridge) == bridge, "ambiguous USB bridge")
-            stack.extend(node.get("IORegistryEntryChildren", []))
-    return result, bridges
+    stack = [(node, None) for node in roots]
+    while stack:
+        node, endpoint = stack.pop()
+        if node.get("IOObjectClass") == "IOUSBHostDevice":
+            endpoint = node
+        if node.get("Whole") is True and node.get("IOObjectClass") == "IOMedia":
+            key = node["BSD Name"]
+            require(key in entries and type(node.get("IORegistryEntryID")) is int
+                    and node["IORegistryEntryID"] == entries[key][0], "USB media changed during discovery")
+            require(endpoint is not None and endpoint.get("bDeviceClass") != 9,
+                    "unresolved USB storage endpoint")
+            vendor, product = endpoint.get("idVendor"), endpoint.get("idProduct")
+            require(all(type(code) is int and 0 < code <= 65535 for code in (vendor, product)),
+                    "invalid USB vendor or product")
+            require(key not in bridges, "ambiguous USB bridge")
+            bridges[key] = f"USB:{vendor:04x}:{product:04x}"
+        stack.extend((child, endpoint) for child in node.get("IORegistryEntryChildren", []))
+    return bridges
 
 
 def validate_tuple(disk, info, entries, bridges, allowlist):
@@ -79,8 +90,11 @@ def validate_tuple(disk, info, entries, bridges, allowlist):
             and info["SystemImage"] is False and info["RAIDMaster"] is False and info["RAIDSlice"] is False
             and info["Writable"] is True, "protected or unresolved device")
     entry, serial, model = entries[disk]
-    require(type(entry) is int and entry > 0 and serial and model, "unresolved drive serial, model or generation")
-    require(sum(peer[1] == serial for peer in entries.values()) == 1, "serial is duplicated")
+    require(type(entry) is int and entry > 0 and model, "unresolved model or generation")
+    require(serial, "missing drive serial. A USB endpoint serial alone cannot qualify a destructive test.")
+    require(sum(peer[1].casefold() == serial.casefold() for peer in entries.values()) == 1, "serial is duplicated")
+    reported = info.get("DeviceSerialNumber")
+    require(reported is None or reported.strip() == serial, "drive serial observations disagree")
     require(type(info["TotalSize"]) is int and info["TotalSize"] > 0, "invalid capacity")
     require(info["BusProtocol"] == "USB" and disk in bridges, "unqualified bridge")
     candidate = {"model": model, "serial": serial, "capacity": info["TotalSize"], "bridge": bridges[disk]}
@@ -93,8 +107,22 @@ def check_scope(disk, layout, root, containers):
     require(len(drives) == 1, "unresolved whole disk")
     children = {disk} | {item["DeviceIdentifier"] for item in drives[0].get("Partitions", [])}
     require(len(children) == 1 + len(drives[0].get("Partitions", [])), "duplicate partition")
-    startup = {item["DeviceIdentifier"] for item in root["APFSPhysicalStores"]}
+    require(all(re.fullmatch(re.escape(disk) + r"s[0-9]+", part) for part in children - {disk}),
+            "unexpected partition parent")
+    # diskutil info / uses APFSPhysicalStore. apfs list uses DeviceIdentifier.
+    startup = set()
+    for item in root["APFSPhysicalStores"]:
+        keys = {item[k] for k in ("APFSPhysicalStore", "DeviceIdentifier") if k in item}
+        require(len(keys) == 1, "ambiguous startup backing store")
+        store = keys.pop()
+        require(re.fullmatch(r"disk[0-9]+(?:s[0-9]+)*", store) and store not in startup
+                and not store.startswith(disk + "s"), "invalid or protected startup store")
+        startup.add(store)
     require(startup and children.isdisjoint(startup), "startup backing store")
+    system = [c for c in containers if c["ContainerReference"] == root["APFSContainerReference"]]
+    require(len(system) == 1 and len(system[0]["PhysicalStores"]) == len(startup)
+            and {p["DeviceIdentifier"] for p in system[0]["PhysicalStores"]} == startup,
+            "startup container observations disagree")
     seen = set()
     scope = set(children)
     for container in containers:
@@ -120,23 +148,50 @@ def check_scope(disk, layout, root, containers):
     return scope
 
 
-def observe(disk, allowlist):
+def inspect_device(disk):
     require(re.fullmatch(r"disk[0-9]+", disk), "expected a whole device identifier")
     listing = read(DISK, "list", "-plist", "external", "physical")
     require(listing["WholeDisks"].count(disk) == 1, "not an external physical disk")
     entries, bridges = registry()
-    identifier = validate_tuple(disk, read(DISK, "info", "-plist", disk), entries, bridges, allowlist)
+    info = read(DISK, "info", "-plist", disk)
     scope = check_scope(disk, listing, read(DISK, "info", "-plist", "/"),
                         read(DISK, "apfs", "list", "-plist")["Containers"])
-    return identifier, scope
+    require(info["DeviceIdentifier"] == disk and info["BusProtocol"] == "USB"
+            and info["WholeDisk"] is True and info["Internal"] is False
+            and info["VirtualOrPhysical"] == "Physical" and info["SystemImage"] is False
+            and disk in bridges, "unresolved external USB disk")
+    return info, entries, bridges, scope
+
+
+def observe(disk, allowlist):
+    info, entries, bridges, scope = inspect_device(disk)
+    return validate_tuple(disk, info, entries, bridges, allowlist), scope
+
+
+def summary(disk):
+    info, entries, bridges, scope = inspect_device(disk)
+    identity, serial, model = entries[disk]
+    unique = bool(serial) and sum(peer[1].casefold() == serial.casefold() for peer in entries.values()) == 1
+    return identity, model, serial, unique, bridges[disk], info["TotalSize"], scope
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device")
-    parser.add_argument("allowlist", type=Path)
+    parser.add_argument("allowlist", type=Path, nargs="?")
+    parser.add_argument("--inspect", action="store_true", help="show USB identity availability without enrollment")
     args = parser.parse_args()
     require(os.getuid() != 0, "run preflight without elevation")
+    if args.inspect:
+        require(args.allowlist is None, "use either --inspect or a local allowlist")
+        first = summary(args.device)
+        require(first == summary(args.device), "attachment or scope changed")
+        _, model, _, unique, bridge, size, scope = first
+        print(f"{ascii(model)}  {size} bytes  {bridge}  {len(scope)} storage objects")
+        print("A unique drive serial is visible." if unique else "A unique drive serial is unavailable.")
+        print("Inspection only. No device was enrolled.")
+        return
+    require(args.allowlist is not None, "supply an allowlist or use --inspect")
     rows = load_allowlist(args.allowlist)
     first = observe(args.device, rows)
     require(load_allowlist(args.allowlist) == rows and observe(args.device, rows) == first,
