@@ -3,10 +3,13 @@
 | Fixture | Environment | Structured sources |
 | --- | --- | --- |
 | [two-volume-asif.plist](two-volume-asif.plist) | 2026-12-08, macOS 27.0.1 build 26A434, arm64, administrator account without elevation, disposable user-owned ASIF | `diskutil image --plist create blank --size 50000000000 --format ASIF --volumeName <name> --fs APFS <image>`, then `diskutil image --plist info <image>`, `diskutil image --plist attach --mountPolicy autoMount <image>`, `hdiutil info -plist`, `diskutil list -plist`, `diskutil apfs list -plist` and `diskutil info -plist <node>`. |
+| [usb-fat32.plist](usb-fat32.plist) | 2026-12-12, macOS 27.0.1 build 26A434, arm64, administrator account without elevation, designated SanDisk USB flash drive | `diskutil info -plist <whole>` and `diskutil info -plist <partition>`. Both exited zero. Mounted MBR/FAT32, SMART unsupported and no storage serial. |
 
 The extra volume was created with `diskutil apfs addVolume <container> APFS <name> -quota 1000000000`. The observed quota was 1,000,001,536 bytes. The original volume was checked with `diskutil verifyVolume <volume>`. Exit status was zero and fresh structured reads showed the same mount point. The backing file was removed after `diskutil eject <image-device>` exited zero and attachment and inventory reads confirmed removal. The initial image length was 16,777,216 bytes, with 13,828,096 bytes allocated.
 
 Only the test image's graph is included. The generator replaces BSD identifiers and UUIDs, uses stable fixture volume names and a synthetic backing path, and removes host-specific metadata. The disk image itself is regenerated on demand.
+
+To record a new USB fixture on a designated test Mac, run `scripts/hardware-check.py --inspect diskN --record-fat32 /private/scratch/new.plist` with a new output path outside the test device. The recorder checks for one mounted FAT32 partition, validates the reported sizes, and repeats identity and scope inspection. It keeps the whole-device, partition and filesystem byte counts separate. The file has synthetic device names, a synthetic label and mount point, and no registry ID, UUID, serial or host path. Check the result before committing it. Recording does not enroll hardware or enable operations. The checked-in fixture is enough to run the offline tests.
 
 Run the local exit test on the reference Mac with a writable private scratch directory.
 
@@ -58,5 +61,7 @@ Run under each account with read and execute access to the verified probe and a 
 | Inspect | `diskutil image --plist --stdinpassphrase info /dev/fd/<inherited>` with closed stdin. Verify the file version and path identity again. |
 | Convert | `diskutil image --plist --stdinpassphrase create from --format RAW /dev/fd/<source> <stage>`. Validate detached source, unchanged source version, exact capacity, layout and RAW file length. |
 | Attach | `diskutil image --plist --stdinpassphrase attach --readOnly --mountPolicy noMount /dev/fd/<inherited>`. Corroborate the device set with `hdiutil info -plist`, I/O Registry and device detail. |
+| Mount at attach | For unchanged single-volume APFS files with a matching creation record, replace `--mountPolicy noMount` with `--nobrowse --mountPolicy forceMount`. Still read-only. Check the one reported mount against the attachment, device, filesystem owner, source and local, read-only and no-browse flags. |
+| Unmount Volume | Pin the checked mount at preview with `O_EVTONLY`, check scope and identity at dispatch and call `funmount(fd, 0)`. Expect EBUSY with an independent holder. Confirm still mounted, retry explicitly after closing the holder and verify the device remains attached without mounts. Refuse stale plans. |
 | Verify | `fsck_apfs -n -W /dev/fd/<raw-store>`. Check scope and unmounted state again after exit. |
 | Eject | SDK `DKIOCEJECT` on a verified open whole-image block handle. Expect busy with a holder, confirmed removal after explicit retry, and refusal of a stale confirmation on reattachment. |

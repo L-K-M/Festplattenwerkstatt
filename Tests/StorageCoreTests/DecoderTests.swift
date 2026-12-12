@@ -68,15 +68,26 @@ struct DecoderTests {
     }
 
     @Test func standaloneSpaceUsesFilesystemCapacityAndNeverDuplicatesAPFS() throws {
-        var row: [String: Any] = ["DeviceIdentifier": "disk80s1", "MountPoint": "/Volumes/Fixture",
-                                  "FilesystemType": "msdos", "FilesystemName": "MS-DOS FAT32",
-                                  "FreeSpace": 25_245_974_528, "VolumeSize": 30_766_284_800,
-                                  "Size": 30_783_045_632, "Removable": true]
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let fixture = try PlistDecoder.dictionary(Data(contentsOf: root.appending(path: "fixtures/usb-fat32.plist")))
+        let device = try #require(fixture["device"] as? [String: Any])
+        let whole = try PlistDecoder.detail(PropertyListSerialization.data(
+            fromPropertyList: device, format: .binary, options: 0))
+        #expect(whole.size == 30_784_094_208)
+        #expect(whole.transport == "USB")
+        #expect(whole.serial == nil)
+        #expect(whole.health == "Not Supported")
+        #expect(whole.volumeSpace == nil)
+        var row = try #require(fixture["partition"] as? [String: Any])
         func read() throws -> DiskDetail {
             try PlistDecoder.detail(PropertyListSerialization.data(fromPropertyList: row, format: .binary, options: 0))
         }
         let detail = try read()
         #expect(detail.removable == true)
+        #expect(detail.size == 30_783_045_632)
+        #expect(detail.offset == 1_048_576)
+        #expect(detail.volumeSpace?.free == 25_245_974_528)
         #expect(detail.volumeSpace?.used == 5_520_310_272)
         #expect(detail.volumeSpace?.total == 30_766_284_800)
         row["FreeSpace"] = 0

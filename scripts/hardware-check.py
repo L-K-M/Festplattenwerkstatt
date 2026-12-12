@@ -175,17 +175,58 @@ def summary(disk):
     return identity, model, serial, unique, bridges[disk], info["TotalSize"], scope
 
 
+def fat32_fixture(disk, first):
+    # Emit only known constants, validated byte counts and synthetic names.
+    # No raw plists, mount paths, volume names, UUIDs, serials or registry IDs.
+    _, _, _, unique, _, capacity, scope = first
+    partition = disk + "s1"
+    require(scope == {disk, partition}, "expected a single FAT32 partition")
+    info = read(DISK, "info", "-plist", disk)
+    part = read(DISK, "info", "-plist", partition)
+    require(info["Content"] == "FDisk_partition_scheme" and info["DeviceIdentifier"] == disk
+            and info["Removable"] is True and info["TotalSize"] == capacity
+            and info["SMARTStatus"] == "Not Supported"
+            and part["DeviceIdentifier"] == partition and part["ParentWholeDisk"] == disk
+            and part["Content"] == "Windows_FAT_32" and part["FilesystemType"] == "msdos"
+            and part["FilesystemName"] == "MS-DOS FAT32" and part["Removable"] is True
+            and part["BusProtocol"] == "USB" and part["Internal"] is False
+            and part["MountPoint"].startswith("/Volumes/"), "expected mounted removable USB FAT32 media")
+    sizes = {k: part[k] for k in ("PartitionMapPartitionOffset", "Size", "VolumeSize", "FreeSpace")}
+    require(all(type(v) is int and 0 <= v <= 2**63 - 1 for v in [capacity, *sizes.values()])
+            and sizes["PartitionMapPartitionOffset"] + sizes["Size"] <= capacity
+            and sizes["FreeSpace"] <= sizes["VolumeSize"] <= sizes["Size"], "invalid space observations")
+    return {
+        "provenance": {"build": subprocess.check_output(["/usr/bin/sw_vers", "-buildVersion"], text=True).strip(),
+                       "account": "administrator" if 80 in os.getgroups() else "standard",
+                       "elevated": False, "uniqueStorageSerial": unique,
+                       "commands": ["diskutil info -plist <whole>", "diskutil info -plist <partition>"],
+                       "exitCodes": [0, 0]},
+        "device": {"DeviceIdentifier": "disk80", "TotalSize": capacity, "Content": "FDisk_partition_scheme",
+                   "Internal": False, "BusProtocol": "USB", "Removable": True, "SMARTStatus": "Not Supported"},
+        "partition": dict(sizes, DeviceIdentifier="disk80s1", ParentWholeDisk="disk80", BusProtocol="USB",
+                          Internal=False, Removable=True, FilesystemName="MS-DOS FAT32", FilesystemType="msdos",
+                          Content="Windows_FAT_32", VolumeName="Fixture", MountPoint="/Volumes/Fixture")
+    }
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("device")
     parser.add_argument("allowlist", type=Path, nargs="?")
     parser.add_argument("--inspect", action="store_true", help="show USB identity availability without enrollment")
+    parser.add_argument("--record-fat32", type=Path, metavar="NEW_FILE",
+                        help="save anonymized mounted USB FAT32 observations with --inspect")
     args = parser.parse_args()
-    require(os.getuid() != 0, "run preflight without elevation")
+    require(args.record_fat32 is None or args.inspect, "recording requires --inspect")
+    require(os.getuid() == os.geteuid() != 0, "run preflight without elevation")
     if args.inspect:
         require(args.allowlist is None, "use either --inspect or a local allowlist")
         first = summary(args.device)
+        fixture = fat32_fixture(args.device, first) if args.record_fat32 else None
         require(first == summary(args.device), "attachment or scope changed")
+        if fixture:
+            with args.record_fat32.open("xb") as file:
+                plistlib.dump(fixture, file)
         _, model, _, unique, bridge, size, scope = first
         print(f"{ascii(model)}  {size} bytes  {bridge}  {len(scope)} storage objects")
         print("A unique drive serial is visible." if unique else "A unique drive serial is unavailable.")

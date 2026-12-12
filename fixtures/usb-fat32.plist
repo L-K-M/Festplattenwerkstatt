@@ -1,0 +1,75 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>device</key>
+	<dict>
+		<key>BusProtocol</key>
+		<string>USB</string>
+		<key>Content</key>
+		<string>FDisk_partition_scheme</string>
+		<key>DeviceIdentifier</key>
+		<string>disk80</string>
+		<key>Internal</key>
+		<false/>
+		<key>Removable</key>
+		<true/>
+		<key>SMARTStatus</key>
+		<string>Not Supported</string>
+		<key>TotalSize</key>
+		<integer>30784094208</integer>
+	</dict>
+	<key>partition</key>
+	<dict>
+		<key>BusProtocol</key>
+		<string>USB</string>
+		<key>Content</key>
+		<string>Windows_FAT_32</string>
+		<key>DeviceIdentifier</key>
+		<string>disk80s1</string>
+		<key>FilesystemName</key>
+		<string>MS-DOS FAT32</string>
+		<key>FilesystemType</key>
+		<string>msdos</string>
+		<key>FreeSpace</key>
+		<integer>25245974528</integer>
+		<key>Internal</key>
+		<false/>
+		<key>MountPoint</key>
+		<string>/Volumes/Fixture</string>
+		<key>ParentWholeDisk</key>
+		<string>disk80</string>
+		<key>PartitionMapPartitionOffset</key>
+		<integer>1048576</integer>
+		<key>Removable</key>
+		<true/>
+		<key>Size</key>
+		<integer>30783045632</integer>
+		<key>VolumeName</key>
+		<string>Fixture</string>
+		<key>VolumeSize</key>
+		<integer>30766284800</integer>
+	</dict>
+	<key>provenance</key>
+	<dict>
+		<key>account</key>
+		<string>administrator</string>
+		<key>build</key>
+		<string>26A434</string>
+		<key>commands</key>
+		<array>
+			<string>diskutil info -plist &lt;whole&gt;</string>
+			<string>diskutil info -plist &lt;partition&gt;</string>
+		</array>
+		<key>elevated</key>
+		<false/>
+		<key>exitCodes</key>
+		<array>
+			<integer>0</integer>
+			<integer>0</integer>
+		</array>
+		<key>uniqueStorageSerial</key>
+		<false/>
+	</dict>
+</dict>
+</plist>

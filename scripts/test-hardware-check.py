@@ -4,6 +4,7 @@ import plistlib
 import runpy
 import tempfile
 import unittest
+from unittest.mock import patch
 
 gate = runpy.run_path(str(Path(__file__).with_name("hardware-check.py")))
 
@@ -127,6 +128,28 @@ class HardwareGate(unittest.TestCase):
         self.entries["disk22"] = (195, "TEST", "Different")
         with self.assertRaisesRegex(ValueError, "duplicated"):
             self.validate()
+
+    def test_fat32_fixture_uses_only_nonidentifying_fields(self):
+        record = gate["fat32_fixture"]
+        first = (192, "secret", "", False, "USB:0001:0002", 65536, {"disk20", "disk20s1"})
+        info = dict(self.info, Content="FDisk_partition_scheme", Removable=True, SMARTStatus="Not Supported",
+                    DeviceSerialNumber="secret")
+        part = dict(self.partition, ParentWholeDisk="disk20", Content="Windows_FAT_32", FilesystemType="msdos",
+                    FilesystemName="MS-DOS FAT32", BusProtocol="USB", Internal=False, Removable=True,
+                    VolumeName="secret", MountPoint="/Volumes/secret", VolumeUUID="secret", Size=64512,
+                    PartitionMapPartitionOffset=1024, VolumeSize=64000, FreeSpace=32)
+        with patch.dict(record.__globals__, read=lambda *args: info if args[-1] == self.name else part), \
+                patch("subprocess.check_output", return_value="26A434"):
+            result = record(self.name, first)
+            self.assertNotIn(b"secret", plistlib.dumps(result))
+            self.assertNotIn(b"disk20", plistlib.dumps(result))
+            self.assertEqual(result["partition"]["FreeSpace"], 32)
+            part["FreeSpace"] = 64001
+            with self.assertRaises(ValueError):
+                record(self.name, first)
+            part.update(FreeSpace=0, ParentWholeDisk="disk21")
+            with self.assertRaises(ValueError):
+                record(self.name, first)
 
     def test_explicit_private_designation(self):
         with tempfile.TemporaryDirectory() as directory:
