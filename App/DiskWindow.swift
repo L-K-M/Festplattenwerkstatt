@@ -4,20 +4,28 @@ import SwiftUI
 
 struct DiskWindow: View {
     let browser: BrowserStore
+    let jobs: JobStore
     @State private var selection: AttachmentID?
     @State private var lastName: String?
     @State private var expanded: Set<AttachmentID> = []
     @State private var collapsedMatches: Set<AttachmentID> = []
     @State private var search = ""
+    @FocusState private var filtering: Bool
     @Environment(\.openWindow) private var openWindow
 
-    init(browser: BrowserStore, initialSelection: AttachmentID?) {
+    init(browser: BrowserStore, jobs: JobStore, initialSelection: AttachmentID?) {
         self.browser = browser
+        self.jobs = jobs
         _selection = State(initialValue: initialSelection)
     }
 
     private var snapshot: InventorySnapshot { browser.snapshot }
     private var selected: DiskNode? { selection.flatMap(snapshot.node) }
+
+    private var managedSelection: (key: UUID, value: ManagedImage)? {
+        guard let selected, let root = snapshot.ancestors(of: selected).first else { return nil }
+        return jobs.attachments.first { $0.value.disk == root.disk && $0.value.registryID == root.id.registryEntry }
+    }
 
     private var children: [DiskID: [DiskNode]] {
         Dictionary(grouping: snapshot.nodes.values.filter { $0.parent != nil }) { $0.parent! }
@@ -31,7 +39,9 @@ struct DiskWindow: View {
         var matches: Set<DiskID> = []
         for node in snapshot.nodes.values
         where snapshot.displayName(for: node).localizedCaseInsensitiveContains(query)
-            || node.disk.rawValue.localizedCaseInsensitiveContains(query) {
+            || node.disk.rawValue.localizedCaseInsensitiveContains(query)
+            || [node.detail.value?.mountPoint, node.detail.value?.filesystem, node.detail.value?.transport,
+                node.content].contains(where: { $0?.localizedCaseInsensitiveContains(query) == true }) {
             matches.formUnion(snapshot.ancestors(of: node).map(\.disk))
         }
         return matches
@@ -51,6 +61,8 @@ struct DiskWindow: View {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("Filter Disks", text: $search)
                         .textFieldStyle(.plain)
+                        .focused($filtering)
+                        .onExitCommand { search = ""; filtering = false }
                         .accessibilityIdentifier("disk-filter")
                     if !search.isEmpty {
                         Button("Clear Filter", systemImage: "xmark.circle.fill") { search = "" }
@@ -102,6 +114,16 @@ struct DiskWindow: View {
                     DiskInspector(node: selected, snapshot: snapshot, select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) })
                         .id(selected.id)
+                        .safeAreaInset(edge: .bottom) {
+                            if let managed = managedSelection {
+                                ManagedImageControl(jobs: jobs, attachment: managed.key, image: managed.value,
+                                                    name: jobs.targets[managed.key] ?? managed.value.disk.rawValue)
+                                    .id(managed.key)
+                                    .padding()
+                                    .frame(maxWidth: .infinity, alignment: .leading)
+                                    .background(.bar)
+                            }
+                        }
                 } else if selection != nil {
                     ContentUnavailableView("Disk Disconnected", systemImage: "externaldrive.badge.xmark",
                                            description: Text(lastName ?? selection?.disk.rawValue ?? ""))
@@ -128,18 +150,19 @@ struct DiskWindow: View {
             .navigationSubtitle(selection?.disk.rawValue ?? "")
         }
         .dropDestination(for: URL.self) { urls, _ in
-            guard let url = urls.first, url.isFileURL, url.pathExtension.lowercased() == "asif" else { return false }
-            openWindow(value: url)
+            let supported = urls.filter { $0.isFileURL && ImageFormat.singleFile(at: $0) != nil }
+            guard !supported.isEmpty else { return false }
+            for url in supported { openWindow(value: url) }
             return true
         }
         .onOpenURL { url in
-            guard url.isFileURL, url.pathExtension.lowercased() == "asif" else { return }
+            guard url.isFileURL, ImageFormat.singleFile(at: url) != nil else { return }
             openWindow(value: url)
         }
         .frame(minWidth: 650, minHeight: 420)
         .toolbar {
             ToolbarItemGroup {
-                DiskActions(node: selected, browser: browser)
+                DiskActions(node: selected, browser: browser, managed: managedSelection != nil)
                     .help("Show disk actions and their requirements")
                 if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
                 Menu("Add", systemImage: "plus") {
@@ -167,8 +190,13 @@ struct DiskWindow: View {
                 .help("Refresh the disk list")
             }
         }
-        .focusedSceneValue(\.refreshDisks, refresh)
+        .focusedSceneValue(\.diskWindow, DiskWindowCommands(
+            refresh: refresh, find: { filtering = true }, target: selected?.id
+        ))
+        .task { jobs.start() }
+        .task(id: snapshot.readAt) { await jobs.refreshAttachments() }
         .onChange(of: search) { collapsedMatches = [] }
+        .onChange(of: detailTargets, initial: true) { browser.details(detailTargets) }
         .onChange(of: snapshot.revision, initial: true) {
             if selection == nil, !snapshot.scanning, let root = snapshot.roots.first(where: { $0.kind == .device }) {
                 Task { @MainActor in
@@ -182,7 +210,6 @@ struct DiskWindow: View {
             guard let selected else { return }
             lastName = snapshot.displayName(for: selected)
             if visible == nil { expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id)) }
-            requestDetails()
         }
     }
 
@@ -199,15 +226,15 @@ struct DiskWindow: View {
 
     private func refresh() {
         browser.refresh()
-        requestDetails()
+        browser.details(detailTargets)
     }
 
-    private func requestDetails() {
-        guard let selected else { return }
+    private var detailTargets: [AttachmentID] {
+        guard let selected else { return [] }
         let path = snapshot.ancestors(of: selected)
         let root = path.first ?? selected
         let partitions = children[root.disk, default: []].filter { $0.kind == .partition }
-        browser.details(Array(Set(path.map(\.id) + partitions.map(\.id))))
+        return path.map(\.id) + partitions.filter { $0.id != selected.id }.map(\.id)
     }
 }
 

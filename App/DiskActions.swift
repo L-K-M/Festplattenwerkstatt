@@ -4,6 +4,7 @@ import SwiftUI
 struct DiskActions: View {
     let node: DiskNode?
     let browser: BrowserStore
+    let managed: Bool
     @State private var show = false
     @State private var readOptions = false
 
@@ -39,7 +40,9 @@ struct DiskActions: View {
                                 }
                                 unavailable("Erase Volume", reason: "Erase requires a qualified external target and format.")
                             } else if node.kind == .device {
-                                unavailable("Eject", reason: "Eject needs a qualified lifecycle path for this device.")
+                                if !managed {
+                                    unavailable("Eject", reason: "Eject needs a qualified lifecycle path for this device.")
+                                }
                                 unavailable("Verify Partition Map", reason: "Partition-map Verify needs a qualified checker and device scope.")
                                 unavailable("Erase Device", reason: "Erase requires a qualified external target and format.")
                                 unavailable("Partition Device", reason: "Partitioning needs a qualified device and format.")

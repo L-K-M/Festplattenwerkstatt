@@ -23,86 +23,96 @@ struct ImageEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
-            Form {
-                TextField("File Name", text: $draft.filename)
-                    .focused($field, equals: .filename)
-                    .onChange(of: draft.filename) { _, name in
-                        if !volumeNameEdited {
-                            let filename = name as NSString
-                            draft.volumeName = filename.pathExtension.lowercased() == draft.format.fileExtension
-                                ? filename.deletingPathExtension : name
-                        }
-                    }
-                TextField("Volume Name", text: Binding(
-                    get: { draft.volumeName },
-                    set: { draft.volumeName = $0; volumeNameEdited = true }
-                ))
-                .focused($field, equals: .volumeName)
-                LabeledContent("Size") {
-                    HStack {
-                        TextField("Size", text: $draft.sizeText)
-                            .labelsHidden()
-                            .focused($field, equals: .size)
-                            .accessibilityIdentifier("image-size")
-                            .monospacedDigit()
-                        Picker("Unit", selection: Binding(get: { draft.unit }, set: { changeUnit($0) })) {
-                            ForEach(ImageUnit.allCases, id: \.self) { unit in
-                                Text(unit.rawValue).tag(unit)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    Form {
+                        TextField("File Name", text: $draft.filename)
+                            .focused($field, equals: .filename)
+                            .onChange(of: draft.filename) { _, name in
+                                if !volumeNameEdited {
+                                    let filename = name as NSString
+                                    draft.volumeName = filename.pathExtension.lowercased() == draft.format.fileExtension
+                                        ? filename.deletingPathExtension : name
+                                }
+                            }
+                        TextField("Volume Name", text: Binding(
+                            get: { draft.volumeName },
+                            set: { draft.volumeName = $0; volumeNameEdited = true }
+                        ))
+                        .focused($field, equals: .volumeName)
+                        .disabled(draft.filesystem == .none)
+                        LabeledContent("Size") {
+                            HStack {
+                                TextField("Size", text: $draft.sizeText)
+                                    .labelsHidden()
+                                    .focused($field, equals: .size)
+                                    .accessibilityIdentifier("image-size")
+                                    .monospacedDigit()
+                                Picker("Unit", selection: Binding(get: { draft.unit }, set: { changeUnit($0) })) {
+                                    ForEach(ImageUnit.allCases, id: \.self) { unit in
+                                        Text(unit.rawValue).tag(unit)
+                                    }
+                                }
+                                .labelsHidden()
+                                .fixedSize()
+                                Menu("Size Presets") {
+                                    ForEach(ImageSizePreset.options) { preset in
+                                        Button(preset.label) { applyPreset(preset) }
+                                    }
+                                }
+                                .fixedSize()
                             }
                         }
-                        .labelsHidden()
-                        .fixedSize()
-                        Menu("Size Presets") {
-                            ForEach(ImageSizePreset.options) { preset in
-                                Button(preset.label) { applyPreset(preset) }
-                            }
+                        if let sizePreview {
+                            Text(sizePreview).font(.callout).foregroundStyle(.secondary).monospacedDigit()
                         }
-                        .fixedSize()
+                        Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
+                            Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
+                            Text("Raw Image").tag(ImageFormat.raw).disabled(!jobs.capabilities.canCreate(.raw, filesystem: draft.filesystem))
+                            Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
+                        }
+                        if draft.format == .sparseBundle {
+                            Text("Only Apple Sparse Image (ASIF) is qualified on this build.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        Picker("File System", selection: Binding(get: { draft.filesystem }, set: { setFilesystem($0) })) {
+                            Text("APFS").tag(ImageFilesystem.apfs)
+                            Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)
+                            Text("MS-DOS").tag(ImageFilesystem.fat).disabled(true)
+                            Text("None").tag(ImageFilesystem.none).disabled(!jobs.capabilities.canCreate(draft.format, filesystem: .none))
+                        }
+                        if draft.filesystem == .none {
+                            Text("The image will contain an unformatted disk with no mountable volume.")
+                                .font(.callout).foregroundStyle(.secondary)
+                        }
+                        if jobs.journalUnavailable {
+                            Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
+                        } else if let capabilityUnavailable {
+                            Text(capabilityUnavailable).foregroundStyle(.secondary)
+                        }
+                        if let issue {
+                            Label(issue, systemImage: "exclamationmark.circle")
+                                .foregroundStyle(.secondary)
+                                .accessibilityIdentifier("image-validation")
+                        }
+                    }
+                    .formStyle(.columns)
+                    .disabled(active != nil)
+                    if let record {
+                        ImageJobSummary(record: record)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        if record.phase == .completed, let lastDestination {
+                            Button("Inspect Image") { openWindow(value: lastDestination) }
+                                .keyboardShortcut("i", modifiers: [.command, .shift])
+                        }
+                    }
+                    if draft.format == .asif {
+                        Text("A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.")
+                            .foregroundStyle(.secondary)
                     }
                 }
-                if let sizePreview {
-                    Text(sizePreview).font(.callout).foregroundStyle(.secondary).monospacedDigit()
-                }
-                Picker("Image Format", selection: Binding(get: { draft.format }, set: { setFormat($0) })) {
-                    Text("Apple Sparse Image (ASIF)").tag(ImageFormat.asif)
-                    Text("Raw Image").tag(ImageFormat.raw).disabled(true)
-                    Text("Sparse Bundle").tag(ImageFormat.sparseBundle).disabled(true)
-                }
-                if draft.format != .asif {
-                    Text("Only Apple Sparse Image (ASIF) is qualified on this build.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                Picker("File System", selection: $draft.filesystem) {
-                    Text("APFS").tag(ImageFilesystem.apfs)
-                    Text("ExFAT").tag(ImageFilesystem.exfat).disabled(true)
-                    Text("MS-DOS").tag(ImageFilesystem.fat).disabled(true)
-                    Text("None").tag(ImageFilesystem.none).disabled(true)
-                }
-                if draft.filesystem != .apfs {
-                    Text("Only APFS is qualified on this build.")
-                        .font(.callout).foregroundStyle(.secondary)
-                }
-                if let capabilityUnavailable {
-                    Text(capabilityUnavailable).foregroundStyle(.secondary)
-                }
-                if let issue {
-                    Label(issue, systemImage: "exclamationmark.circle")
-                        .foregroundStyle(.secondary)
-                        .accessibilityIdentifier("image-validation")
-                }
-            }
-            .formStyle(.columns)
-            .disabled(active != nil)
-            if let record {
-                ImageJobSummary(record: record)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                if record.phase == .completed, let lastDestination {
-                    Button("Inspect Image") { openWindow(value: lastDestination) }
-                }
-            }
-            if draft.format == .asif {
-                Text("A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.")
-                    .foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(4)
             }
             HStack {
                 Spacer()
@@ -112,7 +122,7 @@ struct ImageEditor: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 550, idealWidth: 610)
+        .frame(minWidth: 550, idealWidth: 610, minHeight: 325)
         .background(WindowReference { window = $0 })
         .defaultFocus($field, .size)
         .task { jobs.start() }
@@ -161,7 +171,7 @@ struct ImageEditor: View {
     }
 
     private var createQualified: Bool {
-        jobs.capabilities.status(for: .createImage, target: .localASIF) == .qualified
+        jobs.capabilities.canCreate(draft.format, filesystem: draft.filesystem)
     }
 
     private var capabilityUnavailable: String? {
@@ -172,7 +182,7 @@ struct ImageEditor: View {
     }
 
     private var canSave: Bool {
-        capabilityUnavailable == nil && draft.format == .asif && draft.filesystem == .apfs
+        capabilityUnavailable == nil && !jobs.journalUnavailable
     }
 
     private var sizePreview: String? {
@@ -207,8 +217,18 @@ struct ImageEditor: View {
             try draft.commitSize(locale: locale)
             issue = nil
         } catch { showSizeIssue() }
+        let name = draft.filename as NSString
+        if name.pathExtension.lowercased() == draft.format.fileExtension {
+            draft.filename = name.deletingPathExtension + "." + format.fileExtension
+        }
         draft.format = format
         if issue == nil { restoreFocus(previous) }
+    }
+
+    private func setFilesystem(_ filesystem: ImageFilesystem) {
+        let previous = field
+        draft.filesystem = filesystem
+        restoreFocus(previous == .volumeName && filesystem == .none ? .size : previous)
     }
 
     private func showSizeIssue() {
@@ -231,12 +251,14 @@ struct ImageEditor: View {
         catch { showSizeIssue(); return }
         do { try draft.validateName() }
         catch {
-            issue = String(localized: "Enter a file name and an APFS volume name without slashes or control characters.")
-            restoreFocus(.filename)
+            issue = draft.validFilename
+                ? String(localized: "Enter an APFS volume name of up to 255 bytes without a leading dash, slash or control character.")
+                : String(localized: "Enter a file name without slashes or control characters.")
+            restoreFocus(draft.validFilename ? .volumeName : .filename)
             return
         }
         guard draft.alignedBytes >= 128_000_000 else {
-            issue = String(localized: "Enter at least 128 MB for this APFS image.")
+            issue = String(localized: "Enter at least 128 MB for this image.")
             restoreFocus(.size)
             return
         }
@@ -282,7 +304,7 @@ struct ImageEditor: View {
                 panelOpen = false
                 if let plan { chosen = plan }
                 else {
-                    issue = String(localized: "Choose a writable local folder and a file name ending in .asif.")
+                    issue = String(localized: "Choose a writable local folder and a new name with the selected extension.")
                     restoreFocus(previous)
                 }
             }
@@ -318,11 +340,14 @@ private struct CreateImagePreview: View {
             Text("Create Disk Image").font(.title2.weight(.semibold))
             Text(plan.destination.path).textSelection(.enabled)
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                GridRow { Text("Volume Name"); Text(plan.volumeName) }
+                if plan.filesystem != .none { GridRow { Text("Volume Name"); Text(plan.volumeName) } }
                 GridRow { Text("Requested Size"); Text(DisplayBytes.exact(plan.requestedBytes)) }
                 GridRow { Text("Logical Size"); Text(DisplayBytes.exact(plan.logicalBytes)) }
                 GridRow { Text("Format"); Text(plan.format.rawValue) }
-                GridRow { Text("File System"); Text(plan.filesystem.rawValue) }
+                GridRow {
+                    Text("File System")
+                    if plan.filesystem == .none { Text("None") } else { Text(plan.filesystem.rawValue) }
+                }
             }
             .monospacedDigit()
             Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)

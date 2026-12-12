@@ -4,7 +4,9 @@ import StorageCore
 import SwiftUI
 import UniformTypeIdentifiers
 
+#if !FPW_QUALIFICATION
 @main
+#endif
 struct Festplattenwerkstatt: App {
     @State private var browser = BrowserStore()
     @NSApplicationDelegateAdaptor(AppDelegate.self) private var delegate
@@ -12,24 +14,24 @@ struct Festplattenwerkstatt: App {
 
     var body: some Scene {
         WindowGroup("Disks", id: "disks") {
-            DiskWindow(browser: browser, initialSelection: nil)
+            DiskWindow(browser: browser, jobs: jobs, initialSelection: nil)
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
         .commands { StorageCommands() }
 
         WindowGroup("Disk", for: AttachmentID.self) { $target in
-            DiskWindow(browser: browser, initialSelection: target)
+            DiskWindow(browser: browser, jobs: jobs, initialSelection: target)
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
         WindowGroup("New Disk Image", id: "new-image") {
             ImageEditor(jobs: jobs)
         }
-        .defaultSize(width: 610, height: 400)
+        .defaultSize(width: 610, height: 460)
 
         WindowGroup("Disk Image", for: URL.self) { $url in
-            if let url { ImageFileWindow(url: url, jobs: jobs) }
+            if let url { ImageFileWindow(url: url, jobs: jobs, browser: browser) }
         }
         .defaultSize(width: 570, height: 510)
 
@@ -42,12 +44,22 @@ struct Festplattenwerkstatt: App {
     }
 }
 
+struct DiskWindowCommands {
+    let refresh: @MainActor () -> Void
+    let find: @MainActor () -> Void
+    let target: AttachmentID?
+}
+
 extension FocusedValues {
-    @Entry var refreshDisks: (@MainActor () -> Void)?
+    @Entry var diskWindow: DiskWindowCommands?
+    @Entry var managedImage: ManagedImageCommands?
+    @Entry var attachImage: AttachImageCommand?
 }
 
 struct StorageCommands: Commands {
-    @FocusedValue(\.refreshDisks) private var refreshDisks
+    @FocusedValue(\.diskWindow) private var diskWindow
+    @FocusedValue(\.managedImage) private var managedImage
+    @FocusedValue(\.attachImage) private var attachImage
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
@@ -59,9 +71,27 @@ struct StorageCommands: Commands {
             }.keyboardShortcut("o")
         }
         CommandMenu("Disk") {
-            Button("Refresh Disks") { refreshDisks?() }
+            Button("Open in New Window") {
+                if let target = diskWindow?.target { openWindow(value: target) }
+            }
+            .keyboardShortcut("o", modifiers: [.command, .shift])
+            .disabled(diskWindow?.target == nil)
+            Button("Filter Disks") { diskWindow?.find() }
+                .keyboardShortcut("f")
+                .disabled(diskWindow == nil)
+            Button("Refresh Disks") { diskWindow?.refresh() }
                 .keyboardShortcut("r")
-                .disabled(refreshDisks == nil)
+                .disabled(diskWindow == nil)
+            Divider()
+            Button("Attach Read-Only…") { attachImage?.perform() }
+                .keyboardShortcut("a", modifiers: [.command, .option])
+                .disabled(attachImage == nil)
+            Button("Verify APFS Container…") { managedImage?.verify?() }
+                .keyboardShortcut("v", modifiers: [.command, .option])
+                .disabled(managedImage?.verify == nil)
+            Button("Eject Image…") { managedImage?.eject() }
+                .keyboardShortcut("e", modifiers: [.command, .option])
+                .disabled(managedImage == nil)
         }
         CommandGroup(after: .windowArrangement) {
             Button("Activity") { openWindow(id: "activity") }
@@ -74,7 +104,7 @@ struct StorageCommands: Commands {
 func openImage(_ open: @escaping (URL) -> Void) {
     let panel = NSOpenPanel()
     panel.title = String(localized: "Open Disk Image")
-    if let type = UTType(filenameExtension: "asif") { panel.allowedContentTypes = [type] }
+    panel.allowedContentTypes = ["asif", "img"].compactMap { UTType(filenameExtension: $0) }
     #if DEBUG
     if let path = ProcessInfo.processInfo.environment["FPW_TEST_SAVE_DIRECTORY"] {
         panel.directoryURL = URL(fileURLWithPath: path, isDirectory: true)

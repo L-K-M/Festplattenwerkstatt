@@ -32,6 +32,10 @@ struct DiskInspector: View {
                             .accessibilityValue(DisplayBytes.short(size))
                     }
                 }
+                if case let .lastKnown(_, at) = node.detail {
+                    Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 if snapshot.incomplete {
                     Label("Some disk information is unavailable. Refresh to retry.", systemImage: "exclamationmark.circle")
                         .foregroundStyle(.secondary)
@@ -204,7 +208,7 @@ struct DiskInspector: View {
             }
             if let ceiling = capacity.ceiling, let free = capacity.free, ceiling > 0, free <= ceiling {
                 CapacityBar(used: ceiling - free, total: ceiling,
-                            caption: String(localized: "\(DisplayBytes.short(ceiling - free)) used, \(DisplayBytes.short(free)) free"))
+                            caption: String(localized: "\(DisplayBytes.short(ceiling - free)) of \(DisplayBytes.short(ceiling)) used"))
             }
             if let group = node.volumeGroup {
                 ForEach(snapshot.nodes.values.filter { $0.volumeGroup == group && $0.id != node.id }
@@ -232,7 +236,11 @@ struct DiskInspector: View {
                 Divider()
                 Text("Partitions").font(.headline).accessibilityAddTraits(.isHeader)
                 if let size = snapshot.ancestors(of: node).first?.size, size > 0,
-                   partitions.contains(where: { $0.detail.value?.offset != nil }) {
+                   partitions.allSatisfy({ part in
+                       guard case let .observed(detail, _) = part.detail, let offset = detail.offset,
+                             let length = part.size else { return false }
+                       return length > 0 && offset < size && length <= size - offset
+                   }) {
                     GeometryReader { proxy in
                         ForEach(partitions) { partition in
                             if let offset = partition.detail.value?.offset, let length = partition.size,
@@ -283,7 +291,9 @@ struct DiskInspector: View {
                                     .frame(width: 7, height: 7)
                                     .accessibilityHidden(true)
                                 VStack(alignment: .leading, spacing: 2) {
-                                    Button(partition.name) { select(partition.id) }.buttonStyle(.link)
+                                    Button(partition.name) { select(partition.id) }
+                                        .buttonStyle(.link)
+                                        .accessibilityAddTraits(node.id == partition.id ? .isSelected : [])
                                     if let content = partition.content {
                                         Text(content).font(.caption).foregroundStyle(.secondary)
                                     }

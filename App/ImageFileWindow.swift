@@ -3,9 +3,15 @@ import Foundation
 import StorageCore
 import SwiftUI
 
+struct AttachImageCommand {
+    let perform: @MainActor () -> Void
+}
+
 struct ImageFileWindow: View {
     let url: URL
     let jobs: JobStore
+    let browser: BrowserStore
+    @Environment(\.openWindow) private var openWindow
     @State private var plan: ImageAttachmentPlan?
     @State private var job: UUID?
     @State private var submittingAttachment = false
@@ -65,33 +71,54 @@ struct ImageFileWindow: View {
                     }
                     if !observation.metadata.partitions.isEmpty { partitionTable(observation.metadata.partitions) }
                 case .failed:
-                    Label("The image could not be read. Choose a local ASIF file that you can access.", systemImage: "exclamationmark.circle")
+                    Label("The image could not be read. Choose a local ASIF or RAW file that you can access.", systemImage: "exclamationmark.circle")
                     Button("Retry", action: refresh)
                 case .reading:
                     ProgressView("Reading image…")
-                }
-                Divider()
-                if let record { ImageJobSummary(record: record) }
-                if issue { Text("Attachment could not be queued. Check the image and Activity journal.").foregroundStyle(.secondary) }
-                if let record, record.phase == .completed {
-                    VerifyImageControl(jobs: jobs, attachment: record.id, name: url.lastPathComponent)
-                    Text("This image is attached read-only and its volumes are unmounted. Eject it in Disk Utility before moving or deleting the file.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else {
-                    Button("Attach Read-Only…") { prepare() }
-                        .disabled(!canAttach || inspection.observation?.metadata.encrypted != false || isReserved)
-                }
-                if !canAttach {
-                    Text("Read-only attachment needs qualification for this macOS build and app signing path.")
-                        .font(.callout).foregroundStyle(.secondary)
-                } else if inspection.observation?.metadata.encrypted == true {
-                    Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
                 }
             }
             .padding(22)
             .frame(maxWidth: .infinity, alignment: .topLeading)
         }
-        .frame(minWidth: 480, minHeight: 300)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                if issue { Text("Attachment could not be queued. Check the image and Activity journal.").foregroundStyle(.secondary) }
+                if let (id, image) = current {
+                    HStack {
+                        Text(image.disk.rawValue).textSelection(.enabled)
+                        if let node = browser.snapshot.nodes[image.disk], node.id.registryEntry == image.registryID {
+                            Button("Show in Disks") { openWindow(value: node.id) }.buttonStyle(.link)
+                        }
+                    }
+                    ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path)
+                        .id(id)
+                } else {
+                    if let record, record.phase != .completed { ImageJobSummary(record: record) }
+                    Button("Attach Read-Only…") { prepare() }
+                        .disabled(!readyToAttach)
+                }
+                if jobs.journalUnavailable {
+                    Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
+                } else if !canAttach {
+                    Text("Read-only attachment needs qualification for this macOS build and app signing path.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if inspection.observation?.metadata.format == ImageFormat.raw.rawValue {
+                    Text("RAW images can be inspected here. Choose an ASIF for read-only attachment.")
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if inspection.observation?.metadata.encrypted == true {
+                    Text("Encrypted attachment is unavailable for this image.").font(.callout).foregroundStyle(.secondary)
+                } else if inspection.observation != nil, !readyToAttach, !isReserved, current == nil, plan == nil, jobs.loaded {
+                    Text("Choose an unencrypted ASIF with an APFS container or an unformatted disk.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 22)
+            .padding(.bottom, 14)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(.bar)
+        }
+        .frame(minWidth: 480, minHeight: 360)
         .navigationTitle(url.lastPathComponent)
         .toolbar {
             Button("Show in Finder", systemImage: "finder") {
@@ -132,7 +159,13 @@ struct ImageFileWindow: View {
             .padding(24)
             .frame(width: 460)
         }
-        .task { jobs.start() }
+        .focusedSceneValue(\.attachImage, readyToAttach ? AttachImageCommand(perform: prepare) : nil)
+        .task {
+            jobs.start()
+            browser.start()
+            await jobs.refreshAttachments()
+        }
+        .task(id: browser.snapshot.readAt) { await jobs.refreshAttachments() }
         .onChange(of: record?.id) { previous, current in
             if previous != nil, current == nil, !submittingAttachment { job = nil }
         }
@@ -173,13 +206,25 @@ struct ImageFileWindow: View {
     private func refresh() {
         inspection = .reading
         revision += 1
+        Task { await jobs.refreshAttachments() }
+    }
+
+    private var current: (UUID, ManagedImage)? {
+        guard let identity = inspection.observation?.identity else { return nil }
+        return jobs.attachments.first { $0.value.source == identity }
+    }
+
+    private var readyToAttach: Bool {
+        guard jobs.loaded, !jobs.journalUnavailable, canAttach, current == nil, !isReserved, plan == nil,
+              let observation = inspection.observation else { return false }
+        return (try? ImageAttachmentPlan.prepare(source: url, inspection: observation, capability: jobs.capabilities)) != nil
     }
 
     private var isReserved: Bool {
         if submittingAttachment { return true }
         guard let record else { return false }
         return switch record.phase {
-        case .failed, .cancelled: false
+        case .failed, .cancelled, .completed: false
         default: true
         }
     }

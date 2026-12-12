@@ -19,6 +19,10 @@ targets:
             CFBundleTypeRole: Viewer
             LSHandlerRank: Alternate
             CFBundleTypeExtensions: [asif]
+          - CFBundleTypeName: Raw Disk Image
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            CFBundleTypeExtensions: [img]
     dependencies:
       - package: Storage
         product: StorageCore
