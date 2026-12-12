@@ -41,6 +41,10 @@ struct ManagedImageControl: View {
                     .font(.callout).foregroundStyle(.secondary)
             }
             if let record = jobs.records.first(where: { $0.id == submitted }) {
+                if record.result == .busy {
+                    Text("The disk image is busy. Close files using it and try again.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
                 HStack {
                     Text(phase(record.phase, verb: record.verb))
                     if let blocker = record.blockedBy { Text("Waiting for job \(blocker.uuidString.prefix(8))") }

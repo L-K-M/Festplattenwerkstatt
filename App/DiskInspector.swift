@@ -205,10 +205,10 @@ struct DiskInspector: View {
         switch content {
         case let value where value?.contains("APFS") == true: return .blue
         case let value where value?.contains("EFI") == true: return .gray
-        case let value where value?.contains("Microsoft") == true: return .orange
+        case let value where value?.contains("Microsoft") == true || value?.hasPrefix("Windows_FAT") == true: return .orange
         case let value where value?.contains("HFS") == true: return .green
         case let value where value?.contains("CoreStorage") == true: return .purple
-        default: return Color(nsColor: .separatorColor)
+        default: return .secondary
         }
     }
 
