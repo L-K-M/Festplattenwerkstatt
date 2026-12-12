@@ -185,6 +185,82 @@ struct LiveCreationTests {
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: ".festplattenwerkstatt-\(plan.id)").path))
     }
 
+    @Test(.enabled(if: ProcessInfo.processInfo.environment["FPW_WRITE_FAILURE_DIR"] != nil))
+    func oversizedRawCreationNeverPublishes() async throws {
+        let env = ProcessInfo.processInfo.environment
+        let mount = try #require(env["FPW_WRITE_FAILURE_DIR"])
+        let volume = URL(fileURLWithPath: mount, isDirectory: true)
+        let root = volume.deletingLastPathComponent()
+        let disk = try #require(env["FPW_LOW_SPACE_DISK"].flatMap(DiskID.init))
+        let device = try #require(env["FPW_LOW_SPACE_DEVICE"].flatMap(Int32.init))
+        try #require(root.lastPathComponent.hasPrefix("fpw-space-") && volume.lastPathComponent == "Mounted")
+        let detail = try PlistDecoder.detail(await ToolSpec(.diskutil, ["info", "-plist", disk.rawValue]).run().plist())
+        try #require(detail.disk == disk && detail.transport == "Disk Image")
+        try #require(detail.systemImage == false && detail.internalMedia == false && detail.size == 64 * 1024 * 1024)
+        let fd = Darwin.open(mount, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW)
+        try #require(fd >= 0)
+        defer { close(fd) }
+        var info = stat()
+        var fs = statfs()
+        var outer = stat()
+        try #require(fstat(fd, &info) == 0 && fstatfs(fd, &fs) == 0 && lstat(root.path, &outer) == 0)
+        try #require(info.st_dev == device && device != outer.st_dev && fs.f_bsize > 0)
+        try #require(fs.f_blocks <= 64 * 1024 * 1024 / UInt64(fs.f_bsize))
+        try #require(fs.f_bavail > 32_000_000 / UInt64(fs.f_bsize))
+        let format = withUnsafeBytes(of: fs.f_fstypename) { String(decoding: $0.prefix { $0 != 0 }, as: UTF8.self) }
+        try #require(format == "hfs")
+        let rows = try await ImageAttachmentPlan.attachments()
+        let backing = root.appending(path: "Small.dmg").path
+        let attachment = try #require(rows.first { $0.whole == disk && $0.path == backing })
+        try #require(Array(attachment.mounts.values) == [mount])
+
+        // The HFS+ volume has room to stage, but cannot hold the requested RAW file.
+        let directory = volume.appending(path: UUID().uuidString, directoryHint: .isDirectory)
+        try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        var draft = ImageDraft()
+        draft.format = .raw
+        draft.filesystem = .none
+        try draft.applySize(wholeUnits: 128, unit: .MiB, locale: Locale(identifier: "en_US"))
+        let capability = CapabilityContext.current(access: .developmentQualification)
+        let plan = try ImageCreationPlan.prepare(draft: draft, destination: directory.appending(path: "Full.img"),
+                                                 capability: capability)
+        try #require(plan.directoryIdentity.device == device)
+        let journal = root.appending(path: "\(UUID().uuidString)/Operations.json")
+        try FileManager.default.createDirectory(at: journal.deletingLastPathComponent(),
+                                                withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o700])
+        let job = try await runUntilTerminal(plan, journal: journal, capability: capability)
+        let status = try #require(job.toolExit)
+        try #require(status != 0 && job.toolSignal == 0 && job.toolTimedOut == false)
+        try #require(job.phase == .unresolved && job.result == .toolFailed)
+        try #require(job.observation?.published == false)
+        try #require(!FileManager.default.fileExists(atPath: plan.destination.path))
+        let resumed = try OperationExecutor(journal: journal, capabilities: capability)
+        await resumed.reconcileInterruptions()
+        let existing = try await resumed.submit(plan)
+        try #require(existing.phase == .failed && existing.result == .toolFailed)
+        print("RAW 128 MiB on 64 MiB HFS+ exit=\(status) phase=\(job.phase) recovered=\(existing.phase) published=false")
+        try #require(existing.observation?.published == false && existing.toolExit == job.toolExit)
+        try #require(!FileManager.default.fileExists(atPath: plan.destination.path))
+        let after = try await ImageAttachmentPlan.attachments()
+        try #require(after.contains(attachment) && !after.contains { $0.path.hasPrefix(directory.path + "/") })
+        try FileManager.default.removeItem(at: journal.deletingLastPathComponent())
+    }
+
+    // Release the first writer and its journal lock before simulating relaunch.
+    private func runUntilTerminal(_ plan: ImageCreationPlan, journal: URL,
+                                  capability: CapabilityContext) async throws -> JobRecord {
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        try await executor.submit(plan)
+        let timeout = ContinuousClock.now + .seconds(90)
+        while await executor.hasActiveJobs {
+            try #require(ContinuousClock.now < timeout)
+            try await Task.sleep(for: .milliseconds(25))
+        }
+        return try #require(await executor.activity().records.first { $0.id == plan.id })
+    }
+
     private func terminal(id: UUID, from stream: inout AsyncStream<[JobRecord]>.Iterator) async throws -> JobRecord {
         while let records = await stream.next() {
             if let record = records.first(where: { $0.id == id && !$0.phase.active }) { return record }

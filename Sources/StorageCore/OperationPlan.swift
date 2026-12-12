@@ -248,7 +248,11 @@ public actor OperationExecutor {
                staging.unpublished(job: record.id, directory: record.directoryIdentity, rows: rows),
                records[record.id]?.phase == .unresolved {
                 record.phase = .failed
-                record.result = .interrupted
+                // An observed nonzero exit is still a tool failure. Only a
+                // missing verdict needs the interruption explanation.
+                if record.result == nil || record.result == .publicationUncertain {
+                    record.result = .interrupted
+                }
                 record.observation = JobObservation(published: false)
                 record.stagingRecovery = nil
                 finalize(record)
