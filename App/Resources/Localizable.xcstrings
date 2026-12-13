@@ -121,6 +121,16 @@
         }
       }
     },
+    "APFS changes require fresh identity and postcondition qualification.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für Änderungen an APFS sind eine aktuelle Identitätsprüfung und geprüfte Nachbedingungen erforderlich."
+          }
+        }
+      }
+    },
     "APFS container topology": {
       "localizations": {
         "de": {
@@ -157,6 +167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hinzufügen"
+          }
+        }
+      }
+    },
+    "Add APFS Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume hinzufügen"
           }
         }
       }
@@ -831,6 +851,16 @@
         }
       }
     },
+    "Delete APFS Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume löschen"
+          }
+        }
+      }
+    },
     "Destination": {
       "localizations": {
         "de": {
@@ -991,6 +1021,16 @@
         }
       }
     },
+    "Eject": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Auswerfen"
+          }
+        }
+      }
+    },
     "Eject Disk Image": {
       "localizations": {
         "de": {
@@ -1017,6 +1057,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image auswerfen …"
+          }
+        }
+      }
+    },
+    "Eject needs a qualified lifecycle path for this device.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für das Auswerfen dieses Geräts fehlt ein qualifizierter Ablauf."
           }
         }
       }
@@ -1241,6 +1291,36 @@
         }
       }
     },
+    "Erase Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät löschen"
+          }
+        }
+      }
+    },
+    "Erase Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume löschen"
+          }
+        }
+      }
+    },
+    "Erase requires a qualified external target and format.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Löschen sind ein qualifiziertes externes Ziel und ein qualifiziertes Format erforderlich."
+          }
+        }
+      }
+    },
     "Export Diagnostics": {
       "localizations": {
         "de": {
@@ -1337,6 +1417,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerke filtern"
+          }
+        }
+      }
+    },
+    "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Führe bei Startvolumes die Erste Hilfe in der macOS-Wiederherstellung aus. Andere Reparaturwege erfordern eine Qualifizierung des Ziels."
           }
         }
       }
@@ -1731,6 +1821,16 @@
         }
       }
     },
+    "Mount": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren"
+          }
+        }
+      }
+    },
     "Mount APFS Volume Read-Only": {
       "localizations": {
         "de": {
@@ -1767,6 +1867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mount needs a qualified lifecycle path for this volume.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für das Aktivieren dieses Volumes fehlt ein qualifizierter Ablauf."
           }
         }
       }
@@ -2031,12 +2141,42 @@
         }
       }
     },
+    "Partition Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerät partitionieren"
+          }
+        }
+      }
+    },
     "Partition Map": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Partitionstabelle"
+          }
+        }
+      }
+    },
+    "Partition-map Verify needs a qualified checker and device scope.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Prüfung der Partitionstabelle sind ein qualifizierter Prüfer und ein bestätigter Gerätebereich erforderlich."
+          }
+        }
+      }
+    },
+    "Partitioning needs a qualified device and format.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Partitionieren sind ein qualifiziertes Gerät und ein qualifiziertes Format erforderlich."
           }
         }
       }
@@ -2401,6 +2541,16 @@
         }
       }
     },
+    "Repair Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume reparieren"
+          }
+        }
+      }
+    },
     "Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.": {
       "localizations": {
         "de": {
@@ -2437,6 +2587,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reserve"
+          }
+        }
+      }
+    },
+    "Resize APFS Container": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Container anpassen"
+          }
+        }
+      }
+    },
+    "Resize needs verified bounds, storage alignment and a qualified target.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Größenänderung sind bestätigte Grenzen, die Speicherausrichtung und ein qualifiziertes Ziel erforderlich."
           }
         }
       }
@@ -2521,12 +2691,32 @@
         }
       }
     },
+    "Select a connected device or volume.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein angeschlossenes Gerät oder Volume."
+          }
+        }
+      }
+    },
     "Select a single APFS volume in an unencrypted ASIF mounted writable by macOS. This build and account must support rename.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wähle das einzige APFS-Volume eines unverschlüsselten ASIF-Images, das macOS mit Schreibzugriff aktiviert hat. Systemversion und Benutzerkonto müssen das Umbenennen unterstützen."
+          }
+        }
+      }
+    },
+    "Select a whole device, APFS container or volume.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wähle ein ganzes Gerät, einen APFS-Container oder ein Volume."
           }
         }
       }
@@ -3231,6 +3421,16 @@
         }
       }
     },
+    "Unmount": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Deaktivieren"
+          }
+        }
+      }
+    },
     "Unmount Volume": {
       "localizations": {
         "de": {
@@ -3447,6 +3647,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ohne Schnappschüsse prüfen …"
+          }
+        }
+      }
+    },
+    "Verify needs a qualified checker and an identity-safe dispatch path for this volume.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Für die Prüfung dieses Volumes sind ein qualifizierter Prüfer und ein identitätssicherer Aufrufpfad erforderlich."
           }
         }
       }
