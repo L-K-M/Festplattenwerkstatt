@@ -238,7 +238,9 @@ public actor Inventory {
             }
         }
         for id in events.keys where next[id] == nil { next[id] = snapshot.nodes[id] }
-        for id in next.keys {
+        // Tombstones delete from `next` below. Iterating the live `keys` view
+        // while removing entries invalidates its indices, so enumerate a copy.
+        for id in Array(next.keys) {
             guard !removed.contains(id), var node = next[id] else {
                 next[id] = nil
                 continue
