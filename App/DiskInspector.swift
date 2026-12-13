@@ -254,88 +254,86 @@ struct DiskInspector: View {
         }
     }
 
-    private var partitions: [DiskNode] {
-        guard let root = snapshot.ancestors(of: node).first, root.kind == .device else { return [] }
-        return snapshot.nodes.values.filter { $0.parent == root.disk && $0.kind == .partition }
-            .sorted { $0.disk < $1.disk }
-    }
-
     @ViewBuilder
     private var partitionMap: some View {
-        let partitions = self.partitions
-        if !partitions.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider()
-                Text("Partitions").font(.headline).accessibilityAddTraits(.isHeader)
-                if let size = snapshot.ancestors(of: node).first?.size, size > 0,
-                   partitions.allSatisfy({ part in
-                       guard case let .observed(detail, _) = part.detail, let offset = detail.offset,
-                             let length = part.size else { return false }
-                       return length > 0 && offset < size && length <= size - offset
-                   }) {
-                    GeometryReader { proxy in
-                        ForEach(partitions) { partition in
-                            if let offset = partition.detail.value?.offset, let length = partition.size,
-                               offset < size, length <= size - offset {
-                                let width = Double(length) / Double(size) * proxy.size.width
-                                let x = Double(offset) / Double(size) * proxy.size.width
-                                Button { select(partition.id) } label: {
-                                    let color = partitionColor(partition.content)
-                                    Rectangle()
-                                        .fill(color.opacity(0.2))
-                                        .overlay(Rectangle().strokeBorder(
-                                            partition.id == node.id ? Color.primary : color,
-                                            lineWidth: partition.id == node.id ? 2 : 1
-                                        ))
-                                        .overlay {
-                                            if width > 64 {
-                                                Text(partition.name)
-                                                    .font(.caption2)
-                                                    .lineLimit(1)
-                                                    .padding(.horizontal, 4)
-                                                    .foregroundStyle(.primary)
-                                            }
+        if let root = snapshot.ancestors(of: node).first, root.kind == .device {
+            let layout = PartitionLayout(
+                partitions: snapshot.nodes.values.filter { $0.parent == root.disk && $0.kind == .partition },
+                deviceBytes: root.size
+            )
+            if !layout.rows.isEmpty { partitionTable(layout) }
+        }
+    }
+
+    private func partitionTable(_ layout: PartitionLayout) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Divider()
+            Text("Partitions").font(.headline).accessibilityAddTraits(.isHeader)
+            if let size = layout.drawableBytes {
+                GeometryReader { proxy in
+                    ForEach(layout.rows) { partition in
+                        if let offset = partition.partitionOffset, let length = partition.size {
+                            let width = Double(length) / Double(size) * proxy.size.width
+                            let x = Double(offset) / Double(size) * proxy.size.width
+                            Button { select(partition.id) } label: {
+                                let color = partitionColor(partition.content)
+                                Rectangle()
+                                    .fill(color.opacity(0.2))
+                                    .overlay(Rectangle().strokeBorder(
+                                        partition.id == node.id ? Color.primary : color,
+                                        lineWidth: partition.id == node.id ? 2 : 1
+                                    ))
+                                    .overlay {
+                                        if width > 64 {
+                                            Text(partition.name)
+                                                .font(.caption2)
+                                                .lineLimit(1)
+                                                .padding(.horizontal, 4)
+                                                .foregroundStyle(.primary)
                                         }
-                                        .frame(width: width, height: 22)
-                                        .clipped()
-                                }
-                                .buttonStyle(.plain)
-                                .offset(x: x)
-                                .help(partition.content.map { "\(partition.name) — \($0)" } ?? partition.name)
-                            }
-                        }
-                    }
-                    .frame(height: 22)
-                    .accessibilityHidden(true)
-                }
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    GridRow {
-                        Text("Partition")
-                        Text("Offset").gridColumnAlignment(.trailing)
-                        Text("Length").gridColumnAlignment(.trailing)
-                    }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                    Divider()
-                    ForEach(partitions) { partition in
-                        GridRow {
-                            HStack(alignment: .firstTextBaseline, spacing: 5) {
-                                Circle()
-                                    .fill(partitionColor(partition.content))
-                                    .frame(width: 7, height: 7)
-                                    .accessibilityHidden(true)
-                                VStack(alignment: .leading, spacing: 2) {
-                                    Button(partition.name) { select(partition.id) }
-                                        .buttonStyle(.link)
-                                        .accessibilityAddTraits(node.id == partition.id ? .isSelected : [])
-                                    if let content = partition.content {
-                                        Text(content).font(.caption).foregroundStyle(.secondary)
                                     }
+                                    .frame(width: width, height: 22)
+                                    .clipped()
+                            }
+                            .buttonStyle(.plain)
+                            .offset(x: x)
+                            .help(partition.content.map { "\(partition.name) — \($0)" } ?? partition.name)
+                        }
+                    }
+                }
+                .frame(height: 22)
+                .accessibilityHidden(true)
+            } else {
+                Text("Partition layout unavailable. Refresh to check the offsets and lengths.")
+                    .font(.callout).foregroundStyle(.secondary)
+            }
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                GridRow {
+                    Text("Partition")
+                    Text("Offset").gridColumnAlignment(.trailing)
+                    Text("Length").gridColumnAlignment(.trailing)
+                }.font(.caption.weight(.medium)).foregroundStyle(.secondary)
+                Divider()
+                ForEach(layout.rows) { partition in
+                    GridRow {
+                        HStack(alignment: .firstTextBaseline, spacing: 5) {
+                            Image(systemName: partition.id == node.id ? "checkmark.circle.fill" : "circle.fill")
+                                .font(.caption)
+                                .foregroundStyle(partition.id == node.id ? Color.primary : partitionColor(partition.content))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Button(partition.name) { select(partition.id) }
+                                    .buttonStyle(.link)
+                                    .accessibilityAddTraits(node.id == partition.id ? .isSelected : [])
+                                if let content = partition.content {
+                                    Text(content).font(.caption).foregroundStyle(.secondary)
                                 }
                             }
-                            Text(partition.detail.value?.offset.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
-                            Text(partition.size.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                         }
-                        .monospacedDigit()
+                        Text(partition.partitionOffset.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
+                        Text(partition.size.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                     }
+                    .monospacedDigit()
                 }
             }
         }

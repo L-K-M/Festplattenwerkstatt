@@ -2041,6 +2041,16 @@
         }
       }
     },
+    "Partition layout unavailable. Refresh to check the offsets and lengths.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionsübersicht nicht verfügbar. Aktualisiere die Ansicht, um Positionen und Längen zu prüfen."
+          }
+        }
+      }
+    },
     "Partitions": {
       "localizations": {
         "de": {
