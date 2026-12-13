@@ -101,6 +101,28 @@ struct RobustnessTests {
         }
     }
 
+    @Test func customUnitDraftKeepsSizeInvariants() throws {
+        let locale = Locale(identifier: "en_US_POSIX")
+        let minimum = UInt64(128_000_000)
+        for unit in ImageUnit.allCases {
+            var draft = ImageDraft(unit: unit)
+            let expected = max(50 * unit.multiplier,
+                               (minimum + unit.multiplier - 1) / unit.multiplier * unit.multiplier)
+            #expect(draft.unit == unit)
+            #expect(draft.exactBytes == expected)
+            #expect(draft.sizeText == String(expected / unit.multiplier))
+            #expect(draft.filesystem.allowsImageSize(draft.alignedBytes))
+            #expect(try ImageDraft.parse(draft.sizeText, defaultUnit: unit, locale: locale).0 == expected)
+            try draft.commitSize(locale: locale)
+            #expect(draft.exactBytes == expected)
+            let target: ImageUnit = unit == .GB ? .GiB : .GB
+            try draft.changeUnit(target, locale: locale)
+            #expect(draft.unit == target)
+            #expect(draft.exactBytes == expected)
+            #expect(try ImageDraft.parse(draft.sizeText, defaultUnit: target, locale: locale).0 == expected)
+        }
+    }
+
     @Test func macBookImageQualificationIsSpecificToBuildAccountAndTarget() {
         let tested = CapabilityContext(build: "26B131", access: .developmentQualification)
         let shared: Set<StorageVerb> = [.inspect, .createImage, .attachReadOnly, .mount, .unmount, .verifyAPFSContainer, .verifyWithoutSnapshots, .encryptCopy, .eject]
