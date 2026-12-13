@@ -106,6 +106,9 @@ struct StorageCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
+        CommandGroup(replacing: .appInfo) {
+            Button("About Festplattenwerkstatt") { AboutPanel.show() }
+        }
         CommandGroup(replacing: .newItem) {
             Button("New Window") { openWindow(id: "disks") }
                 .keyboardShortcut("n")
