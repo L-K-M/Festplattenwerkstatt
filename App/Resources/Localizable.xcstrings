@@ -851,6 +851,16 @@
         }
       }
     },
+    "Default Size Unit": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardeinheit für Größen"
+          }
+        }
+      }
+    },
     "Delete APFS Volume": {
       "localizations": {
         "de": {
@@ -1977,6 +1987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neues Fenster"
+          }
+        }
+      }
+    },
+    "New disk images use this unit for their starting size.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neue Images verwenden diese Einheit für ihre Startgröße."
           }
         }
       }

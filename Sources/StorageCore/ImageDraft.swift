@@ -93,7 +93,17 @@ public struct ImageDraft: Sendable {
     private var committedText = "50"
     private var committedUnit = ImageUnit.GB
 
-    public init() {}
+    public init(unit: ImageUnit = .GB) {
+        let minimum = UInt64(128_000_000)
+        let whole = (minimum + unit.multiplier - 1) / unit.multiplier * unit.multiplier
+        let bytes = max(50 * unit.multiplier, whole)
+        let text = String(bytes / unit.multiplier)
+        self.unit = unit
+        self.committedUnit = unit
+        self.exactBytes = bytes
+        self.sizeText = text
+        self.committedText = text
+    }
 
     public mutating func commitSize(locale: Locale) throws {
         guard sizeText != committedText || unit != committedUnit else { return }

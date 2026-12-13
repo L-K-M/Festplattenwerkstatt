@@ -1,13 +1,19 @@
 import AppKit
+import Foundation
 import StorageCore
 import SwiftUI
 import UniformTypeIdentifiers
+
+private func makeInitialImageDraft() -> ImageDraft {
+    let stored = UserDefaults.standard.string(forKey: "fpw.defaultSizeUnit")
+    return ImageDraft(unit: stored.flatMap(ImageUnit.init(rawValue:)) ?? .GB)
+}
 
 struct ImageEditor: View {
     let jobs: JobStore
     @Environment(\.openWindow) private var openWindow
     @Environment(\.locale) private var locale
-    @State private var draft = ImageDraft()
+    @State private var draft = makeInitialImageDraft()
     @State private var issue: String?
     @State private var submitted: ImageCreationPlan?
     @State private var submitting = false

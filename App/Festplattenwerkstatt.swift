@@ -48,6 +48,30 @@ struct Festplattenwerkstatt: App {
         }
         .defaultSize(width: 620, height: 420)
         .commandsRemoved()
+
+        Settings {
+            UnitSettings()
+        }
+    }
+}
+
+struct UnitSettings: View {
+    @AppStorage("fpw.defaultSizeUnit") private var defaultSizeUnit = ImageUnit.GB.rawValue
+
+    var body: some View {
+        Form {
+            Section {
+                Picker("Default Size Unit", selection: $defaultSizeUnit) {
+                    ForEach(ImageUnit.allCases, id: \.self) { unit in
+                        Text(unit.rawValue).tag(unit.rawValue)
+                    }
+                }
+            } footer: {
+                Text("New disk images use this unit for their starting size.")
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 360)
     }
 }
 
