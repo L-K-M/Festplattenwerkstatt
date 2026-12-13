@@ -98,7 +98,7 @@ public actor Inventory {
             apply(event, to: &node)
             snapshot.nodes[event.disk] = node
             if details[node.id] != nil { invalidatedDetails.insert(node.id) }
-            if requestedDetails.contains(where: { $0.generation == node.id.generation }) {
+            if requestedDetails.contains(node.id) {
                 requestDetail(node.id)
             }
         }
@@ -122,8 +122,8 @@ public actor Inventory {
             removed.insert(id)
             events[id] = nil
             if let node = snapshot.nodes.removeValue(forKey: id) {
-                requestedDetails = requestedDetails.filter { $0.generation != node.id.generation }
-                queuedDetails = queuedDetails.filter { $0.generation != node.id.generation }
+                requestedDetails.remove(node.id)
+                queuedDetails.remove(node.id)
             }
             snapshot.capacities[id] = nil
         }
@@ -261,9 +261,9 @@ public actor Inventory {
     }
 
     private func pumpDetails() {
-        for id in Array(queuedDetails) {
-            guard details.count < 4 else { break }
-            guard details[id] == nil else { continue }
+        // While all slots are occupied, enqueue in constant time. Leave
+        // requests for busy attachments pending until their reads finish.
+        while details.count < 4, let id = queuedDetails.first(where: { details[$0] == nil }) {
             queuedDetails.remove(id)
             guard let node = snapshot.node(id) else { continue }
             details[id] = Task {
