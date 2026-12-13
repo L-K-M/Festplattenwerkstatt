@@ -67,6 +67,23 @@ struct DecoderTests {
         #expect(capacities[DiskID("disk3")!]?.free == nil)
     }
 
+    #if DEBUG
+    @Test func recordedUSBInventoryKeepsPhysicalAndFilesystemSizesSeparate() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appending(path: "fixtures/usb-fat32.plist"))
+        let snapshot = try PlistDecoder.fixtureSnapshot(data)
+        let device = try #require(snapshot.roots.first)
+        let partition = try #require(snapshot.nodes[DiskID("disk80s1")!])
+        #expect(snapshot.roots.count == 1)
+        #expect(partition.parent == device.disk)
+        #expect(device.size == 30_784_094_208)
+        #expect(partition.size == 30_783_045_632)
+        #expect(partition.detail.value?.volumeSpace?.total == 30_766_284_800)
+        #expect(PartitionLayout(partitions: [partition], deviceBytes: device.size).trailingBytes == 0)
+    }
+    #endif
+
     @Test func standaloneSpaceUsesFilesystemCapacityAndNeverDuplicatesAPFS() throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

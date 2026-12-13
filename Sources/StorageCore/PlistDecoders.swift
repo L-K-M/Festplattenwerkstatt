@@ -275,6 +275,30 @@ public enum PlistDecoder {
         }
     }
 
+    #if DEBUG
+    /// The USB recording contains two diskutil info replies, without a bulk list or image.
+    public static func fixtureSnapshot(_ data: Data) throws -> InventorySnapshot {
+        let rows = try dictionary(data)
+        guard let device = rows["device"] as? Dict else { return try fixture(data).snapshot() }
+        guard let partition = rows["partition"] as? Dict else { throw ReadError.malformed }
+        let whole = try disk("DeviceIdentifier", device)
+        guard try disk("ParentWholeDisk", partition) == whole else { throw ReadError.mismatchedIdentity }
+        var result = InventorySnapshot()
+        for (row, kind) in [(device, DiskKind.device), (partition, .partition)] {
+            let info = try detail(PropertyListSerialization.data(fromPropertyList: row, format: .binary, options: 0))
+            var node = DiskNode(id: AttachmentID(disk: info.disk), kind: kind, name: info.name)
+            if kind == .partition { node.parent = whole }
+            node.content = row["Content"] as? String
+            node.size = info.size
+            node.detail = .observed(info, Date())
+            guard result.nodes.updateValue(node, forKey: info.disk) == nil else { throw ReadError.malformed }
+        }
+        result.scanning = false
+        result.revision = 1
+        return result
+    }
+    #endif
+
     public static func fixture(_ data: Data) throws -> Fixture {
         let fixture = try dictionary(data)
         func encode(_ value: Any?) throws -> Data {

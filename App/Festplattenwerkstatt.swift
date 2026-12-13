@@ -220,7 +220,7 @@ final class BrowserStore {
             fixtureMode = true
             Task {
                 let result = await Task.detached {
-                    try? PlistDecoder.fixture(Data(contentsOf: URL(fileURLWithPath: path))).snapshot()
+                    try? PlistDecoder.fixtureSnapshot(Data(contentsOf: URL(fileURLWithPath: path)))
                 }.value
                 if let result { snapshot = result }
                 else { snapshot.scanning = false; snapshot.incomplete = true }

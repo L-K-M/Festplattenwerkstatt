@@ -205,14 +205,13 @@ struct DiskWindow: View {
                     ContentUnavailableView("Disk Disconnected", systemImage: "externaldrive.badge.xmark",
                                            description: Text(disconnectedName ?? ""))
                 } else {
-                    ContentUnavailableView(
-                        snapshot.incomplete ? "Inventory Incomplete" : "No Disks",
-                        systemImage: "externaldrive",
-                        description: Text(snapshot.incomplete
+                    ContentUnavailableView {
+                        Label(snapshot.incomplete ? "Inventory Incomplete" : "No Disks", systemImage: "externaldrive")
+                    } description: {
+                        Text(snapshot.incomplete
                             ? "Refresh to check for connected media."
                             : "Connect a drive or open a disk image.")
-                    )
-                    .overlay(alignment: .bottom) {
+                    } actions: {
                         HStack {
                             Button("Open Image…") { openImage { openWindow(value: $0) } }
                             Button("New Disk Image…") { openWindow(id: "new-image") }
