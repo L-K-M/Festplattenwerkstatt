@@ -126,4 +126,22 @@ struct DecoderTests {
         #expect(result.exitCode != 0)
         #expect(result.stdout.count + result.stderr.count > 0)
     }
+
+    @Test func discoveryOutputLimits() {
+        for arguments in [["list", "-plist"], ["apfs", "list", "-plist"],
+                          ["apfs", "listVolumeGroups", "-plist"], ["apfs", "listSnapshots", "-plist", "disk9"]] {
+            #expect(ToolSpec(.diskutil, arguments).maximumOutputBytes == PlistDecoder.maximumBytes)
+        }
+        #expect(ToolSpec(.hdiutil, ["info", "-plist"]).maximumOutputBytes == PlistDecoder.maximumBytes)
+        #expect(ToolSpec(.diskutil, ["info", "-plist", "disk9"]).maximumOutputBytes == 256 * 1024)
+        #expect(ToolSpec(.diskutil, [], maximumOutputBytes: .max).maximumOutputBytes == PlistDecoder.maximumBytes)
+        #expect(ToolSpec(.diskutil, [], maximumOutputBytes: 0).maximumOutputBytes == 1)
+    }
+
+    @Test func aSmallOutputBoundMarksTruncation() async throws {
+        let result = await ToolSpec(.diskutil, ["listFilesystems", "-plist"], maximumOutputBytes: 64).run()
+        #expect(result.succeeded)
+        #expect(result.discardedStdout > 0)
+        #expect(throws: ReadError.oversized) { try result.plist() }
+    }
 }

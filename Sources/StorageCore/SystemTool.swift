@@ -35,13 +35,21 @@ public struct ToolSpec: Sendable {
     public let arguments: [String]
     public let deadlineMilliseconds: Int32
     public let interruptible: Bool
+    /// Retain at most this much stdout. The process runner drains and counts the rest.
+    public let maximumOutputBytes: Int
 
     public init(_ tool: SystemTool, _ arguments: [String], milliseconds: Int32 = 5_000,
-                interruptible: Bool = true) {
+                interruptible: Bool = true, maximumOutputBytes: Int? = nil) {
         self.tool = tool
         self.arguments = arguments
         self.deadlineMilliseconds = milliseconds
         self.interruptible = interruptible
+        let bulk = tool == .hdiutil || arguments == ["list", "-plist"]
+            || arguments.starts(with: ["apfs", "list"])
+            || arguments.starts(with: ["apfs", "listVolumeGroups"])
+            || arguments.starts(with: ["apfs", "listSnapshots"])
+        let limit = maximumOutputBytes ?? (bulk ? PlistDecoder.maximumBytes : 256 * 1024)
+        self.maximumOutputBytes = min(max(1, limit), PlistDecoder.maximumBytes)
     }
 
     public func run() async -> ToolResult {
@@ -67,9 +75,7 @@ public struct ToolSpec: Sendable {
                               exitCode: -1, signal: 0, pid: 0, systemError: EINVAL, timedOut: false, incompleteOutput: false)
         }
         let argv: [UnsafePointer<CChar>?] = copies.map { $0.map { UnsafePointer($0) } } + [nil]
-        let bulk = arguments == ["list", "-plist"] || arguments.starts(with: ["apfs", "list"])
-            || arguments.starts(with: ["apfs", "listVolumeGroups"]) || tool == .hdiutil
-        var out = Data(count: bulk ? PlistDecoder.maximumBytes : 256 * 1024)
+        var out = Data(count: maximumOutputBytes)
         var err = Data(count: 64 * 1024)
         let result = out.withUnsafeMutableBytes { outBuffer in
             err.withUnsafeMutableBytes { errBuffer in
