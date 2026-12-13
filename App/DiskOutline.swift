@@ -31,9 +31,6 @@ struct DiskOutline: NSViewRepresentable {
         tree.backgroundColor = .clear
         tree.indentationPerLevel = 14
         tree.floatsGroupRows = false
-        // The window always has a selection; clicking empty space must not
-        // clear the highlight while the inspector keeps showing a disk.
-        tree.allowsEmptySelection = false
         tree.setAccessibilityIdentifier("disk-outline")
         tree.delegate = context.coordinator
         tree.dataSource = context.coordinator
@@ -76,6 +73,7 @@ struct DiskOutline: NSViewRepresentable {
 
         fileprivate func update(_ next: DiskOutline, tree: Tree) {
             let selectionChanged = previousSelection != next.selection
+            let clearedFilter = parent.visible != nil && next.visible == nil
             previousSelection = next.selection
             parent = next
             applying = true
@@ -138,15 +136,15 @@ struct DiskOutline: NSViewRepresentable {
                 }
             }
             let target = next.selection.flatMap { items[.disk($0)] }.map { tree.row(forItem: $0) } ?? -1
+            // A filtered-out or disconnected target must never highlight a different row.
+            tree.allowsEmptySelection = target < 0
             if target != tree.selectedRow {
                 if target < 0 { tree.deselectAll(nil) }
                 else {
                     tree.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
-                    // An unrelated hot-plug must not scroll the list away from
-                    // where the user is reading.
-                    if selectionChanged { tree.scrollRowToVisible(target) }
                 }
             }
+            if target >= 0 && (selectionChanged || clearedFilter) { tree.scrollRowToVisible(target) }
         }
 
         private func rows(_ item: Any?) -> [Key] {

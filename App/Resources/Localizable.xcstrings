@@ -741,6 +741,16 @@
         }
       }
     },
+    "Connected drives and disk images appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeschlossene Datenträger und Datenträgerabbilder erscheinen hier."
+          }
+        }
+      }
+    },
     "Connection": {
       "localizations": {
         "de": {
@@ -877,6 +887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Volume-UUID kopieren"
+          }
+        }
+      }
+    },
+    "Copy the image file path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Pfad der Imagedatei kopieren"
           }
         }
       }
@@ -2351,6 +2371,16 @@
         }
       }
     },
+    "No Drives Yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Datenträger"
+          }
+        }
+      }
+    },
     "No Snapshots": {
       "localizations": {
         "de": {
@@ -3007,6 +3037,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Angeforderte Grösse"
+          }
+        }
+      }
+    },
+    "Reread the image file and its attachments": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagedatei und zugehörige Geräte erneut einlesen"
           }
         }
       }
