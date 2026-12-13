@@ -21,3 +21,16 @@ extension InventorySnapshot {
         }.sorted { $0.disk < $1.disk }
     }
 }
+
+extension SharedCapacity {
+    /// Omit the breakdown when observations are incomplete or disagree.
+    public func unattributedBytes(among volumes: [DiskNode]) -> UInt64? {
+        guard let ceiling, let free, free <= ceiling else { return nil }
+        var remaining = ceiling - free
+        for volume in volumes {
+            guard volume.container == container, let used = volume.used, used <= remaining else { return nil }
+            remaining -= used
+        }
+        return remaining
+    }
+}

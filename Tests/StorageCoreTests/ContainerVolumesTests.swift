@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import StorageCore
 
@@ -24,5 +25,21 @@ struct ContainerVolumesTests {
         #expect(snapshot.relatedVolumes(for: AttachmentID(disk: first.disk)).isEmpty)
         snapshot.nodes[first.disk] = nil
         #expect(snapshot.relatedVolumes(for: system).isEmpty)
+    }
+
+    @Test func usageRequiresConsistentObservations() {
+        let owner = DiskID("disk1")!
+        let space = SharedCapacity(container: owner, ceiling: 100, free: 30, readAt: Date())
+        var volume = DiskNode(id: AttachmentID(disk: DiskID("disk1s1")!), kind: .volume)
+        volume.container = owner
+        #expect(space.unattributedBytes(among: [volume]) == nil)
+        volume.used = 25
+        #expect(space.unattributedBytes(among: [volume]) == 45)
+        var other = DiskNode(id: AttachmentID(disk: DiskID("disk1s2")!), kind: .volume)
+        other.container = owner
+        other.used = .max
+        #expect(space.unattributedBytes(among: [volume, other]) == nil)
+        other.used = 45
+        #expect(space.unattributedBytes(among: [volume, other]) == 0)
     }
 }

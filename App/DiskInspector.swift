@@ -17,22 +17,9 @@ struct DiskInspector: View {
             VStack(alignment: .leading, spacing: 20) {
                 let ancestors = snapshot.ancestors(of: node)
                 let attachment = snapshot.images.first { $0.whole == ancestors.first?.disk }
-                VStack(alignment: .leading, spacing: 5) {
+                VStack(alignment: .leading, spacing: 10) {
                     ancestry(ancestors.dropLast())
-                    Text(snapshot.displayName(for: node))
-                        .font(.largeTitle.weight(.semibold))
-                        .accessibilityAddTraits(.isHeader)
-                        .textSelection(.enabled)
-                    Label(node.kind.displayName, systemImage: snapshot.symbol(for: node))
-                        .font(.subheadline)
-                        .foregroundStyle(.secondary)
-                    if let size = node.size, node.kind == .device {
-                        Text(DisplayBytes.short(size))
-                            .font(.title3.monospacedDigit())
-                            .foregroundStyle(.secondary)
-                            .accessibilityLabel("Capacity")
-                            .accessibilityValue(DisplayBytes.short(size))
-                    }
+                    header
                 }
                 if case let .lastKnown(_, at) = node.detail {
                     Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
@@ -44,19 +31,18 @@ struct DiskInspector: View {
                 }
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                     field("Device Identifier", node.disk.rawValue)
-                    // The bulk list can repeat the shared ceiling for every APFS volume.
-                    if node.kind != .volume, let size = node.size {
-                        field("Capacity", DisplayBytes.exact(size))
-                    }
+                    // An APFS volume reports its container's size; the container
+                    // section shows that once instead of on every volume.
+                    if let size = node.size, !isAPFSVolume { field("Capacity", DisplayBytes.readable(size)) }
                     if let scheme = partitionScheme {
                         field("Partition Map", scheme)
                     } else if let format = node.detail.value?.filesystem ?? node.content, !format.isEmpty,
                               format != "Apple_APFS_Container" {
-                        field("Format", format)
+                        field("Format", StorageNames.describe(format) ?? format, help: format)
                     }
-                    if let used = node.used { field("Volume Used", DisplayBytes.exact(used)) }
-                    if let quota = node.quota { field("Quota", quota == 0 ? String(localized: "None") : DisplayBytes.exact(quota)) }
-                    if let reserve = node.reserve { field("Reserve", reserve == 0 ? String(localized: "None") : DisplayBytes.exact(reserve)) }
+                    if let used = node.used { field("Volume Used", DisplayBytes.readable(used)) }
+                    if let quota = node.quota { field("Quota", quota == 0 ? String(localized: "None") : DisplayBytes.readable(quota)) }
+                    if let reserve = node.reserve { field("Reserve", reserve == 0 ? String(localized: "None") : DisplayBytes.readable(reserve)) }
                     if !node.roles.isEmpty { field("APFS Roles", node.roles.joined(separator: ", ")) }
                     if let detail = node.detail.value {
                         if let transport = detail.transport { field("Connection", transport) }
@@ -96,19 +82,19 @@ struct DiskInspector: View {
                         CapacityBar(used: space.used, total: space.total,
                                     caption: String(localized: "\(DisplayBytes.short(space.used)) of \(DisplayBytes.short(space.total)) used"))
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
-                            field("Volume Capacity", DisplayBytes.exact(space.total))
-                            field("Volume Used", DisplayBytes.exact(space.used))
-                            field("Free Space", DisplayBytes.exact(space.free))
+                            field("Volume Capacity", DisplayBytes.readable(space.total))
+                            field("Volume Used", DisplayBytes.readable(space.used))
+                            field("Free Space", DisplayBytes.readable(space.free))
                             field("Read At", at.formatted(date: .abbreviated, time: .standard))
                         }
                     }
                 }
                 if node.kind == .volume, let used = node.used, let quota = node.quota, quota > 0 {
                     CapacityBar(used: used, total: quota,
-                                caption: String(localized: "\(DisplayBytes.short(used)) of \(DisplayBytes.short(quota)) used"))
+                                caption: String(localized: "\(DisplayBytes.short(used)) of the \(DisplayBytes.short(quota)) quota used"))
                 }
                 if let capacity = snapshot.sharedCapacity(for: node) { container(capacity) }
-                if node.kind == .container { volumeList }
+                else if node.kind == .container { volumeList }
                 partitionMap
                 if node.kind == .volume && node.container != nil { snapshotSection }
             }
@@ -130,12 +116,14 @@ struct DiskInspector: View {
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 6) {
                     ForEach(parents) { parent in
+                        if parent.id != parents.first?.id {
+                            Image(systemName: "chevron.forward")
+                                .font(.caption2)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                        }
                         Button(snapshot.displayName(for: parent)) { select(parent.id) }
                             .buttonStyle(.link)
-                        Image(systemName: "chevron.forward")
-                            .font(.caption2)
-                            .foregroundStyle(.secondary)
-                            .accessibilityHidden(true)
                     }
                 }
                 .fixedSize()
@@ -159,6 +147,103 @@ struct DiskInspector: View {
         case "Apple_partition_scheme": return String(localized: "Apple Partition Map")
         default: return nil
         }
+    }
+
+    private var isAPFSVolume: Bool { node.kind == .volume && node.container != nil }
+
+    private var header: some View {
+        HStack(alignment: .center, spacing: 14) {
+            Image(systemName: snapshot.symbol(for: node))
+                .font(.system(size: 32))
+                .foregroundStyle(.tint)
+                .frame(width: 44)
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(snapshot.displayName(for: node))
+                    .font(.title.weight(.semibold))
+                    .accessibilityAddTraits(.isHeader)
+                    .textSelection(.enabled)
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 12)
+            if let size = headlineSize {
+                Text(DisplayBytes.short(size))
+                    .font(.title2.monospacedDigit())
+                    .foregroundStyle(.secondary)
+                    .accessibilityLabel("Capacity")
+                    .accessibilityValue(DisplayBytes.readable(size))
+            }
+        }
+    }
+
+    /// What the object is, in words: its kind, then the one fact that sets it
+    /// apart from its siblings.
+    private var summary: String {
+        var parts: [String] = []
+        let detail = node.detail.value
+        switch node.kind {
+        case .device:
+            if snapshot.isDiskImage(node) {
+                parts.append(String(localized: "Disk Image"))
+            } else {
+                switch snapshot.ancestors(of: node).first?.detail.value?.internalMedia {
+                case true?: parts.append(String(localized: "Internal Device"))
+                case false?: parts.append(String(localized: "External Device"))
+                case nil: parts.append(node.kind.displayName)
+                }
+                if let transport = detail?.transport { parts.append(transport) }
+            }
+            if let scheme = partitionScheme { parts.append(scheme) }
+        case .partition:
+            parts.append(node.kind.displayName)
+            if let content = StorageNames.describe(detail?.filesystem ?? node.content),
+               content != snapshot.displayName(for: node) { parts.append(content) }
+        case .container:
+            parts.append(node.kind.displayName)
+            let count = containerVolumes(node.disk).count
+            if count > 0 { parts.append(String(localized: "\(count) volumes")) }
+        case .volume:
+            parts.append(isAPFSVolume ? String(localized: "APFS Volume") : node.kind.displayName)
+            if !node.roles.isEmpty { parts.append(node.roles.joined(separator: ", ")) }
+            if node.locked == true {
+                parts.append(String(localized: "Locked"))
+            } else if let mounted = detail?.mounted {
+                parts.append(mounted ? String(localized: "Mounted") : String(localized: "Unmounted"))
+            }
+        case .snapshot:
+            parts.append(node.kind.displayName)
+        }
+        // A node named after its role ("APFS Container") needn't repeat it.
+        let title = snapshot.displayName(for: node)
+        return parts.filter { $0 != title }.joined(separator: ", ")
+    }
+
+    private var headlineSize: UInt64? {
+        switch node.kind {
+        case .device, .partition: node.size
+        case .container: snapshot.sharedCapacity(for: node)?.ceiling ?? node.size
+        case .volume, .snapshot: isAPFSVolume ? nil : (node.detail.value?.volumeSpace?.total ?? node.size)
+        }
+    }
+
+    private func containerVolumes(_ container: DiskID) -> [DiskNode] {
+        guard let owner = snapshot.nodes[container], owner.kind == .container else { return [] }
+        return snapshot.relatedVolumes(for: owner.id)
+    }
+
+    /// Partitions that are the selection or hold it, directly or as an APFS
+    /// physical store of the selection's container.
+    private var selectedPartitions: Set<DiskID> {
+        var result = Set(snapshot.ancestors(of: node).map(\.disk))
+        let container = node.kind == .container ? node.disk : node.container
+        if let container, let stores = snapshot.nodes[container]?.stores { result.formUnion(stores) }
+        return result
+    }
+
+    private func partitionLabel(_ partition: DiskNode) -> String {
+        snapshot.displayName(for: partition)
     }
 
     private var snapshotSection: some View {
@@ -216,10 +301,11 @@ struct DiskInspector: View {
         }
     }
 
-    private func field(_ name: LocalizedStringKey, _ value: String) -> some View {
+    private func field(_ name: LocalizedStringKey, _ value: String, help: String? = nil) -> some View {
         GridRow {
             Text(name).foregroundStyle(.secondary)
             Text(value).monospacedDigit().textSelection(.enabled)
+                .help(help.flatMap { $0 == value ? nil : $0 } ?? "")
         }
     }
 
@@ -262,24 +348,26 @@ struct DiskInspector: View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
             Text("APFS Container").font(.headline).accessibilityAddTraits(.isHeader)
+            if let ceiling = capacity.ceiling, let free = capacity.free, ceiling > 0, free <= ceiling {
+                Text("\(DisplayBytes.short(ceiling - free)) of \(DisplayBytes.short(ceiling)) used")
+                    .font(.callout)
+                    .monospacedDigit()
+            }
+            ContainerUsage(capacity: capacity, volumes: containerVolumes(capacity.container), selected: node.id,
+                           name: snapshot.displayName(for:), select: select)
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
-                if node.kind != .container { field("Device Identifier", capacity.container.rawValue) }
-                if node.kind == .volume, let ceiling = capacity.ceiling {
-                    field("Capacity", DisplayBytes.exact(ceiling))
+                // The container's own identifier and size are already listed above.
+                if node.kind != .container {
+                    field("Device Identifier", capacity.container.rawValue)
+                    if let ceiling = capacity.ceiling { field("Capacity", DisplayBytes.readable(ceiling)) }
                 }
-                field("Shared Free Space", capacity.free.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
+                field("Shared Free Space", capacity.free.map(DisplayBytes.readable) ?? String(localized: "Unavailable"))
                     .accessibilityIdentifier("shared-container-free")
-                field("Source", String(localized: "APFS container topology"))
-                field(capacity.isCurrent ? "Read At" : "Last Known At",
-                      capacity.readAt.formatted(date: .abbreviated, time: .standard))
                 if let container = snapshot.nodes[capacity.container], !container.stores.isEmpty {
                     field("Physical Stores", container.stores.map(\.rawValue).joined(separator: ", "))
                 }
             }
-            if let ceiling = capacity.ceiling, let free = capacity.free, ceiling > 0, free <= ceiling {
-                CapacityBar(used: ceiling - free, total: ceiling,
-                            caption: String(localized: "\(DisplayBytes.short(ceiling - free)) of \(DisplayBytes.short(ceiling)) used"))
-            }
+            .padding(.top, 4)
             if node.volumeGroup != nil {
                 ForEach(snapshot.relatedVolumes(for: node.id)) { partner in
                     Button { select(partner.id) } label: {
@@ -303,7 +391,8 @@ struct DiskInspector: View {
     }
 
     private func partitionTable(_ layout: PartitionLayout) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
+        let highlighted = selectedPartitions
+        return VStack(alignment: .leading, spacing: 8) {
             Divider()
             Text("Partitions").font(.headline).accessibilityAddTraits(.isHeader)
             if let size = layout.drawableBytes {
@@ -317,12 +406,12 @@ struct DiskInspector: View {
                                 Rectangle()
                                     .fill(color.opacity(0.2))
                                     .overlay(Rectangle().strokeBorder(
-                                        partition.id == node.id ? Color.primary : color,
-                                        lineWidth: partition.id == node.id ? 2 : 1
+                                        highlighted.contains(partition.disk) ? Color.primary : color,
+                                        lineWidth: highlighted.contains(partition.disk) ? 2 : 1
                                     ))
                                     .overlay {
                                         if width > 64 {
-                                            Text(partition.name)
+                                            Text(partitionLabel(partition))
                                                 .font(.caption2)
                                                 .lineLimit(1)
                                                 .padding(.horizontal, 4)
@@ -354,16 +443,16 @@ struct DiskInspector: View {
                 ForEach(layout.rows) { partition in
                     GridRow {
                         HStack(alignment: .firstTextBaseline, spacing: 5) {
-                            Image(systemName: partition.id == node.id ? "checkmark.circle.fill" : "circle.fill")
+                            Image(systemName: highlighted.contains(partition.disk) ? "checkmark.circle.fill" : "circle.fill")
                                 .font(.caption)
-                                .foregroundStyle(partition.id == node.id ? Color.primary : partitionColor(partition.content))
+                                .foregroundStyle(highlighted.contains(partition.disk) ? Color.primary : partitionColor(partition.content))
                                 .accessibilityHidden(true)
                             VStack(alignment: .leading, spacing: 2) {
-                                Button(partition.name) { select(partition.id) }
+                                Button(partitionLabel(partition)) { select(partition.id) }
                                     .buttonStyle(.link)
                                     .accessibilityAddTraits(node.id == partition.id ? .isSelected : [])
                                 if let content = partition.content {
-                                    Text(content).font(.caption).foregroundStyle(.secondary)
+                                    Text(StorageNames.describe(content) ?? content).font(.caption).foregroundStyle(.secondary).help(content)
                                 }
                             }
                         }

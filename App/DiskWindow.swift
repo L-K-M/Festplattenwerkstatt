@@ -279,6 +279,7 @@ extension InventorySnapshot {
             if let content = node.detail.value?.filesystem ?? node.content, !content.isEmpty { parts.append(content) }
             if let used = node.used { parts.append(String(localized: "\(DisplayBytes.short(used)) used")) }
         } else {
+            if node.kind != .device, displayName(for: node) != node.name { parts.append(node.disk.rawValue) }
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
             if node.kind == .device, let port = node.detail.value?.usbPort {
                 parts.append(String(format: "0x%08X", port))
@@ -323,13 +324,25 @@ extension InventorySnapshot {
         node.detail.value?.transport == "Disk Image" || images.contains { $0.whole == node.disk }
     }
 
+    /// The name a person would use. A node without its own name gets its
+    /// image file name or its role ("APFS Container", "EFI System Partition");
+    /// `subtitle(for:)` then shows the device identifier instead.
     func displayName(for node: DiskNode) -> String {
-        guard node.kind == .device, node.name == node.disk.rawValue,
-              let image = images.first(where: { $0.whole == node.disk }), !image.path.hasPrefix("/dev/fd/") else {
+        guard node.name == node.disk.rawValue else { return node.name }
+        switch node.kind {
+        case .device:
+            guard let image = images.first(where: { $0.whole == node.disk }), !image.path.hasPrefix("/dev/fd/") else {
+                return node.name
+            }
+            let filename = URL(fileURLWithPath: image.path).lastPathComponent
+            return filename.isEmpty ? node.name : filename
+        case .container:
+            return String(localized: "APFS Container")
+        case .partition:
+            return StorageNames.content(node.content) ?? node.name
+        case .volume, .snapshot:
             return node.name
         }
-        let filename = URL(fileURLWithPath: image.path).lastPathComponent
-        return filename.isEmpty ? node.name : filename
     }
 }
 
