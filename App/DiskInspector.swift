@@ -70,9 +70,8 @@ struct DiskInspector: View {
                         if let writable = detail.writable { field("Writable", yesNo(writable)) }
                         if detail.systemImage == true { field("System Image", yesNo(true)) }
                     }
-                    let mediaUUID = node.detail.value?.mediaUUID ?? node.mediaUUID
-                    if let mediaUUID { field("Media UUID", mediaUUID) }
-                    if let volumeUUID = node.detail.value?.volumeUUID, volumeUUID != mediaUUID {
+                    if let mediaUUID = node.displayedMediaUUID { field("Media UUID", mediaUUID) }
+                    if let volumeUUID = node.distinctVolumeUUID {
                         field("Volume UUID", volumeUUID)
                     }
                     if node.locked == true { field("Encryption", String(localized: "Locked")) }
