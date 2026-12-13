@@ -316,7 +316,11 @@ struct ActivityWindow: View {
                     .monospacedDigit()
             }
         case .queued:
-            Text(record.started.formatted(date: .omitted, time: .standard))
+            // A queued job is about to run, so the clock time is what matters,
+            // but yesterday's queue entry still needs its date.
+            Text(Calendar.current.isDateInToday(record.started)
+                ? record.started.formatted(date: .omitted, time: .standard)
+                : record.started.formatted(date: .abbreviated, time: .standard))
                 .foregroundStyle(.secondary)
         default:
             Text(record.started.formatted(.relative(presentation: .named)))
