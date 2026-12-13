@@ -453,7 +453,9 @@ struct DiskInspector: View {
                                     .buttonStyle(.link)
                                     .accessibilityAddTraits(node.id == partition.id ? .isSelected : [])
                                 if let content = partition.content {
-                                    Text(StorageNames.describe(content) ?? content).font(.caption).foregroundStyle(.secondary).help(content)
+                                    let kind = StorageNames.describe(content) ?? content
+                                    Text(kind == partitionLabel(partition) ? partition.disk.rawValue : kind)
+                                        .font(.caption).foregroundStyle(.secondary).help(content)
                                 }
                             }
                         }

@@ -4,13 +4,14 @@ A native macOS storage browser and disk image utility under development. [PLAN.m
 
 ## Using the app
 
-- Compare devices in independent disk windows. Select a partition in the map or its table. The APFS inspector shows shared free space once per container and lists each volume’s consumption separately.
-- Choose **File → New Disk Image** (⌥⌘N). Enter a size such as `50 GB`, choose Apple Sparse Image or Raw Image, then APFS or no filesystem. The preview compares the request with the aligned logical size. Save to a **new** local file. Existing files are preserved.
+- Compare devices in independent disk windows. Use ⌘F to filter the sidebar, Escape to clear it and ⇧⌘O to open the selection in another window. Select a partition in the map or its table. The APFS inspector shows shared free space once per container and lists each volume’s consumption separately.
+- Choose **File → New Disk Image** (⌥⌘N). Settings (⌘,) sets the starting unit for new images. Enter a size such as `50 GB`, choose Apple Sparse Image or Raw Image, then APFS or no filesystem. The preview compares the request with the aligned logical size. Save to a **new** local file. Existing files are preserved.
 - Choose **Inspect Image** or open a local `.asif` or `.img` file. Compare the logical capacity, file length and actual space allocated. **Attach Read-Only** (⌥⌘A) leaves the volumes unmounted by default. **Show in Disks** opens the attached device in its own window.
 - To read files, select **Mount APFS Volume Read-Only** before attaching. This option requires an unchanged APFS image created here and its original creation record in Activity. The volume mounts without opening a Finder window. **Unmount Volume** (⌥⌘U) leaves the image attached. If the volume is busy, close its open files and try again.
 - **Verify APFS Container** (⌥⌘V) checks the unmounted container and its volume. **Eject Image** (⌥⌘E) checks every related device and requires removal to be observed. Only verified, app-managed attachments qualify. A busy image stays attached.
 - For a detached ASIF, **Convert to RAW** creates a separate `.img` file. Allow space for the full logical size. Inspect the new copy after creation.
-- Open **Window → Activity** (⌥⌘0) to see jobs and blockers, cancel queued work, recheck interrupted jobs or preview and export redacted diagnostics. Closing a disk window leaves its jobs running.
+- Open **Window → Activity** (⌥⌘0) to see jobs and blockers, cancel queued work, recheck interrupted jobs or preview and export redacted diagnostics. Filter by job ID, device, name, operation or phase. **Unfinished Only** includes unresolved jobs. Times start when you submit a job, including time in the queue. Closing a disk window leaves its jobs running.
+- **Clear Finished Jobs** applies across Activity, including hidden results. Removing an image’s creation record can prevent mounting it here.
 
 For USB drives, the inspector distinguishes the whole device, partition size and usable filesystem space. The USB product, port and serial suffix can help identify a device. To check a test drive from Terminal, run `scripts/hardware-check.py --inspect diskN` with its current whole-device identifier. See the [hardware procedure](docs/HARDWARE.md) for the additional requirements for destructive tests.
 

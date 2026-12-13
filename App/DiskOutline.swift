@@ -330,7 +330,7 @@ private final class GroupCell: NSTableCellView {
         title.textColor = .secondaryLabelColor
         title.lineBreakMode = .byTruncatingTail
         summary.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
-        summary.textColor = .tertiaryLabelColor
+        summary.textColor = .secondaryLabelColor
         summary.lineBreakMode = .byTruncatingHead
         summary.setContentCompressionResistancePriority(.required, for: .horizontal)
         summary.setContentHuggingPriority(.required, for: .horizontal)
