@@ -228,6 +228,37 @@ struct DiskInspector: View {
         value ? String(localized: "Yes") : String(localized: "No")
     }
 
+    @ViewBuilder
+    private var volumeList: some View {
+        let volumes = snapshot.relatedVolumes(for: node.id)
+        if !volumes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                Text("Volumes").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(volumes) { volume in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Button { select(volume.id) } label: {
+                            Text(volume.name)
+                        }
+                        .buttonStyle(.link)
+                        if volume.name != volume.disk.rawValue {
+                            Text(volume.disk.rawValue).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if let used = volume.used {
+                            Text("\(DisplayBytes.short(used)) used")
+                                .monospacedDigit()
+                                .help(DisplayBytes.exact(used))
+                        } else {
+                            Text("Unavailable").foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
+                }
+            }
+        }
+    }
+
     private func container(_ capacity: SharedCapacity) -> some View {
         VStack(alignment: .leading, spacing: 8) {
             Divider()
@@ -256,37 +287,6 @@ struct DiskInspector: View {
                         Label(partner.name, systemImage: "link")
                     }
                     .help("Select the paired APFS volume")
-                }
-            }
-        }
-    }
-
-    @ViewBuilder
-    private var volumeList: some View {
-        let volumes = snapshot.relatedVolumes(for: node.id)
-        if !volumes.isEmpty {
-            VStack(alignment: .leading, spacing: 8) {
-                Divider()
-                Text("Volumes").font(.headline).accessibilityAddTraits(.isHeader)
-                ForEach(volumes) { volume in
-                    HStack(alignment: .firstTextBaseline, spacing: 12) {
-                        Button { select(volume.id) } label: {
-                            Text(volume.name)
-                        }
-                        .buttonStyle(.link)
-                        if volume.name != volume.disk.rawValue {
-                            Text(volume.disk.rawValue).font(.caption).foregroundStyle(.secondary)
-                        }
-                        Spacer(minLength: 0)
-                        if let used = volume.used {
-                            Text("\(DisplayBytes.short(used)) used")
-                                .monospacedDigit()
-                                .help(DisplayBytes.exact(used))
-                        } else {
-                            Text("Unavailable").foregroundStyle(.secondary)
-                        }
-                    }
-                    .accessibilityElement(children: .combine)
                 }
             }
         }
