@@ -176,6 +176,9 @@ struct ActivityWindow: View {
     @State private var reportFailed = false
 
     @State private var showingPruneFailure = false
+    // Relative ages on job rows tick without waiting for a job update.
+    @State private var currentDate = Date()
+    @State private var clock: Timer?
 
     var body: some View {
         Group {
@@ -206,6 +209,8 @@ struct ActivityWindow: View {
                         }
                     } label: {
                         HStack {
+                            PhaseDot(phase: record.phase)
+                                .accessibilityHidden(true)
                             VStack(alignment: .leading) {
                                 Text(jobTitle(record.verb))
                                 if let name = jobs.targets[record.id] {
@@ -213,8 +218,11 @@ struct ActivityWindow: View {
                                 } else if let disk = record.observation?.attachedDisk {
                                     Text(disk.rawValue)
                                 }
-                                Text(record.started.formatted(date: .abbreviated, time: .standard))
+                                Text(RelativeAge(of: record.started).caption(now: currentDate))
+                                    .font(.caption)
                                     .foregroundStyle(.secondary)
+                                    .monospacedDigit()
+                                    .help(record.started.formatted(date: .abbreviated, time: .standard))
                             }
                             Spacer()
                             if record.phase.active && record.phase != .queued {
@@ -262,6 +270,18 @@ struct ActivityWindow: View {
             Text("Check that the Activity journal is writable, then try again.")
         }
         .task { jobs.start() }
+        .onAppear { startClock() }
+        .onDisappear { clock?.invalidate(); clock = nil }
+    }
+
+    /// Ages render in minute granularity, so one timer per minute suffices.
+    private func startClock() {
+        guard clock == nil else { return }
+        let timer = Timer(timeInterval: 30, repeats: true) { _ in
+            Task { @MainActor in currentDate = Date() }
+        }
+        RunLoop.main.add(timer, forMode: .common)
+        clock = timer
     }
 }
 
@@ -388,5 +408,75 @@ private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
     case .attachReadOnly: "Attach Read-Only Image"
     case .verifyAPFSContainer: "Verify APFS Container"
     default: "Create Disk Image"
+    }
+}
+
+/// A calm state dot preceding each job row. Color stays subordinate to the
+/// phase text; failed and unresolved merely tint the same quiet circle.
+struct PhaseDot: View {
+    let phase: JobPhase
+
+    var body: some View {
+        Circle()
+            .fill(color.opacity(phase.active ? 1 : 0.75))
+            .frame(width: 7, height: 7)
+            .overlay {
+                if phase == .unresolved {
+                    Circle().strokeBorder(Color.secondary.opacity(0.5), lineWidth: 1)
+                        .frame(width: 11, height: 11)
+                }
+            }
+            .accessibilityHidden(true)
+    }
+
+    private var color: Color {
+        switch phase {
+        case .queued, .staging, .running, .reconciling: Color.accentColor
+        case .completed: Color.green
+        case .failed, .unresolved: Color.orange
+        case .cancelled: Color.gray
+        }
+    }
+}
+
+/// Compact "2 min ago"-style ages in minute granularity with graceful
+/// fallbacks: under an hour relative, today/yesterday with clock time, and
+/// a standard absolute stamp beyond that.
+struct RelativeAge: Equatable {
+    let instant: Date
+
+    init(of instant: Date) {
+        self.instant = instant
+    }
+
+    func caption(now: Date) -> String {
+        let difference = now.timeIntervalSince(instant)
+        guard difference >= 0 else {
+            return instant.formatted(date: .omitted, time: .standard)
+        }
+        if difference < 60 {
+            return String(localized: "Just now")
+        }
+        if difference < 3_600 {
+            let minutes = Int(difference / 60)
+            return minutes == 1
+                ? String(localized: "1 min ago")
+                : String(localized: "\(minutes) min ago")
+        }
+        if difference < 86_400 {
+            let hours = Int(difference / 3_600)
+            return hours == 1
+                ? String(localized: "1 hr ago")
+                : String(localized: "\(hours) hrs ago")
+        }
+        let calendar = Calendar.current
+        if calendar.isDate(instant, inSameDayAs: now) {
+            return instant.formatted(date: .omitted, time: .shortened)
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(instant, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday") + " " + instant.formatted(date: .omitted, time: .shortened)
+        }
+        return instant.formatted(date: .abbreviated, time: .shortened)
     }
 }

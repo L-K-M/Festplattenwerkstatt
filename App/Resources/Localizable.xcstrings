@@ -61,6 +61,46 @@
         }
       }
     },
+    "%lld hrs ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor %lld Std."
+          }
+        }
+      }
+    },
+    "%lld min ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor %lld Min."
+          }
+        }
+      }
+    },
+    "1 hr ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor 1 Std."
+          }
+        }
+      }
+    },
+    "1 min ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor 1 Min."
+          }
+        }
+      }
+    },
     "A file already exists there. Choose a different name.": {
       "localizations": {
         "de": {
@@ -1577,6 +1617,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Auftrag vor der Ausführung abgebrochen."
+          }
+        }
+      }
+    },
+    "Just now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade eben"
           }
         }
       }
@@ -3587,6 +3637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
           }
         }
       }
