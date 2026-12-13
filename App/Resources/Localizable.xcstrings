@@ -1201,6 +1201,16 @@
         }
       }
     },
+    "Drives shown: %lld of %lld": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angezeigt: %lld von %lld Datenträgern"
+          }
+        }
+      }
+    },
     "EFI System Partition": {
       "localizations": {
         "de": {
@@ -2367,6 +2377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
           }
         }
       }

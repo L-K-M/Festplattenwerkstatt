@@ -97,7 +97,7 @@ struct DiskWindow: View {
             set: { collapsedMatches = matches.subtracting($0) }
         )
         return VStack(spacing: 0) {
-            if !snapshot.roots.isEmpty || filter != nil {
+            if !snapshot.roots.isEmpty || !search.isEmpty {
                 HStack(spacing: 6) {
                     Image(systemName: "magnifyingglass").foregroundStyle(.secondary).accessibilityHidden(true)
                     TextField("Filter Disks", text: $search)
@@ -105,8 +105,9 @@ struct DiskWindow: View {
                         .focused($filtering)
                         .onExitCommand { search = ""; filtering = false }
                         .accessibilityIdentifier("disk-filter")
+                        .accessibilityValue(search.isEmpty ? String(localized: "Off") : search)
                     if !search.isEmpty {
-                        Button("Clear Filter", systemImage: "xmark.circle.fill") { search = "" }
+                        Button("Clear Filter", systemImage: "xmark.circle.fill") { search = ""; filtering = true }
                             .labelStyle(.iconOnly)
                             .buttonStyle(.plain)
                             .help("Clear Filter")
@@ -114,6 +115,17 @@ struct DiskWindow: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
+                if let filter {
+                    let count = snapshot.roots.filter { filter.contains($0.disk) }.count
+                    Text("Drives shown: \(count) of \(snapshot.roots.count)")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
+                        .monospacedDigit()
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                        .accessibilityIdentifier("filter-feedback")
+                }
             }
             if filter?.isEmpty == true {
                 ContentUnavailableView.search(text: search)
