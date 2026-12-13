@@ -31,6 +31,9 @@ struct DiskOutline: NSViewRepresentable {
         tree.backgroundColor = .clear
         tree.indentationPerLevel = 14
         tree.floatsGroupRows = false
+        // The window always has a selection; clicking empty space must not
+        // clear the highlight while the inspector keeps showing a disk.
+        tree.allowsEmptySelection = false
         tree.setAccessibilityIdentifier("disk-outline")
         tree.delegate = context.coordinator
         tree.dataSource = context.coordinator
@@ -92,7 +95,7 @@ struct DiskOutline: NSViewRepresentable {
                     branches[.group(category)] = roots
                 }
             }
-            for (disk, nodes) in next.children {
+            for (disk, nodes) in next.children where next.visible?.contains(disk) != false {
                 if let node = next.snapshot.nodes[disk] {
                     branches[.disk(node.id)] = keys(nodes)
                 }
@@ -125,14 +128,12 @@ struct DiskOutline: NSViewRepresentable {
             }
             // Detail probes update only onscreen cells, without disturbing
             // the field editor, selection or scroll position.
+            // Include rows AppKit has prepared just outside the visible area.
             if !changed {
-                let visible = tree.rows(in: tree.visibleRect)
-                if visible.length > 0 {
-                    for row in visible.location..<NSMaxRange(visible) {
-                        if let cell = tree.view(atColumn: 0, row: row, makeIfNecessary: false) as? DiskCell,
-                           let id = (tree.item(atRow: row) as? Item)?.id, let node = next.snapshot.node(id) {
-                            cell.configure(node, in: next.snapshot)
-                        }
+                tree.enumerateAvailableRowViews { rowView, row in
+                    if let cell = rowView.view(atColumn: 0) as? DiskCell,
+                       let id = (tree.item(atRow: row) as? Item)?.id, let node = next.snapshot.node(id) {
+                        cell.configure(node, in: next.snapshot)
                     }
                 }
             }
@@ -141,7 +142,9 @@ struct DiskOutline: NSViewRepresentable {
                 if target < 0 { tree.deselectAll(nil) }
                 else {
                     tree.selectRowIndexes(IndexSet(integer: target), byExtendingSelection: false)
-                    if selectionChanged || changed { tree.scrollRowToVisible(target) }
+                    // An unrelated hot-plug must not scroll the list away from
+                    // where the user is reading.
+                    if selectionChanged { tree.scrollRowToVisible(target) }
                 }
             }
         }
@@ -242,7 +245,9 @@ struct DiskOutline: NSViewRepresentable {
 
     fileprivate final class Tree: NSOutlineView {
         override func menu(for event: NSEvent) -> NSMenu? {
-            let row = row(at: convert(event.locationInWindow, from: nil))
+            // Keyboard and VoiceOver requests carry no pointer location.
+            let pointer = [.rightMouseDown, .leftMouseDown, .otherMouseDown].contains(event.type)
+            let row = pointer ? row(at: convert(event.locationInWindow, from: nil)) : selectedRow
             return (delegate as? Coordinator)?.menu(for: row, tree: self)
         }
     }
@@ -293,7 +298,7 @@ private final class DiskCell: NSTableCellView {
         let selected = backgroundStyle == .emphasized
         icon.contentTintColor = selected ? .alternateSelectedControlTextColor : .controlAccentColor
         name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
-        detail.textColor = selected ? .alternateSelectedControlTextColor : .labelColor.withAlphaComponent(0.78)
+        detail.textColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
     }
 
     func configure(_ node: DiskNode, in snapshot: InventorySnapshot) {
