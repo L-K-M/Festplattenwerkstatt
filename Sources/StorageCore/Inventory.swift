@@ -74,14 +74,16 @@ public actor Inventory {
         let interval = clock.beginInterval("Arbitration event")
         defer { clock.endInterval("Arbitration event", interval) }
         clock.emitEvent("Disk Arbitration event")
-        let previous = events[event.disk]
+        // A description change can lack a registry entry. The live generation
+        // retains its last known identity across such partial callbacks.
+        let liveRegistry = snapshot.nodes[event.disk]?.id.registryEntry
         if event.kind == .disappeared, let old = event.registryEntry,
-           let live = previous?.registryEntry, old != live { return }
+           let live = liveRegistry, old != live { return }
         eventRevision += 1
         if event.kind == .disappeared {
             retire(event.disk)
         } else {
-            if let old = previous?.registryEntry, let new = event.registryEntry, old != new {
+            if let old = liveRegistry, let new = event.registryEntry, old != new {
                 retire(event.disk)
             }
             removed.remove(event.disk)
