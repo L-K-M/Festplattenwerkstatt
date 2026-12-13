@@ -242,6 +242,7 @@ struct ImageCreationTransaction: Sendable {
     private static func failure(_ errno: Int32) -> TransactionFailure {
         switch errno {
         case EEXIST: TransactionFailure(result: .destinationExists)
+        case ENAMETOOLONG: TransactionFailure(result: .invalidName)
         case ENOSPC, EDQUOT: TransactionFailure(result: .noSpace)
         case EACCES, EPERM, EROFS: TransactionFailure(result: .denied)
         default: TransactionFailure(result: .stageFailed)

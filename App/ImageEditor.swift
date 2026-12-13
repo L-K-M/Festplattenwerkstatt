@@ -318,7 +318,7 @@ struct ImageEditor: View {
             }
             lastImageDirectory = url.deletingLastPathComponent().path
             let destination = url.pathExtension.isEmpty ? url.appendingPathExtension(expectedExtension) : url
-            guard destination.lastPathComponent.utf8.count <= ImageDraft.maximumFilenameBytes else {
+            guard destination.lastPathComponent.unicodeScalars.count <= ImageDraft.maximumFilenameCharacters else {
                 issue = String(localized: "The file name is too long. Choose a shorter name.")
                 restoreFocus(.filename)
                 return

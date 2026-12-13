@@ -46,7 +46,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         guard destination.isFileURL, folder.isFileURL, !folder.path.utf8.contains(0),
               destination.pathExtension.lowercased() == draft.format.fileExtension,
               !destination.lastPathComponent.utf8.contains(0),
-              destination.lastPathComponent.utf8.count <= ImageDraft.maximumFilenameBytes else {
+              destination.lastPathComponent.unicodeScalars.count <= ImageDraft.maximumFilenameCharacters else {
             throw DraftError.invalidDestination
         }
         let realDestination = folder.appending(path: destination.lastPathComponent)
@@ -96,7 +96,7 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         }
         guard destination.isFileURL, destination.pathExtension.lowercased() == outputFormat.fileExtension,
               !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty,
-              destination.lastPathComponent.utf8.count <= ImageDraft.maximumFilenameBytes else {
+              destination.lastPathComponent.unicodeScalars.count <= ImageDraft.maximumFilenameCharacters else {
             throw DraftError.invalidDestination
         }
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
@@ -141,7 +141,7 @@ public enum JobPhase: String, Codable, Sendable, CaseIterable {
 public enum JobResult: String, Codable, Sendable {
     case imageAccessFailed
     case verified, destinationChanged, destinationExists, noSpace, denied, stageFailed
-    case busy, toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive
+    case busy, toolFailed, outputMismatch, interrupted, publicationUncertain, cancelled, blockedByUnresolved, attachmentInUse, checkerInconclusive, invalidName
 }
 
 public struct JobObservation: Codable, Sendable {

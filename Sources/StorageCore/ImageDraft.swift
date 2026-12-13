@@ -81,7 +81,7 @@ public enum DraftError: Error, Equatable {
 }
 
 public struct ImageDraft: Sendable {
-    public static let maximumFilenameBytes = Int(NAME_MAX)
+    public static let maximumFilenameCharacters = Int(NAME_MAX)
 
     public var filename = "Untitled"
     public var volumeName = "Untitled"

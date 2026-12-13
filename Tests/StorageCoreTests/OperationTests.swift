@@ -47,18 +47,23 @@ struct OperationTests {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
         let suffix = ".asif"
-        let boundary = String(repeating: "a", count: ImageDraft.maximumFilenameBytes - suffix.utf8.count) + suffix
-        #expect(boundary.utf8.count == ImageDraft.maximumFilenameBytes)
+        let boundary = String(repeating: "a", count: ImageDraft.maximumFilenameCharacters - suffix.unicodeScalars.count) + suffix
+        #expect(boundary.unicodeScalars.count == ImageDraft.maximumFilenameCharacters)
         let accepted = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: boundary),
                                                      capability: capability)
-        #expect(accepted.destination.lastPathComponent.utf8.count == ImageDraft.maximumFilenameBytes)
-        let tooLong = String(repeating: "a", count: ImageDraft.maximumFilenameBytes - suffix.utf8.count + 1) + suffix
-        #expect(tooLong.utf8.count == ImageDraft.maximumFilenameBytes + 1)
+        #expect(accepted.destination.lastPathComponent.unicodeScalars.count == ImageDraft.maximumFilenameCharacters)
+        let tooLong = String(repeating: "a", count: ImageDraft.maximumFilenameCharacters - suffix.unicodeScalars.count + 1) + suffix
+        #expect(tooLong.unicodeScalars.count == ImageDraft.maximumFilenameCharacters + 1)
         #expect(throws: DraftError.invalidDestination) {
             try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: tooLong),
                                           capability: capability)
         }
         #expect(!FileManager.default.fileExists(atPath: folder.appending(path: tooLong).path))
+        let multibyte = String(repeating: "ä", count: 100) + suffix
+        let wide = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: multibyte),
+                                                 capability: capability)
+        #expect(wide.destination.lastPathComponent.unicodeScalars.count <= ImageDraft.maximumFilenameCharacters)
+        #expect(wide.destination.lastPathComponent.utf8.count > ImageDraft.maximumFilenameCharacters)
     }
 
     @Test func interruptedJournalIsDisplayedAndNeverDispatched() async throws {
