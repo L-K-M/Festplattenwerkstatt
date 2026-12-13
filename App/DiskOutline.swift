@@ -178,10 +178,12 @@ struct DiskOutline: NSViewRepresentable {
             guard let item = item as? Item else { return nil }
             switch item.key {
             case .group(let category):
-                let label = NSTextField(labelWithString: category.title)
-                label.font = .preferredFont(forTextStyle: .subheadline, options: [:])
-                label.textColor = .secondaryLabelColor
-                return label
+                let members = parent.roots[category] ?? []
+                let total = members.reduce(UInt64(0)) { $0 + ($1.size ?? 0) }
+                let cell = outlineView.makeView(withIdentifier: GroupCell.key, owner: nil) as? GroupCell ?? GroupCell()
+                cell.configure(title: category.title,
+                               summary: GroupCell.summary(count: members.count, total: total))
+                return cell
             case .disk(let id):
                 guard let node = parent.snapshot.node(id) else { return nil }
                 let cell = outlineView.makeView(withIdentifier: DiskCell.key, owner: nil) as? DiskCell ?? DiskCell()
@@ -307,5 +309,54 @@ private final class DiskCell: NSTableCellView {
         setAccessibilityIdentifier(node.disk.rawValue)
         setAccessibilityLabel(title)
         setAccessibilityValue([node.kind.displayName, caption].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// Source-list group header: category title leading, a quiet count and
+/// capacity summary trailing so sparse lists still advertise their extent.
+private final class GroupCell: NSTableCellView {
+    static let key = NSUserInterfaceItemIdentifier("group-cell")
+    private let title = NSTextField(labelWithString: "")
+    private let summary = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.key
+        textField = title
+        title.font = .preferredFont(forTextStyle: .subheadline, options: [:])
+        title.textColor = .secondaryLabelColor
+        title.lineBreakMode = .byTruncatingTail
+        summary.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        summary.textColor = .tertiaryLabelColor
+        summary.lineBreakMode = .byTruncatingHead
+        summary.setContentCompressionResistancePriority(.required, for: .horizontal)
+        summary.setContentHuggingPriority(.required, for: .horizontal)
+        for label in [title, summary] {
+            addSubview(label)
+            label.translatesAutoresizingMaskIntoConstraints = false
+        }
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: summary.leadingAnchor, constant: -8),
+            summary.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            summary.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func configure(title: String, summary: String) {
+        self.title.stringValue = title
+        self.summary.stringValue = summary
+        self.summary.isHidden = summary.isEmpty
+        setAccessibilityLabel("\(title), \(summary)")
+    }
+
+    static func summary(count: Int, total: UInt64) -> String {
+        guard count > 0 else { return "" }
+        var parts = [count.formatted()]
+        if total > 0 { parts.append(DisplayBytes.short(total)) }
+        return parts.joined(separator: " · ")
     }
 }
