@@ -330,7 +330,17 @@ struct DiskInspector: View {
                                 }
                             }
                         }
-                        Text(partition.partitionOffset.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
+                        VStack(alignment: .trailing, spacing: 2) {
+                            if let offset = partition.detail.value?.offset {
+                                Text(DisplayBytes.exact(offset))
+                                if case let .lastKnown(_, date) = partition.detail {
+                                    Text("Last known at \(date.formatted(date: .abbreviated, time: .standard))")
+                                        .font(.caption).foregroundStyle(.secondary)
+                                }
+                            } else {
+                                Text("Unavailable")
+                            }
+                        }
                         Text(partition.size.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                     }
                     .monospacedDigit()

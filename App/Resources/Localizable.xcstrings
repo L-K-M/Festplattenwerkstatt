@@ -1631,6 +1631,16 @@
         }
       }
     },
+    "Last known at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Stand am %@"
+          }
+        }
+      }
+    },
     "Last known details from %@. Refresh to check again.": {
       "localizations": {
         "de": {
