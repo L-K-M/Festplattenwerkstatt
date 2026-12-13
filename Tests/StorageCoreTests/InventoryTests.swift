@@ -186,6 +186,54 @@ struct InventoryTests {
         #expect(observed)
     }
 
+    /// A retired identifier that reappears only in a bulk read must be dropped
+    /// while the scan finishes. applyBulk deletes tombstoned keys from the
+    /// merged dictionary during enumeration; the removal must never disturb
+    /// the iteration itself.
+    @Test func bulkScanDropsTombstonedListedDisksWithoutDisturbingEnumeration() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
+            return try await probe.suspend()
+        })
+        let retired = DiskID("disk41")!
+        let survivor = DiskID("disk42")!
+        // Fill several buckets so deletion order varies across runs.
+        for index in 43..<57 {
+            await inventory.receive(MediaEvent(kind: .appeared, disk: DiskID("disk\(index)")!,
+                                               registryEntry: UInt64(index), whole: true))
+        }
+        await inventory.receive(MediaEvent(kind: .appeared, disk: retired, registryEntry: 41, whole: true))
+        await inventory.receive(MediaEvent(kind: .appeared, disk: survivor, registryEntry: 42, whole: true))
+        try await probe.waitForProbe()
+        await inventory.receive(MediaEvent(kind: .disappeared, disk: retired, registryEntry: 41))
+        let rows: [[String: String]] = ([retired, DiskID("disk58")!] + (43..<57).map { DiskID("disk\($0)")! } + [survivor])
+            .map { ["DeviceIdentifier": $0.rawValue] }
+        let data = try PropertyListSerialization.data(
+            fromPropertyList: ["AllDisksAndPartitions": rows], format: .binary, options: 0)
+        // Finish the superseded probe and then its replacement.
+        try await probe.complete(data)
+        try await probe.waitForProbe()
+        try await probe.complete(data)
+
+        let snapshot = try #require(await settledSnapshot(survivor, in: inventory))
+        #expect(snapshot.nodes[DiskID("disk58")!] != nil) // Only the bulk list knows this disk.
+        #expect(snapshot.nodes[retired] == nil)
+        #expect(snapshot.nodes[survivor] != nil)
+        #expect((43..<57).allSatisfy { snapshot.nodes[DiskID("disk\($0)")!] != nil })
+    }
+
+    private func settledSnapshot(_ survivor: DiskID, in inventory: Inventory) async throws -> InventorySnapshot? {
+        for _ in 0..<100 {
+            var iterator = await inventory.updates().makeAsyncIterator()
+            if let update = await iterator.next(), update.nodes[survivor] != nil, !update.scanning {
+                return update
+            }
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        return nil
+    }
+
     @Test func unrelatedEventsDoNotInvalidateInFlightDetails() async throws {
         let probe = DeferredProbe()
         let inventory = Inventory(read: { try await probe.read($0) })
