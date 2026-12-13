@@ -131,6 +131,26 @@
         }
       }
     },
+    "About Festplattenwerkstatt": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Über Festplattenwerkstatt"
+          }
+        }
+      }
+    },
+    "Account: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Konto: %@"
+          }
+        }
+      }
+    },
     "Activity": {
       "localizations": {
         "de": {
@@ -977,6 +997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerke"
+          }
+        }
+      }
+    },
+    "Distribution or unsigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Distribution oder unsigniert"
           }
         }
       }
@@ -2611,6 +2641,16 @@
         }
       }
     },
+    "Signing path: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Signaturpfad: %@"
+          }
+        }
+      }
+    },
     "Size": {
       "localizations": {
         "de": {
@@ -2737,6 +2777,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das dynamische Abbild belegt %@ auf dem Datenträger bei einer Dateilänge von %@."
+          }
+        }
+      }
+    },
+    "Storage operations are limited to the combinations listed in the qualification report.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Speicheroperationen sind auf die im Qualifizierungsbericht aufgeführten Kombinationen beschränkt."
           }
         }
       }
@@ -3591,6 +3641,16 @@
         }
       }
     },
+    "administrator": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Administrator"
+          }
+        }
+      }
+    },
     "macOS denied the rename. Check that you own the mounted image.": {
       "localizations": {
         "de": {
@@ -3607,6 +3667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS hat das Deaktivieren verweigert. Das Volume unter „Laufwerke“ prüfen."
+          }
+        }
+      }
+    },
+    "standard account": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Standardkonto"
           }
         }
       }

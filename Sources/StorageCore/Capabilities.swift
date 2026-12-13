@@ -46,7 +46,9 @@ public struct CapabilityContext: Sendable {
         return format == .asif || format == .raw
     }
 
-    private static var hasDevelopmentSignature: Bool {
+    /// Whether this process carries the Apple Development signature for team
+    /// 293A48LC7B. The About panel reports it next to the signing path.
+    public static var hasDevelopmentSignature: Bool {
         #if arch(arm64)
         let rule = """
         anchor apple generic and certificate leaf[subject.OU] = "293A48LC7B" and \
