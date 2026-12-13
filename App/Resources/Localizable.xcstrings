@@ -81,6 +81,26 @@
         }
       }
     },
+    "%lld hrs ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor %lld Std."
+          }
+        }
+      }
+    },
+    "%lld min ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor %lld Min."
+          }
+        }
+      }
+    },
     "%lld volumes": {
       "localizations": {
         "de": {
@@ -117,6 +137,26 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "1 hr ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor 1 Std."
+          }
+        }
+      }
+    },
+    "1 min ago": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vor 1 Min."
           }
         }
       }
@@ -1951,6 +1991,16 @@
         }
       }
     },
+    "Just now": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gerade eben"
+          }
+        }
+      }
+    },
     "Keep Festplattenwerkstatt open or quit after the active jobs finish.": {
       "localizations": {
         "de": {
@@ -3191,16 +3241,6 @@
         }
       }
     },
-    "Running for %@": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Läuft seit %@"
-          }
-        }
-      }
-    },
     "SMART Status": {
       "localizations": {
         "de": {
@@ -3371,6 +3411,16 @@
         }
       }
     },
+    "Since submission: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seit Einreichung: %@"
+          }
+        }
+      }
+    },
     "Size": {
       "localizations": {
         "de": {
@@ -3511,22 +3561,32 @@
         }
       }
     },
-    "Started": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Gestartet"
-          }
-        }
-      }
-    },
     "Storage operations are limited to the combinations listed in the qualification report.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Die Speicheroperationen sind auf die im Qualifizierungsbericht aufgeführten Kombinationen beschränkt."
+          }
+        }
+      }
+    },
+    "Submitted": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingereicht"
+          }
+        }
+      }
+    },
+    "Submitted: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Eingereicht: %@"
           }
         }
       }
@@ -4437,6 +4497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "Yesterday": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestern"
           }
         }
       }

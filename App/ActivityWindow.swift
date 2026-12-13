@@ -236,7 +236,10 @@ struct ActivityWindow: View {
                     filterBar(count: records.count)
                     Divider()
                     if !records.isEmpty {
-                        jobList(records)
+                        let active = records.contains { $0.phase.active && $0.phase != .queued }
+                        TimelineView(.periodic(from: .now, by: active ? 1 : 30)) { context in
+                            jobList(records, now: context.date)
+                        }
                     } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
                         ContentUnavailableView.search(text: query)
                     } else {
@@ -298,12 +301,12 @@ struct ActivityWindow: View {
         .task { jobs.start() }
     }
 
-    private func jobList(_ records: [JobRecord]) -> some View {
+    private func jobList(_ records: [JobRecord], now: Date) -> some View {
         List(records) { record in
             DisclosureGroup {
                 ImageJobSummary(record: record)
                 LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
-                LabeledContent("Started",
+                LabeledContent("Submitted",
                                value: record.started.formatted(date: .abbreviated, time: .standard))
                 if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
                 if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
@@ -331,7 +334,11 @@ struct ActivityWindow: View {
                         } else if let disk = record.observation?.attachedDisk {
                             Text(disk.rawValue).monospaced().foregroundStyle(.secondary)
                         }
-                        timing(record)
+                        timing(record, now: now)
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                            .monospacedDigit()
+                            .help(record.started.formatted(date: .abbreviated, time: .standard))
                     }
                     Spacer()
                     if record.phase.active && record.phase != .queued {
@@ -360,39 +367,19 @@ struct ActivityWindow: View {
     }
 
     @ViewBuilder
-    private func timing(_ record: JobRecord) -> some View {
+    private func timing(_ record: JobRecord, now: Date) -> some View {
+        // The journal timestamps submission, including any time in the queue.
         switch record.phase {
         case .staging, .running, .reconciling:
-            // A running job has no tool-supplied percentage, so elapsed time is
-            // the only honest progress signal. Tick once a second.
-            TimelineView(.periodic(from: .now, by: 1)) { context in
-                Text("Running for \(Self.elapsed(since: record.started, now: context.date))")
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
-            }
+            let elapsed = Duration.seconds(max(0, now.timeIntervalSince(record.started)))
+            Text("Since submission: \(elapsed.formatted(.time(pattern: .hourMinuteSecond)))")
         case .queued:
-            // A queued job is about to run, so the clock time is what matters,
-            // but yesterday's queue entry still needs its date.
-            Text(Calendar.current.isDateInToday(record.started)
+            Text(Calendar.current.isDate(record.started, inSameDayAs: now)
                 ? record.started.formatted(date: .omitted, time: .standard)
                 : record.started.formatted(date: .abbreviated, time: .standard))
-                .foregroundStyle(.secondary)
         default:
-            Text(record.started.formatted(.relative(presentation: .named)))
-                .foregroundStyle(.secondary)
+            Text("Submitted: \(RelativeAge(of: record.started).caption(now: now))")
         }
-    }
-
-    /// Deliberately not a locale format: a stopwatch reads the same everywhere
-    /// and stays monospaced.
-    private static func elapsed(since start: Date, now: Date) -> String {
-        let seconds = max(0, Int(now.timeIntervalSince(start)))
-        let hours = seconds / 3_600
-        let minutes = (seconds % 3_600) / 60
-        let rest = seconds % 60
-        return hours > 0
-            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
-            : String(format: "%d:%02d", minutes, rest)
     }
 }
 
@@ -520,5 +507,47 @@ private func jobTitle(_ verb: StorageVerb) -> LocalizedStringResource {
     case .attachReadOnly: "Attach Read-Only Image"
     case .verifyAPFSContainer: "Verify APFS Container"
     default: "Create Disk Image"
+    }
+}
+
+/// Compact "2 min ago"-style ages in minute granularity with graceful
+/// fallbacks: under an hour relative, today/yesterday with clock time, and
+/// a standard absolute stamp beyond that.
+private struct RelativeAge {
+    let instant: Date
+
+    init(of instant: Date) {
+        self.instant = instant
+    }
+
+    func caption(now: Date) -> String {
+        let difference = now.timeIntervalSince(instant)
+        guard difference >= 0 else {
+            return instant.formatted(date: .abbreviated, time: .standard)
+        }
+        if difference < 60 {
+            return String(localized: "Just now")
+        }
+        if difference < 3_600 {
+            let minutes = Int(difference / 60)
+            return minutes == 1
+                ? String(localized: "1 min ago")
+                : String(localized: "\(minutes) min ago")
+        }
+        if difference < 86_400 {
+            let hours = Int(difference / 3_600)
+            return hours == 1
+                ? String(localized: "1 hr ago")
+                : String(localized: "\(hours) hrs ago")
+        }
+        let calendar = Calendar.current
+        if calendar.isDate(instant, inSameDayAs: now) {
+            return instant.formatted(date: .omitted, time: .shortened)
+        }
+        if let yesterday = calendar.date(byAdding: .day, value: -1, to: now),
+           calendar.isDate(instant, inSameDayAs: yesterday) {
+            return String(localized: "Yesterday") + " " + instant.formatted(date: .omitted, time: .shortened)
+        }
+        return instant.formatted(date: .abbreviated, time: .shortened)
     }
 }
