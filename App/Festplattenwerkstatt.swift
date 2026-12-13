@@ -20,27 +20,34 @@ struct Festplattenwerkstatt: App {
         .defaultSize(width: 920, height: 620)
         .commands { StorageCommands() }
 
+        // The remaining scenes open only from explicit commands. Without
+        // commandsRemoved() SwiftUI adds a "New … Window" item for each group,
+        // including one that opens an empty image window, and lists Activity
+        // twice in the Window menu.
         WindowGroup("Disk", for: AttachmentID.self) { $target in
             DiskWindow(browser: browser, jobs: jobs, initialSelection: target)
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
+        .commandsRemoved()
+
         WindowGroup("New Disk Image", id: "new-image") {
             ImageEditor(jobs: jobs)
         }
         .defaultSize(width: 610, height: 460)
+        .commandsRemoved()
 
         WindowGroup("Disk Image", for: URL.self) { $url in
             if let url { ImageFileWindow(url: url, jobs: jobs, browser: browser) }
         }
         .defaultSize(width: 570, height: 510)
+        .commandsRemoved()
 
         Window("Activity", id: "activity") {
             ActivityWindow(jobs: jobs)
         }
         .defaultSize(width: 620, height: 420)
-
-
+        .commandsRemoved()
     }
 }
 
@@ -75,7 +82,9 @@ struct StorageCommands: Commands {
     @Environment(\.openWindow) private var openWindow
 
     var body: some Commands {
-        CommandGroup(after: .newItem) {
+        CommandGroup(replacing: .newItem) {
+            Button("New Window") { openWindow(id: "disks") }
+                .keyboardShortcut("n")
             Button("New Disk Image…") { openWindow(id: "new-image") }
                 .keyboardShortcut("n", modifiers: [.command, .option])
             Button("Open Image…") {
@@ -121,8 +130,16 @@ struct StorageCommands: Commands {
             Button("Activity") { openWindow(id: "activity") }
                 .keyboardShortcut("0", modifiers: [.command, .option])
         }
+        // The app has no help book, so the standard item only reported that
+        // help is unavailable. Point it at the usage guide instead.
+        CommandGroup(replacing: .help) {
+            Button("Festplattenwerkstatt Help") { NSWorkspace.shared.open(helpURL) }
+                .keyboardShortcut("?")
+        }
     }
 }
+
+private let helpURL = URL(string: "https://github.com/L-K-M/Festplattenwerkstatt#using-the-app")!
 
 @MainActor
 func openImage(_ open: @escaping (URL) -> Void) {
