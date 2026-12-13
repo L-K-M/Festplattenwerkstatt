@@ -178,10 +178,46 @@ struct ActivityWindow: View {
     @State private var showingPruneFailure = false
     @State private var onlyUnfinished = false
 
-    /// Finished history is useful after the fact, so the default view keeps it
-    /// and the filter is an opt-in that stays visible in the toolbar.
+    @State private var query = ""
+    @State private var confirmClear = false
+
     private var visibleRecords: [JobRecord] {
-        onlyUnfinished ? jobs.records.filter { !$0.phase.finished } : jobs.records
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        return jobs.records.filter { record in
+            if onlyUnfinished && record.phase.finished { return false }
+            guard !needle.isEmpty else { return true }
+            let fields: [String?] = [
+                record.id.uuidString, jobs.targets[record.id], record.observation?.attachedDisk?.rawValue,
+                record.verb.rawValue, record.phase.rawValue, String(localized: jobTitle(record.verb)),
+                String(localized: phase(record.phase, verb: record.verb))
+            ]
+            return fields.contains { $0?.localizedCaseInsensitiveContains(needle) == true }
+        }
+    }
+
+    private func filterBar(count: Int) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Filter Jobs", text: $query)
+                .textFieldStyle(.plain)
+                .onExitCommand { query = "" }
+                .accessibilityIdentifier("activity-filter")
+            if !query.isEmpty {
+                Button("Clear Filter", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Clear Filter")
+                Text(verbatim: "\(count) / \(jobs.records.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.bar)
     }
 
     var body: some View {
@@ -194,51 +230,18 @@ struct ActivityWindow: View {
             } else if jobs.records.isEmpty {
                 ContentUnavailableView("No Activity", systemImage: "list.bullet.rectangle",
                                        description: Text("Disk operations appear here."))
-            } else if visibleRecords.isEmpty {
-                ContentUnavailableView("No Unfinished Jobs", systemImage: "checkmark.circle",
-                                       description: Text("Every recorded job has finished."))
             } else {
-                List(visibleRecords) { record in
-                    DisclosureGroup {
-                        ImageJobSummary(record: record)
-                        LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
-                        LabeledContent("Started",
-                                       value: record.started.formatted(date: .abbreviated, time: .standard))
-                        if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
-                        if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
-                        if let signal = record.toolSignal, signal != 0 {
-                            LabeledContent("Tool Signal", value: String(signal))
-                        }
-                        if record.toolTimedOut == true { Text("The tool exceeded its expected duration.") }
-                        if let discarded = record.toolOutputDiscarded, discarded > 0 {
-                            LabeledContent("Discarded Output", value: DisplayBytes.exact(discarded))
-                        }
-                        if record.phase == .queued {
-                            Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
-                        }
-                    } label: {
-                        HStack(spacing: 10) {
-                            Image(systemName: phaseSymbol(record.phase))
-                                .font(.title3)
-                                .frame(width: 24)
-                                .foregroundStyle(record.phase.active ? Color.accentColor : Color.secondary)
-                                .accessibilityHidden(true)
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(jobTitle(record.verb)).font(.headline)
-                                if let name = jobs.targets[record.id] {
-                                    Text(name).lineLimit(1).foregroundStyle(.secondary)
-                                } else if let disk = record.observation?.attachedDisk {
-                                    Text(disk.rawValue).monospaced().foregroundStyle(.secondary)
-                                }
-                                timing(record)
-                            }
-                            Spacer()
-                            if record.phase.active && record.phase != .queued {
-                                ProgressView().controlSize(.small).accessibilityHidden(true)
-                            }
-                            Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
-                        }
-                        .accessibilityElement(children: .combine)
+                let records = visibleRecords
+                VStack(spacing: 0) {
+                    filterBar(count: records.count)
+                    Divider()
+                    if !records.isEmpty {
+                        jobList(records)
+                    } else if !query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+                        ContentUnavailableView.search(text: query)
+                    } else {
+                        ContentUnavailableView("No Unfinished Jobs", systemImage: "checkmark.circle",
+                                               description: Text("Every recorded job has finished."))
                     }
                 }
             }
@@ -257,14 +260,9 @@ struct ActivityWindow: View {
             .toggleStyle(.button)
             .accessibilityLabel("Unfinished Only")
             .help("Show only unfinished jobs")
-            Button("Clear Finished Jobs", systemImage: "trash") {
-                Task {
-                    do { try await jobs.pruneFinished() }
-                    catch { showingPruneFailure = true }
-                }
-            }
-            .disabled(!jobs.canPruneFinished)
-            .help("Remove finished jobs from the Activity journal.")
+            Button("Clear Finished Jobs", systemImage: "trash") { confirmClear = true }
+                .disabled(!jobs.canPruneFinished)
+                .help("Remove finished jobs from the Activity journal.")
             Button("Export Diagnostics…", systemImage: "square.and.arrow.up") {
                 do {
                     diagnostics = Report(data: try JobDiagnostics.report(records: jobs.records, build: jobs.capabilities.build))
@@ -281,12 +279,69 @@ struct ActivityWindow: View {
         } message: {
             Text("Check the jobs in Activity and try again.")
         }
+        .alert("Clear finished jobs from all of Activity?", isPresented: $confirmClear) {
+            Button("Cancel", role: .cancel) {}
+            Button("Clear Finished Jobs", role: .destructive) {
+                Task {
+                    do { try await jobs.pruneFinished() }
+                    catch { showingPruneFailure = true }
+                }
+            }
+        } message: {
+            Text("This includes hidden jobs. Removing creation records can prevent mounting those images here. Active and unresolved jobs are kept.")
+        }
         .alert("Couldn’t Clear Finished Jobs", isPresented: $showingPruneFailure) {
             Button("OK", role: .cancel) {}
         } message: {
             Text("Check that the Activity journal is writable, then try again.")
         }
         .task { jobs.start() }
+    }
+
+    private func jobList(_ records: [JobRecord]) -> some View {
+        List(records) { record in
+            DisclosureGroup {
+                ImageJobSummary(record: record)
+                LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
+                LabeledContent("Started",
+                               value: record.started.formatted(date: .abbreviated, time: .standard))
+                if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
+                if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
+                if let signal = record.toolSignal, signal != 0 {
+                    LabeledContent("Tool Signal", value: String(signal))
+                }
+                if record.toolTimedOut == true { Text("The tool exceeded its expected duration.") }
+                if let discarded = record.toolOutputDiscarded, discarded > 0 {
+                    LabeledContent("Discarded Output", value: DisplayBytes.exact(discarded))
+                }
+                if record.phase == .queued {
+                    Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
+                }
+            } label: {
+                HStack(spacing: 10) {
+                    Image(systemName: phaseSymbol(record.phase))
+                        .font(.title3)
+                        .frame(width: 24)
+                        .foregroundStyle(record.phase.active ? Color.accentColor : Color.secondary)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(jobTitle(record.verb)).font(.headline)
+                        if let name = jobs.targets[record.id] {
+                            Text(name).lineLimit(1).foregroundStyle(.secondary)
+                        } else if let disk = record.observation?.attachedDisk {
+                            Text(disk.rawValue).monospaced().foregroundStyle(.secondary)
+                        }
+                        timing(record)
+                    }
+                    Spacer()
+                    if record.phase.active && record.phase != .queued {
+                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                    }
+                    Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+        }
     }
 
     /// The glyph carries the phase as a shape so the row still reads without
@@ -426,7 +481,7 @@ struct ImageJobSummary: View {
     }
 }
 
-func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
+func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringResource {
     switch phase {
     case .queued: "Queued"
     case .staging: "Preparing"
@@ -450,7 +505,7 @@ func phase(_ phase: JobPhase, verb: StorageVerb) -> LocalizedStringKey {
     }
 }
 
-private func jobTitle(_ verb: StorageVerb) -> LocalizedStringKey {
+private func jobTitle(_ verb: StorageVerb) -> LocalizedStringResource {
     switch verb {
     case .verifyPartitionMap: "Verify Partition Map"
     case .verifyWithoutSnapshots: "Verify Without Snapshots"

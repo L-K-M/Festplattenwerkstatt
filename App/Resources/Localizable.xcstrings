@@ -711,6 +711,16 @@
         }
       }
     },
+    "Clear finished jobs from all of Activity?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Abgeschlossene Aufträge aus der gesamten Aktivität löschen?"
+          }
+        }
+      }
+    },
     "Completed": {
       "localizations": {
         "de": {
@@ -1667,6 +1677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Laufwerke filtern"
+          }
+        }
+      }
+    },
+    "Filter Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufträge filtern"
           }
         }
       }
@@ -3917,6 +3937,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Image ist verbunden. Prüfe die Laufwerke vor einem erneuten Versuch."
+          }
+        }
+      }
+    },
+    "This includes hidden jobs. Removing creation records can prevent mounting those images here. Active and unresolved jobs are kept.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dies betrifft auch ausgeblendete Aufträge. Ohne den Eintrag zur Erstellung lassen sich manche Images hier nicht mehr aktivieren. Aktive und ungeklärte Aufträge bleiben erhalten."
           }
         }
       }
