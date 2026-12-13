@@ -25,9 +25,15 @@ struct DiskCopyMenu: View {
             if let serial = node.detail.value?.serial, !serial.isEmpty {
                 Button("Copy Serial Suffix") { DiskClipboard.copy(String(serial.suffix(8))) }
             }
-            if let uuid = node.mediaUUID {
+            if let uuid = node.displayedMediaUUID {
                 Button("Copy Media UUID") { DiskClipboard.copy(uuid) }
             }
+            if let uuid = node.distinctVolumeUUID {
+                Button("Copy Volume UUID") { DiskClipboard.copy(uuid) }
+            }
+            Divider()
+            Button("Copy “diskutil info” Command") { DiskClipboard.copy(node.disk.infoCommand) }
+                .help(node.disk.infoCommand)
             if let path = backingPath {
                 Divider()
                 Button("Copy Backing File Path") { DiskClipboard.copy(path) }

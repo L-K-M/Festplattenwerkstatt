@@ -711,6 +711,26 @@
         }
       }
     },
+    "Copy Volume UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Volume-UUID kopieren"
+          }
+        }
+      }
+    },
+    "Copy “diskutil info” Command": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Befehl „diskutil info“ kopieren"
+          }
+        }
+      }
+    },
     "Couldn’t Clear Finished Jobs": {
       "localizations": {
         "de": {
