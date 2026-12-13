@@ -61,6 +61,26 @@
         }
       }
     },
+    "%lld of %lld drives match": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%lld von %lld Datenträgern passen"
+          }
+        }
+      }
+    },
+    "1 of %lld drives match": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "1 von %lld Datenträgern passt"
+          }
+        }
+      }
+    },
     "A file already exists there. Choose a different name.": {
       "localizations": {
         "de": {
@@ -157,6 +177,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hinzufügen"
+          }
+        }
+      }
+    },
+    "All %lld drives": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle %lld Datenträger"
           }
         }
       }
@@ -1901,12 +1931,42 @@
         }
       }
     },
+    "Non-matching drives are hidden": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht passende Datenträger sind ausgeblendet"
+          }
+        }
+      }
+    },
     "None": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Nothing to filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts zu filtern"
+          }
+        }
+      }
+    },
+    "Off": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aus"
           }
         }
       }
@@ -2437,6 +2497,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Reserve"
+          }
+        }
+      }
+    },
+    "Reset Filter": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Filter zurücksetzen"
           }
         }
       }

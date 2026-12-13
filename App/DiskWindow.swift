@@ -86,6 +86,7 @@ struct DiskWindow: View {
                         .focused($filtering)
                         .onExitCommand { search = ""; filtering = false }
                         .accessibilityIdentifier("disk-filter")
+                        .accessibilityValue(search.isEmpty ? String(localized: "Off") : search)
                     if !search.isEmpty {
                         Button("Clear Filter", systemImage: "xmark.circle.fill") { search = "" }
                             .labelStyle(.iconOnly)
@@ -95,6 +96,15 @@ struct DiskWindow: View {
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
+                if let filter {
+                    FilterFeedback(count: matchCount(for: filter, in: snapshot),
+                                   total: snapshot.roots.count,
+                                   query: search,
+                                   clear: { search = "" })
+                        .padding(.horizontal, 10)
+                        .padding(.bottom, 6)
+                        .accessibilityIdentifier("filter-feedback")
+                }
             }
             if filter?.isEmpty == true {
                 ContentUnavailableView.search(text: search)
@@ -113,6 +123,13 @@ struct DiskWindow: View {
             }
         }
         .navigationSplitViewColumnWidth(min: 218, ideal: 285, max: 375)
+    }
+
+    /// Counts *matching devices*, not matched descendants: a query that hits
+    /// one volume of a four-partition drive hides the other matches, so the
+    /// caption summarizes the trees the reader can still see.
+    private func matchCount(for filter: Set<DiskID>, in snapshot: InventorySnapshot) -> Int {
+        Set(filter.intersection(snapshot.roots.map(\.disk))).count
     }
 
     var body: some View {
@@ -341,5 +358,50 @@ enum DisplayBytes {
     static func short(_ size: UInt64) -> String {
         guard let value = Int64(exactly: size) else { return exact(size) }
         return ByteCountFormatter.string(fromByteCount: value, countStyle: .decimal)
+    }
+}
+
+/// One-line filter state under the field: how many drives still show, an
+/// explicit reset, and a note when whole categories were filtered away.
+private struct FilterFeedback: View {
+    let count: Int
+    let total: Int
+    let query: String
+    let clear: () -> Void
+
+    var body: some View {
+        HStack(spacing: 6) {
+            Text(summary)
+                .font(.caption)
+                .foregroundStyle(.secondary)
+                .lineLimit(1)
+                .monospacedDigit()
+            if total > 0, count < total, !query.isEmpty {
+                Text(String(localized: "Non-matching drives are hidden"))
+                    .font(.caption2)
+                    .foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
+            Spacer(minLength: 4)
+            if !query.isEmpty {
+                Button("Reset Filter", action: clear)
+                    .font(.caption)
+                    .buttonStyle(.link)
+                    .foregroundStyle(.secondary)
+                    .help("Reset Filter")
+                    .accessibilityIdentifier("filter-reset")
+            }
+        }
+        .transition(.opacity)
+    }
+
+    private var summary: String {
+        guard total > 0 else { return String(localized: "Nothing to filter") }
+        if query.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty {
+            return String(localized: "All \(total) drives")
+        }
+        return count == 1
+            ? String(localized: "1 of \(total) drives match")
+            : String(localized: "\(count) of \(total) drives match")
     }
 }
