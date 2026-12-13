@@ -38,16 +38,23 @@ struct ProbeQueueTests {
         }
         var updates = await inventory.updates().makeAsyncIterator()
         let snapshot = try #require(await updates.next())
-        for disk in disks {
-            let id = try #require(snapshot.nodes[disk]?.id)
-            await inventory.requestDetail(id)
+        let ids = try disks.map { disk in try #require(snapshot.nodes[disk]?.id) }
+        // Pin the busy targets before building the unordered backlog.
+        for id in ids.prefix(4) { await inventory.requestDetail(id) }
+        for _ in 0..<100 {
+            if await gate.peak == 4 { break }
+            try await Task.sleep(for: .milliseconds(10))
         }
-        for _ in 0..<100 where await gate.peak < 4 { try await Task.sleep(for: .milliseconds(10)) }
+        #expect(await gate.reads.sorted() == ["disk1", "disk2", "disk3", "disk4"])
+        for id in ids.dropFirst(4) { await inventory.requestDetail(id) }
         await inventory.receive(MediaEvent(kind: .changed, disk: disks[0], name: "Changed"))
         await inventory.receive(MediaEvent(kind: .disappeared, disk: disks[127]))
         await gate.release()
 
-        for _ in 0..<200 where await gate.reads.count < 128 { try await Task.sleep(for: .milliseconds(10)) }
+        for _ in 0..<200 {
+            if await gate.reads.count >= 128 { break }
+            try await Task.sleep(for: .milliseconds(10))
+        }
         #expect(await gate.peak == 4)
         let expected = disks.dropLast().map(\.rawValue) + ["disk1"]
         #expect(await gate.reads.sorted() == expected.sorted())
