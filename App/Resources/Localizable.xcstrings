@@ -1281,6 +1281,16 @@
         }
       }
     },
+    "Festplattenwerkstatt Help": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Festplattenwerkstatt-Hilfe"
+          }
+        }
+      }
+    },
     "File Length": {
       "localizations": {
         "de": {
@@ -1847,6 +1857,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Neue Größe"
+          }
+        }
+      }
+    },
+    "New Window": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Neues Fenster"
           }
         }
       }
