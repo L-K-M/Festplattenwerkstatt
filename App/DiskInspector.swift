@@ -44,10 +44,14 @@ struct DiskInspector: View {
                 }
                 Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                     field("Device Identifier", node.disk.rawValue)
-                    if let size = node.size { field("Capacity", DisplayBytes.exact(size)) }
+                    // The bulk list can repeat the shared ceiling for every APFS volume.
+                    if node.kind != .volume, let size = node.size {
+                        field("Capacity", DisplayBytes.exact(size))
+                    }
                     if let scheme = partitionScheme {
                         field("Partition Map", scheme)
-                    } else if let format = node.detail.value?.filesystem ?? node.content, !format.isEmpty {
+                    } else if let format = node.detail.value?.filesystem ?? node.content, !format.isEmpty,
+                              format != "Apple_APFS_Container" {
                         field("Format", format)
                     }
                     if let used = node.used { field("Volume Used", DisplayBytes.exact(used)) }
@@ -105,6 +109,7 @@ struct DiskInspector: View {
                                 caption: String(localized: "\(DisplayBytes.short(used)) of \(DisplayBytes.short(quota)) used"))
                 }
                 if let capacity = snapshot.sharedCapacity(for: node) { container(capacity) }
+                if node.kind == .container { volumeList }
                 partitionMap
                 if node.kind == .volume && node.container != nil { snapshotSection }
             }
@@ -228,7 +233,10 @@ struct DiskInspector: View {
             Divider()
             Text("APFS Container").font(.headline).accessibilityAddTraits(.isHeader)
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
-                field("Device Identifier", capacity.container.rawValue)
+                if node.kind != .container { field("Device Identifier", capacity.container.rawValue) }
+                if node.kind == .volume, let ceiling = capacity.ceiling {
+                    field("Capacity", DisplayBytes.exact(ceiling))
+                }
                 field("Shared Free Space", capacity.free.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                     .accessibilityIdentifier("shared-container-free")
                 field("Source", String(localized: "APFS container topology"))
@@ -242,13 +250,43 @@ struct DiskInspector: View {
                 CapacityBar(used: ceiling - free, total: ceiling,
                             caption: String(localized: "\(DisplayBytes.short(ceiling - free)) of \(DisplayBytes.short(ceiling)) used"))
             }
-            if let group = node.volumeGroup {
-                ForEach(snapshot.nodes.values.filter { $0.volumeGroup == group && $0.id != node.id }
-                    .sorted { $0.disk < $1.disk }) { partner in
+            if node.volumeGroup != nil {
+                ForEach(snapshot.relatedVolumes(for: node.id)) { partner in
                     Button { select(partner.id) } label: {
                         Label(partner.name, systemImage: "link")
                     }
                     .help("Select the paired APFS volume")
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var volumeList: some View {
+        let volumes = snapshot.relatedVolumes(for: node.id)
+        if !volumes.isEmpty {
+            VStack(alignment: .leading, spacing: 8) {
+                Divider()
+                Text("Volumes").font(.headline).accessibilityAddTraits(.isHeader)
+                ForEach(volumes) { volume in
+                    HStack(alignment: .firstTextBaseline, spacing: 12) {
+                        Button { select(volume.id) } label: {
+                            Text(volume.name)
+                        }
+                        .buttonStyle(.link)
+                        if volume.name != volume.disk.rawValue {
+                            Text(volume.disk.rawValue).font(.caption).foregroundStyle(.secondary)
+                        }
+                        Spacer(minLength: 0)
+                        if let used = volume.used {
+                            Text("\(DisplayBytes.short(used)) used")
+                                .monospacedDigit()
+                                .help(DisplayBytes.exact(used))
+                        } else {
+                            Text("Unavailable").foregroundStyle(.secondary)
+                        }
+                    }
+                    .accessibilityElement(children: .combine)
                 }
             }
         }
