@@ -176,6 +176,13 @@ struct ActivityWindow: View {
     @State private var reportFailed = false
 
     @State private var showingPruneFailure = false
+    @State private var onlyUnfinished = false
+
+    /// Finished history is useful after the fact, so the default view keeps it
+    /// and the filter is an opt-in that stays visible in the toolbar.
+    private var visibleRecords: [JobRecord] {
+        onlyUnfinished ? jobs.records.filter { !$0.phase.finished } : jobs.records
+    }
 
     var body: some View {
         Group {
@@ -187,11 +194,16 @@ struct ActivityWindow: View {
             } else if jobs.records.isEmpty {
                 ContentUnavailableView("No Activity", systemImage: "list.bullet.rectangle",
                                        description: Text("Disk operations appear here."))
+            } else if visibleRecords.isEmpty {
+                ContentUnavailableView("No Unfinished Jobs", systemImage: "checkmark.circle",
+                                       description: Text("Every recorded job has finished."))
             } else {
-                List(jobs.records) { record in
+                List(visibleRecords) { record in
                     DisclosureGroup {
                         ImageJobSummary(record: record)
                         LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
+                        LabeledContent("Started",
+                                       value: record.started.formatted(date: .abbreviated, time: .standard))
                         if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
                         if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
                         if let signal = record.toolSignal, signal != 0 {
@@ -205,16 +217,20 @@ struct ActivityWindow: View {
                             Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
                         }
                     } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(jobTitle(record.verb))
+                        HStack(spacing: 10) {
+                            Image(systemName: phaseSymbol(record.phase))
+                                .font(.title3)
+                                .frame(width: 24)
+                                .foregroundStyle(record.phase.active ? Color.accentColor : Color.secondary)
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(jobTitle(record.verb)).font(.headline)
                                 if let name = jobs.targets[record.id] {
-                                    Text(name).lineLimit(1)
+                                    Text(name).lineLimit(1).foregroundStyle(.secondary)
                                 } else if let disk = record.observation?.attachedDisk {
-                                    Text(disk.rawValue)
+                                    Text(disk.rawValue).monospaced().foregroundStyle(.secondary)
                                 }
-                                Text(record.started.formatted(date: .abbreviated, time: .standard))
-                                    .foregroundStyle(.secondary)
+                                timing(record)
                             }
                             Spacer()
                             if record.phase.active && record.phase != .queued {
@@ -222,6 +238,7 @@ struct ActivityWindow: View {
                             }
                             Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
                         }
+                        .accessibilityElement(children: .combine)
                     }
                 }
             }
@@ -232,7 +249,14 @@ struct ActivityWindow: View {
                 Button("Check Interrupted Jobs", systemImage: "arrow.clockwise") {
                     Task { await jobs.reconcile() }
                 }
+                .help("Recheck jobs whose outcome could not be observed.")
             }
+            Toggle(isOn: $onlyUnfinished) {
+                Image(systemName: "line.3.horizontal.decrease.circle")
+            }
+            .toggleStyle(.button)
+            .accessibilityLabel("Unfinished Only")
+            .help("Show only unfinished jobs")
             Button("Clear Finished Jobs", systemImage: "trash") {
                 Task {
                     do { try await jobs.pruneFinished() }
@@ -247,6 +271,7 @@ struct ActivityWindow: View {
                 } catch { reportFailed = true }
             }
             .disabled(jobs.records.isEmpty)
+            .help("Preview and save a redacted report of every job.")
         }
         .sheet(item: $diagnostics) { report in
             DiagnosticsExport(data: report.data)
@@ -262,6 +287,57 @@ struct ActivityWindow: View {
             Text("Check that the Activity journal is writable, then try again.")
         }
         .task { jobs.start() }
+    }
+
+    /// The glyph carries the phase as a shape so the row still reads without
+    /// colour; the phase word beside it stays the authority.
+    private func phaseSymbol(_ phase: JobPhase) -> String {
+        switch phase {
+        case .queued: "clock"
+        case .staging: "gearshape"
+        case .running: "arrow.triangle.2.circlepath"
+        case .reconciling: "magnifyingglass"
+        case .completed: "checkmark.circle.fill"
+        case .failed: "xmark.circle.fill"
+        case .cancelled: "slash.circle"
+        case .unresolved: "exclamationmark.triangle.fill"
+        }
+    }
+
+    @ViewBuilder
+    private func timing(_ record: JobRecord) -> some View {
+        switch record.phase {
+        case .staging, .running, .reconciling:
+            // A running job has no tool-supplied percentage, so elapsed time is
+            // the only honest progress signal. Tick once a second.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                Text("Running for \(Self.elapsed(since: record.started, now: context.date))")
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        case .queued:
+            // A queued job is about to run, so the clock time is what matters,
+            // but yesterday's queue entry still needs its date.
+            Text(Calendar.current.isDateInToday(record.started)
+                ? record.started.formatted(date: .omitted, time: .standard)
+                : record.started.formatted(date: .abbreviated, time: .standard))
+                .foregroundStyle(.secondary)
+        default:
+            Text(record.started.formatted(.relative(presentation: .named)))
+                .foregroundStyle(.secondary)
+        }
+    }
+
+    /// Deliberately not a locale format: a stopwatch reads the same everywhere
+    /// and stays monospaced.
+    private static func elapsed(since start: Date, now: Date) -> String {
+        let seconds = max(0, Int(now.timeIntervalSince(start)))
+        let hours = seconds / 3_600
+        let minutes = (seconds % 3_600) / 60
+        let rest = seconds % 60
+        return hours > 0
+            ? String(format: "%d:%02d:%02d", hours, minutes, rest)
+            : String(format: "%d:%02d", minutes, rest)
     }
 }
 
