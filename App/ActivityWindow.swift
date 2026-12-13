@@ -330,6 +330,7 @@ struct ImageJobSummary: View {
             record.verb == .renameVolume ? "macOS denied the rename. Check that you own the mounted image." :
             record.verb == .unmount ? "macOS denied the unmount request. Check the volume in Disks." : "The destination denied access. Choose a writable local folder."
         case .stageFailed: "The private staging folder could not be prepared."
+        case .invalidName: "The file name is too long. Choose a shorter name."
         case .toolFailed: "The image tool did not complete successfully."
         case .outputMismatch: "The observed image did not match the plan."
         case .interrupted: "The app stopped before the result could be verified."
