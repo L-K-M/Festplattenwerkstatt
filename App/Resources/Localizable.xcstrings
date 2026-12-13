@@ -1241,6 +1241,16 @@
         }
       }
     },
+    "Every recorded job has finished.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Alle erfassten Vorgänge sind abgeschlossen."
+          }
+        }
+      }
+    },
     "Export Diagnostics": {
       "localizations": {
         "de": {
@@ -1891,6 +1901,16 @@
         }
       }
     },
+    "No Unfinished Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Keine offenen Vorgänge"
+          }
+        }
+      }
+    },
     "No image was published at the destination.": {
       "localizations": {
         "de": {
@@ -2101,6 +2121,16 @@
         }
       }
     },
+    "Preview and save a redacted report of every job.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorschau eines geschwärzten Berichts aller Vorgänge anzeigen und speichern."
+          }
+        }
+      }
+    },
     "Purgeable": {
       "localizations": {
         "de": {
@@ -2247,6 +2277,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Grenzen werden gelesen …"
+          }
+        }
+      }
+    },
+    "Recheck jobs whose outcome could not be observed.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Vorgänge erneut prüfen, deren Ergebnis nicht beobachtet werden konnte."
           }
         }
       }
@@ -2481,6 +2521,16 @@
         }
       }
     },
+    "Running for %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Läuft seit %@"
+          }
+        }
+      }
+    },
     "SMART Status": {
       "localizations": {
         "de": {
@@ -2611,6 +2661,16 @@
         }
       }
     },
+    "Show only unfinished jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur unfertige Vorgänge anzeigen"
+          }
+        }
+      }
+    },
     "Size": {
       "localizations": {
         "de": {
@@ -2737,6 +2797,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Das dynamische Abbild belegt %@ auf dem Datenträger bei einer Dateilänge von %@."
+          }
+        }
+      }
+    },
+    "Started": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gestartet"
           }
         }
       }
@@ -3217,6 +3287,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Unverschlüsselt"
+          }
+        }
+      }
+    },
+    "Unfinished Only": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nur unfertige Vorgänge"
           }
         }
       }
