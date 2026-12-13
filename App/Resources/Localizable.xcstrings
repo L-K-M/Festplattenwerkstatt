@@ -591,6 +591,16 @@
         }
       }
     },
+    "Connected drives and disk images appear here.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Angeschlossene Datenträger und Datenträgerabbilder erscheinen hier."
+          }
+        }
+      }
+    },
     "Connection": {
       "localizations": {
         "de": {
@@ -1877,6 +1887,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Laufwerke"
+          }
+        }
+      }
+    },
+    "No Drives Yet": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Noch keine Datenträger"
           }
         }
       }

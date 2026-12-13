@@ -82,7 +82,9 @@ struct ImageFileWindow: View {
             Button("Copy Path", systemImage: "doc.on.doc") {
                 DiskClipboard.copy(url.path)
             }
+            .help("Copy the image file path")
             Button("Refresh", systemImage: "arrow.clockwise", action: refresh)
+            .help("Reread the image file and its attachments")
         }
     }
 

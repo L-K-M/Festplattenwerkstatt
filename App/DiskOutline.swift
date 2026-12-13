@@ -293,7 +293,9 @@ private final class DiskCell: NSTableCellView {
         let selected = backgroundStyle == .emphasized
         icon.contentTintColor = selected ? .alternateSelectedControlTextColor : .controlAccentColor
         name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
-        detail.textColor = selected ? .alternateSelectedControlTextColor : .labelColor.withAlphaComponent(0.78)
+        // A semantic secondary colour tracks Increase Contrast and the
+        // appearance instead of a fixed alpha over the label colour.
+        detail.textColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
     }
 
     func configure(_ node: DiskNode, in snapshot: InventorySnapshot) {

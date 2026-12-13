@@ -99,6 +99,12 @@ struct DiskWindow: View {
             if filter?.isEmpty == true {
                 ContentUnavailableView.search(text: search)
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if snapshot.roots.isEmpty {
+                // An empty column tells the reader what it is waiting for instead
+                // of looking like a broken sidebar.
+                ContentUnavailableView("No Drives Yet", systemImage: "externaldrive",
+                                       description: Text("Connected drives and disk images appear here."))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 DiskOutline(snapshot: snapshot, roots: classified, children: branches,
                             visible: filter, expanded: expansion, selection: $selection) { openWindow(value: $0) }
@@ -314,6 +320,10 @@ extension InventorySnapshot {
         case .container: return "square.stack.3d.up"
         case .volume:
             if node.locked == true { return "lock.fill" }
+            // A volume inside an attached image is not a physical drive. Keep it
+            // in the same family as its whole device so one tree never claims a
+            // USB stick it does not have.
+            if isInsideDiskImage(node) { return "opticaldiscdrive.fill" }
             return isInternal ? "internaldrive.fill" : "externaldrive.fill"
         case .snapshot: return "clock.arrow.circlepath"
         }
@@ -321,6 +331,10 @@ extension InventorySnapshot {
 
     func isDiskImage(_ node: DiskNode) -> Bool {
         node.detail.value?.transport == "Disk Image" || images.contains { $0.whole == node.disk }
+    }
+
+    func isInsideDiskImage(_ node: DiskNode) -> Bool {
+        ancestors(of: node).contains { isDiskImage($0) }
     }
 
     func displayName(for node: DiskNode) -> String {
