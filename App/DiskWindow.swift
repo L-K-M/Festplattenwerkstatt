@@ -12,6 +12,7 @@ struct DiskWindow: View {
     @State private var expanded: Set<AttachmentID> = []
     @State private var collapsedMatches: Set<AttachmentID> = []
     @State private var search = ""
+    @State private var selectionBeforeFilter: AttachmentID?
     @State private var renameTarget: DiskNode?
     @FocusState private var filtering: Bool
     @Environment(\.openWindow) private var openWindow
@@ -232,6 +233,18 @@ struct DiskWindow: View {
         .task { jobs.start() }
         .task(id: snapshot.readAt) { await jobs.refreshAttachments() }
         .onChange(of: search) { collapsedMatches = [] }
+        .onChange(of: query.isEmpty) { _, cleared in
+            if !cleared {
+                selectionBeforeFilter = selection
+            } else {
+                // Merge only the path the user chose, never the filter's
+                // temporary expansion of every matching branch.
+                if selection != selectionBeforeFilter, let selected {
+                    revealAncestors(of: selected)
+                }
+                selectionBeforeFilter = nil
+            }
+        }
         .onChange(of: detailTargets, initial: true) { browser.details(detailTargets) }
         .onChange(of: snapshot.revision, initial: true) {
             if selection == nil, !snapshot.scanning, let root = snapshot.roots.first(where: { $0.kind == .device }) {
@@ -245,10 +258,12 @@ struct DiskWindow: View {
         .onChange(of: selection, initial: true) {
             guard let selected else { return }
             lastKnown = (selected.id, snapshot.displayName(for: selected))
-            // Also while filtering: the unfiltered tree must show this row
-            // once the filter is cleared, or the selection would vanish.
-            expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
+            if query.isEmpty { revealAncestors(of: selected) }
         }
+    }
+
+    private func revealAncestors(of node: DiskNode) {
+        expanded.formUnion(snapshot.ancestors(of: node).dropLast().map(\.id))
     }
 
     private func category(for node: DiskNode) -> DiskCategory {
