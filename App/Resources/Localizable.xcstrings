@@ -431,6 +431,16 @@
         }
       }
     },
+    "Beyond the last partition: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hinter der letzten Partition: %@"
+          }
+        }
+      }
+    },
     "Both GPT copies passed. The file system was not checked.": {
       "localizations": {
         "de": {

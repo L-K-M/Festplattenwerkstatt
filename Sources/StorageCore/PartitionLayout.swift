@@ -3,6 +3,7 @@
 public struct PartitionLayout: Sendable {
     public let rows: [DiskNode]
     public let drawableBytes: UInt64?
+    public private(set) var trailingBytes: UInt64?
 
     public init(partitions: [DiskNode], deviceBytes: UInt64?) {
         rows = partitions.sorted { lhs, rhs in
@@ -27,6 +28,7 @@ public struct PartitionLayout: Sendable {
             end = start + length
         }
         drawableBytes = size
+        trailingBytes = size - end
     }
 }
 

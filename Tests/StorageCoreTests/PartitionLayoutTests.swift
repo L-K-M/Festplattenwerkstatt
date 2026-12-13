@@ -18,6 +18,9 @@ struct PartitionLayoutTests {
         let b = part(1, 15, 15)
         let layout = PartitionLayout(partitions: [b, a], deviceBytes: 30)
         #expect(layout.drawableBytes == 30)
+        #expect(layout.trailingBytes == 0)
+        let gaps = PartitionLayout(partitions: [part(3, 21, 4), a], deviceBytes: 30)
+        #expect(gaps.trailingBytes == 5)
         #expect(layout.rows.map(\.id) == [a.id, b.id])
     }
 
@@ -27,6 +30,7 @@ struct PartitionLayoutTests {
                   part(2, 20, 0), part(2, 20, 5, stale: true), part(2, .max - 1, 2)] {
             let layout = PartitionLayout(partitions: [b, a], deviceBytes: .max)
             #expect(layout.drawableBytes == nil)
+            #expect(layout.trailingBytes == nil)
             #expect(layout.rows.count == 2)
         }
         #expect(part(1, 10, 5, stale: true).partitionOffset == nil)

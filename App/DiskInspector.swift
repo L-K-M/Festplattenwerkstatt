@@ -402,32 +402,33 @@ struct DiskInspector: View {
                             let width = Double(length) / Double(size) * proxy.size.width
                             let x = Double(offset) / Double(size) * proxy.size.width
                             Button { select(partition.id) } label: {
-                                let color = partitionColor(partition.content)
-                                Rectangle()
-                                    .fill(color.opacity(0.2))
-                                    .overlay(Rectangle().strokeBorder(
-                                        highlighted.contains(partition.disk) ? Color.primary : color,
-                                        lineWidth: highlighted.contains(partition.disk) ? 2 : 1
-                                    ))
-                                    .overlay {
-                                        if width > 64 {
-                                            Text(partitionLabel(partition))
-                                                .font(.caption2)
-                                                .lineLimit(1)
-                                                .padding(.horizontal, 4)
-                                                .foregroundStyle(.primary)
-                                        }
-                                    }
-                                    .frame(width: width, height: 22)
-                                    .clipped()
+                                PartitionStripSegment(
+                                    color: partitionColor(partition.content),
+                                    selected: highlighted.contains(partition.disk),
+                                    label: width > 44 ? partitionLabel(partition) : nil,
+                                    leading: partition.id == layout.rows.first?.id,
+                                    trailing: partition.id == layout.rows.last?.id
+                                )
+                                .frame(width: width, height: 28)
+                                .clipped()
                             }
                             .buttonStyle(.plain)
                             .offset(x: x)
-                            .help(partition.content.map { "\(partition.name) — \($0)" } ?? partition.name)
+                            .help(StorageNames.describe(partition.content).map { "\(partition.name) — \($0)" } ?? partition.name)
+                        }
+                    }
+                    if let bytes = layout.trailingBytes {
+                        let tail = Double(bytes) / Double(size) * proxy.size.width
+                        if tail >= 3 {
+                            UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5)
+                                .fill(.quaternary)
+                                .frame(width: tail, height: 22)
+                                .offset(x: proxy.size.width - tail, y: 3)
+                                .help("Beyond the last partition: \(DisplayBytes.exact(bytes))")
                         }
                     }
                 }
-                .frame(height: 22)
+                .frame(height: 28)
                 .accessibilityHidden(true)
             } else {
                 Text("Partition layout unavailable. Refresh to check the offsets and lengths.")
@@ -500,5 +501,28 @@ private struct CapacityBar: View {
     private var fraction: Double {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(used) / Double(total)))
+    }
+}
+
+private struct PartitionStripSegment: View {
+    let color: Color
+    let selected: Bool
+    let label: String?
+    let leading: Bool
+    let trailing: Bool
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        let shape = UnevenRoundedRectangle(
+            topLeadingRadius: leading ? 5 : 1, bottomLeadingRadius: leading ? 5 : 1,
+            bottomTrailingRadius: trailing ? 5 : 1, topTrailingRadius: trailing ? 5 : 1)
+        shape.fill(color.opacity(selected ? 0.5 : 0.25))
+            .overlay(shape.strokeBorder(selected ? Color.primary : color, lineWidth: selected ? 2 : 1))
+            .overlay {
+                if let label {
+                    Text(label).font(.caption2).lineLimit(1).padding(.horizontal, 5)
+                }
+            }
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
     }
 }
