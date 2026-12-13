@@ -273,39 +273,46 @@ struct DiskInspector: View {
                              let length = part.size else { return false }
                        return length > 0 && offset < size && length <= size - offset
                    }) {
+                    let lastIndex = partitions.count - 1
+                    let covered = partitions.reduce(UInt64(0)) { $0 + ($1.size ?? 0) }
                     GeometryReader { proxy in
-                        ForEach(partitions) { partition in
+                        ForEach(Array(partitions.enumerated()), id: \.element.id) { index, partition in
                             if let offset = partition.detail.value?.offset, let length = partition.size,
                                offset < size, length <= size - offset {
-                                let width = Double(length) / Double(size) * proxy.size.width
-                                let x = Double(offset) / Double(size) * proxy.size.width
+                                let strip = PartitionStrip.geometry(
+                                    index: index, count: partitions.count,
+                                    offset: offset, length: length, size: size,
+                                    width: proxy.size.width)
                                 Button { select(partition.id) } label: {
-                                    let color = partitionColor(partition.content)
-                                    Rectangle()
-                                        .fill(color.opacity(0.2))
-                                        .overlay(Rectangle().strokeBorder(
-                                            partition.id == node.id ? Color.primary : color,
-                                            lineWidth: partition.id == node.id ? 2 : 1
-                                        ))
-                                        .overlay {
-                                            if width > 64 {
-                                                Text(partition.name)
-                                                    .font(.caption2)
-                                                    .lineLimit(1)
-                                                    .padding(.horizontal, 4)
-                                                    .foregroundStyle(.primary)
-                                            }
-                                        }
-                                        .frame(width: width, height: 22)
-                                        .clipped()
+                                    PartitionStripSegment(
+                                        color: partitionColor(partition.content),
+                                        selected: partition.id == node.id,
+                                        label: strip.labelWidth > 44 ? partition.name : nil,
+                                        isLast: index == lastIndex)
                                 }
-                                .buttonStyle(.plain)
-                                .offset(x: x)
+                                .frame(width: strip.width, height: PartitionStrip.height)
+                                .clipShape(strip.shape)
+                                .contentShape(strip.shape)
+                                .offset(x: strip.x)
                                 .help(partition.content.map { "\(partition.name) — \($0)" } ?? partition.name)
                             }
                         }
+                        // A quiet reserve at the tail shows storage that no
+                        // partition claims, without suggesting the region is
+                        // selectable or free for use.
+                        if covered < size {
+                            let tail = PartitionStrip.tailWidth(
+                                covered: covered, size: size, width: proxy.size.width)
+                            if tail >= 3 {
+                                UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5)
+                                    .fill(.quaternary.opacity(0.6))
+                                    .frame(width: tail, height: PartitionStrip.height - 4)
+                                    .offset(x: proxy.size.width - tail)
+                                    .help(String(localized: "Unallocated Space"))
+                            }
+                        }
                     }
-                    .frame(height: 22)
+                    .frame(height: PartitionStrip.height)
                     .accessibilityHidden(true)
                 }
                 Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
@@ -367,4 +374,89 @@ private struct CapacityBar: View {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(used) / Double(total)))
     }
+}
+
+/// Geometry for a proportional partition strip. Adjacent segments butt
+/// seamlessly (each interior edge splits the gap), so the strip reads as one
+/// continuous medium carved into regions rather than floating pills.
+enum PartitionStrip {
+    static let height: CGFloat = 28
+    static let corner: CGFloat = 5
+    static let gap: CGFloat = 3
+
+    struct Geometry {
+        let x: CGFloat
+        let width: CGFloat
+        let shape: AnyShape
+        let labelWidth: CGFloat
+    }
+
+    static func geometry(index: Int, count: Int, offset: UInt64, length: UInt64,
+                         size: UInt64, width: CGFloat) -> Geometry {
+        let scale = Double(width) / Double(size)
+        // Expand each segment by half a gap on both sides so visual ink
+        // matches the numeric proportions at strip scale.
+        let inset = index == 0 ? 0.0 : gap / 2
+        let outset = index == count - 1 ? 0.0 : gap / 2
+        let rawX = Double(offset) * scale
+        let rawWidth = Double(length) * scale
+        let x = max(0, rawX - inset)
+        let width = max(2, rawWidth + inset + outset)
+        let radius: CGFloat = width < corner * 2 ? width / 2 : corner
+        let leading = index == 0
+        let trailing = index == count - 1
+        let shape: AnyShape
+        if leading && trailing {
+            shape = AnyShape(RoundedRectangle(cornerRadius: radius))
+        } else if leading {
+            shape = AnyShape(UnevenRoundedRectangle(topLeadingRadius: radius, bottomLeadingRadius: radius))
+        } else if trailing {
+            shape = AnyShape(UnevenRoundedRectangle(bottomTrailingRadius: radius, topTrailingRadius: radius))
+        } else {
+            shape = AnyShape(RoundedRectangle(cornerRadius: 1.5))
+        }
+        return Geometry(x: x, width: width, shape: shape,
+                        labelWidth: Double(length) * scale)
+    }
+
+    static func tailWidth(covered: UInt64, size: UInt64, width: CGFloat) -> CGFloat {
+        guard size > 0, covered <= size else { return 0 }
+        let scale = Double(width) / Double(size)
+        return Double(size - covered) * scale
+    }
+}
+
+/// One selectable segment: content-tinted fill, system focus vocabulary for
+/// selection (white halo over accent), and an interior label once the pixel
+/// width is comfortably wider than the text can ever sit in.
+private struct PartitionStripSegment: View {
+    let color: Color
+    let selected: Bool
+    let label: String?
+    let isLast: Bool
+
+    var body: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: isLast ? 0 : 1.5)
+                .fill(color.opacity(fillOpacity))
+            if selected {
+                RoundedRectangle(cornerRadius: isLast ? 0 : 1.5)
+                    .strokeBorder(Color.white.opacity(0.9), lineWidth: 1.5)
+                    .background(
+                        RoundedRectangle(cornerRadius: isLast ? 0 : 1.5)
+                            .fill(Color.accentColor.opacity(0.35))
+                    )
+            }
+            if let label {
+                Text(label)
+                    .font(.caption2)
+                    .lineLimit(1)
+                    .padding(.horizontal, 5)
+                    .foregroundStyle(selected ? .primary : .secondary)
+            }
+        }
+        .animation(.easeOut(duration: 0.15), value: selected)
+    }
+
+    private var fillOpacity: Double { selected ? 0.55 : 0.35 }
 }
