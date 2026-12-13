@@ -1781,6 +1781,16 @@
         }
       }
     },
+    "Last known at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Letzter Stand am %@"
+          }
+        }
+      }
+    },
     "Last known details from %@. Refresh to check again.": {
       "localizations": {
         "de": {
@@ -2247,6 +2257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Partitionstabelle"
+          }
+        }
+      }
+    },
+    "Partition layout unavailable. Refresh to check the offsets and lengths.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Partitionsübersicht nicht verfügbar. Aktualisiere die Ansicht, um Positionen und Längen zu prüfen."
           }
         }
       }
