@@ -1,6 +1,16 @@
 {
   "sourceLanguage": "en",
   "strings": {
+    "%@ (%@)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ (%@)"
+          }
+        }
+      }
+    },
     "%@ bytes": {
       "localizations": {
         "de": {
@@ -17,6 +27,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "%@ von %@ belegt"
+          }
+        }
+      }
+    },
+    "%@ of the %@ quota used": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ des Kontingents von %@ belegt"
           }
         }
       }
@@ -61,6 +81,46 @@
         }
       }
     },
+    "%lld volumes": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Volume"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Volumes"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld volume"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld volumes"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "A file already exists there. Choose a different name.": {
       "localizations": {
         "de": {
@@ -101,6 +161,26 @@
         }
       }
     },
+    "APFS Physical Store": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physischer APFS-Speicher"
+          }
+        }
+      }
+    },
+    "APFS Recovery": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Wiederherstellung"
+          }
+        }
+      }
+    },
     "APFS Resize Limits": {
       "localizations": {
         "de": {
@@ -117,6 +197,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "APFS-Rollen"
+          }
+        }
+      }
+    },
+    "APFS Volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "APFS-Volume"
           }
         }
       }
@@ -177,6 +267,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein ungeklärter Auftrag hält dieses Laufwerk. Prüfe die Aktivität und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Apple Boot": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Apple Boot"
           }
         }
       }
@@ -601,6 +701,16 @@
         }
       }
     },
+    "Container metadata and space not attributed to a listed volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Container-Metadaten und Speicher, der keinem aufgeführten Volume zugeordnet ist"
+          }
+        }
+      }
+    },
     "Convert to RAW": {
       "localizations": {
         "de": {
@@ -707,6 +817,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Seriennummern-Suffix kopieren"
+          }
+        }
+      }
+    },
+    "Core Storage": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Core Storage"
           }
         }
       }
@@ -991,6 +1111,16 @@
         }
       }
     },
+    "EFI System Partition": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "EFI-Systempartition"
+          }
+        }
+      }
+    },
     "Eject Disk Image": {
       "localizations": {
         "de": {
@@ -1267,6 +1397,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Extern"
+          }
+        }
+      }
+    },
+    "External Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Externes Gerät"
           }
         }
       }
@@ -1551,6 +1691,16 @@
         }
       }
     },
+    "Internal Device": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Internes Gerät"
+          }
+        }
+      }
+    },
     "Inventory Incomplete": {
       "localizations": {
         "de": {
@@ -1641,6 +1791,16 @@
         }
       }
     },
+    "Last known from the APFS container at %@. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt um %@ aus dem APFS-Container gelesen. Zum erneuten Prüfen aktualisieren."
+          }
+        }
+      }
+    },
     "Length": {
       "localizations": {
         "de": {
@@ -1657,6 +1817,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Grenzen sind nicht verfügbar. Aktualisiere das Laufwerk und versuche es erneut."
+          }
+        }
+      }
+    },
+    "Linux File System": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linux-Dateisystem"
+          }
+        }
+      }
+    },
+    "Linux Swap": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Linux-Swap"
           }
         }
       }
@@ -1691,6 +1871,56 @@
         }
       }
     },
+    "MS-DOS (FAT12)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MS-DOS (FAT12)"
+          }
+        }
+      }
+    },
+    "MS-DOS (FAT16)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MS-DOS (FAT16)"
+          }
+        }
+      }
+    },
+    "MS-DOS (FAT32)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "MS-DOS (FAT32)"
+          }
+        }
+      }
+    },
+    "Mac OS Extended": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac OS Extended"
+          }
+        }
+      }
+    },
+    "Mac OS Extended (Case-sensitive)": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Mac OS Extended (Groß-/Kleinschreibung)"
+          }
+        }
+      }
+    },
     "Master Boot Record": {
       "localizations": {
         "de": {
@@ -1717,6 +1947,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Medien-UUID"
+          }
+        }
+      }
+    },
+    "Microsoft Basic Data": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Basic Data"
+          }
+        }
+      }
+    },
+    "Microsoft Reserved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Microsoft Reserved"
           }
         }
       }
@@ -2021,6 +2271,16 @@
         }
       }
     },
+    "Other": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sonstiges"
+          }
+        }
+      }
+    },
     "Partition": {
       "localizations": {
         "de": {
@@ -2141,6 +2401,16 @@
         }
       }
     },
+    "Quota %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontingent %@"
+          }
+        }
+      }
+    },
     "RAW copy saved and inspected.": {
       "localizations": {
         "de": {
@@ -2197,6 +2467,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Schnappschüsse lesen"
+          }
+        }
+      }
+    },
+    "Read from the APFS container at %@.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Um %@ aus dem APFS-Container gelesen."
           }
         }
       }
@@ -2441,6 +2721,16 @@
         }
       }
     },
+    "Reserve %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserve %@"
+          }
+        }
+      }
+    },
     "Retry": {
       "localizations": {
         "de": {
@@ -2537,6 +2827,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Gekoppeltes APFS-Volume auswählen"
+          }
+        }
+      }
+    },
+    "Select this volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Volume auswählen"
           }
         }
       }
@@ -3571,6 +3871,16 @@
         }
       }
     },
+    "Windows NTFS or ExFAT": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Windows NTFS oder ExFAT"
+          }
+        }
+      }
+    },
     "Writable": {
       "localizations": {
         "de": {
@@ -3587,6 +3897,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ja"
+          }
+        }
+      }
+    },
+    "iBoot System Container": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "iBoot-Systemcontainer"
           }
         }
       }
