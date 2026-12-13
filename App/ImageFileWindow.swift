@@ -55,7 +55,7 @@ struct ImageFileWindow: View {
                     HStack {
                         Text(image.disk.rawValue).textSelection(.enabled)
                         if let node = browser.snapshot.nodes[image.disk], node.id.registryEntry == image.registryID {
-                            Button("Show in Disks") { openWindow(value: node.id) }.buttonStyle(.link)
+                            Button("Show in Disks") { openWindow(value: DiskWindowRequest(target: node.id)) }.buttonStyle(.link)
                         }
                     }
                     ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path)

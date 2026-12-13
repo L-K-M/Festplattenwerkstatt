@@ -6,7 +6,9 @@ struct DiskWindow: View {
     let browser: BrowserStore
     let jobs: JobStore
     @State private var selection: AttachmentID?
-    @State private var lastName: String?
+    /// The selection's last name, kept to describe it after it disconnects.
+    @State private var lastKnown: (id: AttachmentID, name: String)?
+    @State private var columns = NavigationSplitViewVisibility.automatic
     @State private var expanded: Set<AttachmentID> = []
     @State private var collapsedMatches: Set<AttachmentID> = []
     @State private var search = ""
@@ -51,20 +53,36 @@ struct DiskWindow: View {
             .mapValues { $0.sorted { $0.disk < $1.disk } }
     }
 
+    private var query: String { search.trimmingCharacters(in: .whitespacesAndNewlines) }
+
+    /// Rows to show while filtering: every match with its ancestors for
+    /// orientation and its descendants, so a matching drive can still be
+    /// opened to its volumes.
     private var visible: Set<DiskID>? {
-        let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
+        let query = self.query
         guard !query.isEmpty else { return nil }
 
         let snapshot = self.snapshot
-        var matches: Set<DiskID> = []
+        var result: Set<DiskID> = []
+        var descend: [DiskID] = []
         for node in snapshot.nodes.values
         where snapshot.displayName(for: node).localizedCaseInsensitiveContains(query)
             || node.disk.rawValue.localizedCaseInsensitiveContains(query)
             || [node.detail.value?.mountPoint, node.detail.value?.filesystem, node.detail.value?.transport,
                 node.content].contains(where: { $0?.localizedCaseInsensitiveContains(query) == true }) {
-            matches.formUnion(snapshot.ancestors(of: node).map(\.disk))
+            result.formUnion(snapshot.ancestors(of: node).map(\.disk))
+            descend.append(node.disk)
         }
-        return matches
+        let branches = children
+        var visited: Set<DiskID> = []
+        while let disk = descend.popLast() {
+            guard visited.insert(disk).inserted else { continue }
+            for child in branches[disk, default: []] {
+                result.insert(child.disk)
+                descend.append(child.disk)
+            }
+        }
+        return result
     }
 
     private var sidebar: some View {
@@ -101,7 +119,9 @@ struct DiskWindow: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 DiskOutline(snapshot: snapshot, roots: classified, children: branches,
-                            visible: filter, expanded: expansion, selection: $selection) { openWindow(value: $0) }
+                            visible: filter, expanded: expansion, selection: $selection) {
+                    openWindow(value: DiskWindowRequest(target: $0))
+                }
             }
             if let readAt = snapshot.readAt, !snapshot.scanning {
                 Text("Updated \(readAt.formatted(date: .omitted, time: .standard))")
@@ -116,7 +136,7 @@ struct DiskWindow: View {
     }
 
     var body: some View {
-        NavigationSplitView {
+        NavigationSplitView(columnVisibility: $columns) {
             sidebar
         } detail: {
             Group {
@@ -136,11 +156,13 @@ struct DiskWindow: View {
                                     .background(.bar)
                             }
                         }
+                } else if snapshot.scanning {
+                    // A window opened on a target before the first scan
+                    // finishes is still waiting, not disconnected.
+                    ProgressView("Reading disks…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if selection != nil {
                     ContentUnavailableView("Disk Disconnected", systemImage: "externaldrive.badge.xmark",
-                                           description: Text(lastName ?? selection?.disk.rawValue ?? ""))
-                } else if snapshot.scanning {
-                    ProgressView("Reading disks…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                                           description: Text(disconnectedName ?? ""))
                 } else {
                     ContentUnavailableView(
                         snapshot.incomplete ? "Inventory Incomplete" : "No Disks",
@@ -158,7 +180,7 @@ struct DiskWindow: View {
                     }
                 }
             }
-            .navigationTitle(selected.map(snapshot.displayName) ?? lastName ?? String(localized: "Disks"))
+            .navigationTitle(selected.map(snapshot.displayName) ?? disconnectedName ?? String(localized: "Disks"))
             .navigationSubtitle(selection?.disk.rawValue ?? "")
         }
         .dropDestination(for: URL.self) { urls, _ in
@@ -187,7 +209,7 @@ struct DiskWindow: View {
                 Button("Activity", systemImage: "list.bullet.rectangle") { openWindow(id: "activity") }
                     .help("Show disk operations")
                 Button("Open in New Window", systemImage: "macwindow.badge.plus") {
-                    if let selected { openWindow(value: selected.id) }
+                    if let selected { openWindow(value: DiskWindowRequest(target: selected.id)) }
                 }
                 .disabled(selected == nil)
                 .help("Open the selected disk in its own window")
@@ -205,7 +227,7 @@ struct DiskWindow: View {
         .sheet(item: $renameTarget) { node in ImageRenameSheet(node: node, jobs: jobs) }
         .focusedSceneValue(\.renameVolume, renameCommand)
         .focusedSceneValue(\.diskWindow, DiskWindowCommands(
-            refresh: refresh, find: { filtering = true }, target: selected?.id
+            refresh: refresh, find: snapshot.roots.isEmpty && search.isEmpty ? nil : find, target: selected?.id
         ))
         .task { jobs.start() }
         .task(id: snapshot.readAt) { await jobs.refreshAttachments() }
@@ -218,12 +240,14 @@ struct DiskWindow: View {
                     if selection == nil, snapshot.node(root.id) != nil { selection = root.id }
                 }
             }
-            if let selected { lastName = snapshot.displayName(for: selected) }
+            if let selected { lastKnown = (selected.id, snapshot.displayName(for: selected)) }
         }
         .onChange(of: selection, initial: true) {
             guard let selected else { return }
-            lastName = snapshot.displayName(for: selected)
-            if visible == nil { expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id)) }
+            lastKnown = (selected.id, snapshot.displayName(for: selected))
+            // Also while filtering: the unfiltered tree must show this row
+            // once the filter is cleared, or the selection would vanish.
+            expanded.formUnion(snapshot.ancestors(of: selected).dropLast().map(\.id))
         }
     }
 
@@ -241,6 +265,21 @@ struct DiskWindow: View {
     private func refresh() {
         browser.refresh()
         browser.details(detailTargets)
+    }
+
+    /// The selection's last known name, or its identifier when the name was
+    /// recorded for a different target.
+    private var disconnectedName: String? {
+        guard let selection else { return nil }
+        return lastKnown?.id == selection ? lastKnown?.name : selection.disk.rawValue
+    }
+
+    private func find() {
+        columns = .all
+        Task { @MainActor in
+            await Task.yield()
+            filtering = true
+        }
     }
 
     private var detailTargets: [AttachmentID] {

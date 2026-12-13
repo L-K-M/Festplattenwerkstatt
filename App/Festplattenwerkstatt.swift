@@ -24,8 +24,8 @@ struct Festplattenwerkstatt: App {
         // commandsRemoved() SwiftUI adds a "New … Window" item for each group,
         // including one that opens an empty image window, and lists Activity
         // twice in the Window menu.
-        WindowGroup("Disk", for: AttachmentID.self) { $target in
-            DiskWindow(browser: browser, jobs: jobs, initialSelection: target)
+        WindowGroup("Disk", for: DiskWindowRequest.self) { $request in
+            DiskWindow(browser: browser, jobs: jobs, initialSelection: request?.target)
                 .task { browser.start() }
         }
         .defaultSize(width: 920, height: 620)
@@ -77,8 +77,17 @@ struct UnitSettings: View {
 
 struct DiskWindowCommands {
     let refresh: @MainActor () -> Void
-    let find: @MainActor () -> Void
+    /// Nil while the window has no filter field to focus.
+    let find: (@MainActor () -> Void)?
     let target: AttachmentID?
+}
+
+/// Opens a disk window on a target. Each request is distinct, so asking for
+/// a target again opens a new window instead of raising an earlier window
+/// whose selection has since moved elsewhere.
+struct DiskWindowRequest: Hashable, Codable {
+    let target: AttachmentID
+    var instance = UUID()
 }
 
 extension FocusedValues {
@@ -120,13 +129,13 @@ struct StorageCommands: Commands {
         }
         CommandMenu("Disk") {
             Button("Open in New Window") {
-                if let target = diskWindow?.target { openWindow(value: target) }
+                if let target = diskWindow?.target { openWindow(value: DiskWindowRequest(target: target)) }
             }
             .keyboardShortcut("o", modifiers: [.command, .shift])
             .disabled(diskWindow?.target == nil)
-            Button("Filter Disks") { diskWindow?.find() }
+            Button("Filter Disks") { diskWindow?.find?() }
                 .keyboardShortcut("f")
-                .disabled(diskWindow == nil)
+                .disabled(diskWindow?.find == nil)
             Button("Refresh Disks") { diskWindow?.refresh() }
                 .keyboardShortcut("r")
                 .disabled(diskWindow == nil)
