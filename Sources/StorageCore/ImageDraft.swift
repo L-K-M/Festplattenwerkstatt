@@ -1,3 +1,4 @@
+import Darwin
 import Foundation
 
 public enum ImageUnit: String, Codable, CaseIterable, Sendable {
@@ -80,6 +81,8 @@ public enum DraftError: Error, Equatable {
 }
 
 public struct ImageDraft: Sendable {
+    public static let maximumFilenameBytes = Int(NAME_MAX)
+
     public var filename = "Untitled"
     public var volumeName = "Untitled"
     public var sizeText = "50"

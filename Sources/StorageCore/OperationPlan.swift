@@ -45,7 +45,10 @@ public struct ImageCreationPlan: Identifiable, Sendable {
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()
         guard destination.isFileURL, folder.isFileURL, !folder.path.utf8.contains(0),
               destination.pathExtension.lowercased() == draft.format.fileExtension,
-              !destination.lastPathComponent.utf8.contains(0) else { throw DraftError.invalidDestination }
+              !destination.lastPathComponent.utf8.contains(0),
+              destination.lastPathComponent.utf8.count <= ImageDraft.maximumFilenameBytes else {
+            throw DraftError.invalidDestination
+        }
         let realDestination = folder.appending(path: destination.lastPathComponent)
         var info = stat()
         guard lstat(folder.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else {
@@ -92,7 +95,8 @@ public struct ImageCreationPlan: Identifiable, Sendable {
             }
         }
         guard destination.isFileURL, destination.pathExtension.lowercased() == outputFormat.fileExtension,
-              !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty else {
+              !destination.path.utf8.contains(0), !destination.lastPathComponent.isEmpty,
+              destination.lastPathComponent.utf8.count <= ImageDraft.maximumFilenameBytes else {
             throw DraftError.invalidDestination
         }
         let folder = destination.deletingLastPathComponent().resolvingSymlinksInPath()

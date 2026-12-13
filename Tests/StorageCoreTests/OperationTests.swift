@@ -43,6 +43,24 @@ struct OperationTests {
         }
     }
 
+    @Test func overlongDestinationNamesAreRejectedBeforeStaging() throws {
+        let folder = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let suffix = ".asif"
+        let boundary = String(repeating: "a", count: ImageDraft.maximumFilenameBytes - suffix.utf8.count) + suffix
+        #expect(boundary.utf8.count == ImageDraft.maximumFilenameBytes)
+        let accepted = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: boundary),
+                                                     capability: capability)
+        #expect(accepted.destination.lastPathComponent.utf8.count == ImageDraft.maximumFilenameBytes)
+        let tooLong = String(repeating: "a", count: ImageDraft.maximumFilenameBytes - suffix.utf8.count + 1) + suffix
+        #expect(tooLong.utf8.count == ImageDraft.maximumFilenameBytes + 1)
+        #expect(throws: DraftError.invalidDestination) {
+            try ImageCreationPlan.prepare(draft: ImageDraft(), destination: folder.appending(path: tooLong),
+                                          capability: capability)
+        }
+        #expect(!FileManager.default.fileExists(atPath: folder.appending(path: tooLong).path))
+    }
+
     @Test func interruptedJournalIsDisplayedAndNeverDispatched() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
