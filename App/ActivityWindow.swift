@@ -176,6 +176,45 @@ struct ActivityWindow: View {
     @State private var reportFailed = false
 
     @State private var showingPruneFailure = false
+    @State private var query = ""
+
+    private var filtered: [JobRecord] {
+        let needle = query.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !needle.isEmpty else { return jobs.records }
+        return jobs.records.filter { record in
+            if record.id.uuidString.localizedCaseInsensitiveContains(needle) { return true }
+            if record.verb.rawValue.localizedCaseInsensitiveContains(needle) { return true }
+            if record.phase.rawValue.localizedCaseInsensitiveContains(needle) { return true }
+            if let name = jobs.targets[record.id], name.localizedCaseInsensitiveContains(needle) { return true }
+            if let disk = record.observation?.attachedDisk?.rawValue, disk.localizedCaseInsensitiveContains(needle) { return true }
+            return false
+        }
+    }
+
+    private var filterBar: some View {
+        HStack(spacing: 6) {
+            Image(systemName: "magnifyingglass")
+                .foregroundStyle(.secondary)
+                .accessibilityHidden(true)
+            TextField("Filter Jobs", text: $query)
+                .textFieldStyle(.plain)
+                .labelsHidden()
+                .accessibilityIdentifier("activity-filter")
+            if !query.isEmpty {
+                Button("Clear Filter", systemImage: "xmark.circle.fill") { query = "" }
+                    .labelStyle(.iconOnly)
+                    .buttonStyle(.plain)
+                    .help("Clear Filter")
+                Text(verbatim: "\(filtered.count) / \(jobs.records.count)")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+                    .monospacedDigit()
+            }
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 6)
+        .background(.bar)
+    }
 
     var body: some View {
         Group {
@@ -188,40 +227,55 @@ struct ActivityWindow: View {
                 ContentUnavailableView("No Activity", systemImage: "list.bullet.rectangle",
                                        description: Text("Disk operations appear here."))
             } else {
-                List(jobs.records) { record in
-                    DisclosureGroup {
-                        ImageJobSummary(record: record)
-                        LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
-                        if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
-                        if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
-                        if let signal = record.toolSignal, signal != 0 {
-                            LabeledContent("Tool Signal", value: String(signal))
-                        }
-                        if record.toolTimedOut == true { Text("The tool exceeded its expected duration.") }
-                        if let discarded = record.toolOutputDiscarded, discarded > 0 {
-                            LabeledContent("Discarded Output", value: DisplayBytes.exact(discarded))
-                        }
-                        if record.phase == .queued {
-                            Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
-                        }
-                    } label: {
-                        HStack {
-                            VStack(alignment: .leading) {
-                                Text(jobTitle(record.verb))
-                                if let name = jobs.targets[record.id] {
-                                    Text(name).lineLimit(1)
-                                } else if let disk = record.observation?.attachedDisk {
-                                    Text(disk.rawValue)
+                VStack(spacing: 0) {
+                    filterBar
+                    Divider()
+                    if filtered.isEmpty {
+                        ContentUnavailableView.search(text: query)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    } else {
+                        List(filtered) { record in
+                            DisclosureGroup {
+                                ImageJobSummary(record: record)
+                                LabeledContent("Job", value: String(record.id.uuidString.prefix(8)))
+                                if let code = record.systemError, code != 0 { LabeledContent("System Error", value: String(code)) }
+                                if let code = record.toolExit { LabeledContent("Tool Exit Code", value: String(code)) }
+                                if let signal = record.toolSignal, signal != 0 {
+                                    LabeledContent("Tool Signal", value: String(signal))
                                 }
-                                Text(record.started.formatted(date: .abbreviated, time: .standard))
-                                    .foregroundStyle(.secondary)
+                                if record.toolTimedOut == true { Text("The tool exceeded its expected duration.") }
+                                if let discarded = record.toolOutputDiscarded, discarded > 0 {
+                                    LabeledContent("Discarded Output", value: DisplayBytes.exact(discarded))
+                                }
+                                if record.phase == .queued {
+                                    Button("Cancel Job") { Task { await jobs.cancel(record.id) } }
+                                }
+                            } label: {
+                                HStack {
+                                    VStack(alignment: .leading) {
+                                        Text(jobTitle(record.verb))
+                                        if let name = jobs.targets[record.id] {
+                                            Text(name).lineLimit(1)
+                                        } else if let disk = record.observation?.attachedDisk {
+                                            Text(disk.rawValue)
+                                        }
+                                        if record.phase.active {
+                                            Text(record.started, style: .relative)
+                                                .foregroundStyle(.secondary)
+                                        } else {
+                                            Text(record.started.formatted(date: .abbreviated, time: .standard))
+                                                .foregroundStyle(.secondary)
+                                        }
+                                    }
+                                    Spacer()
+                                    if record.phase.active && record.phase != .queued {
+                                        ProgressView().controlSize(.small).accessibilityHidden(true)
+                                    }
+                                    Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
+                                }
                             }
-                            Spacer()
-                            if record.phase.active && record.phase != .queued {
-                                ProgressView().controlSize(.small).accessibilityHidden(true)
-                            }
-                            Text(phase(record.phase, verb: record.verb)).foregroundStyle(.secondary)
                         }
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
                     }
                 }
             }

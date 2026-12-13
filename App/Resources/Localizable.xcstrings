@@ -1341,6 +1341,16 @@
         }
       }
     },
+    "Filter Jobs": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aufträge filtern"
+          }
+        }
+      }
+    },
     "For this build, choose Apple Sparse Image with APFS to create a blank image.": {
       "localizations": {
         "de": {
