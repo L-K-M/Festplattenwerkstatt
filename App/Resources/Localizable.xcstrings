@@ -3296,7 +3296,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grösse"
+            "value": "Größe"
           }
         }
       }
@@ -3367,6 +3367,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einige Laufwerksinformationen sind nicht verfügbar. Aktualisiere die Ansicht, um es erneut zu versuchen."
+          }
+        }
+      }
+    },
+    "Sort Disks": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträger sortieren"
           }
         }
       }

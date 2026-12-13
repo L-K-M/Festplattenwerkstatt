@@ -129,7 +129,10 @@ struct DiskOutline: NSViewRepresentable {
             // Include rows AppKit has prepared just outside the visible area.
             if !changed {
                 tree.enumerateAvailableRowViews { rowView, row in
-                    if let cell = rowView.view(atColumn: 0) as? DiskCell,
+                    if let cell = rowView.view(atColumn: 0) as? GroupCell,
+                       case let .group(category) = (tree.item(atRow: row) as? Item)?.key {
+                        cell.configure(category, members: next.roots[category, default: []])
+                    } else if let cell = rowView.view(atColumn: 0) as? DiskCell,
                        let id = (tree.item(atRow: row) as? Item)?.id, let node = next.snapshot.node(id) {
                         cell.configure(node, in: next.snapshot)
                     }
@@ -179,10 +182,9 @@ struct DiskOutline: NSViewRepresentable {
             guard let item = item as? Item else { return nil }
             switch item.key {
             case .group(let category):
-                let label = NSTextField(labelWithString: category.title)
-                label.font = .preferredFont(forTextStyle: .subheadline, options: [:])
-                label.textColor = .secondaryLabelColor
-                return label
+                let cell = outlineView.makeView(withIdentifier: GroupCell.key, owner: nil) as? GroupCell ?? GroupCell()
+                cell.configure(category, members: parent.roots[category, default: []])
+                return cell
             case .disk(let id):
                 guard let node = parent.snapshot.node(id) else { return nil }
                 let cell = outlineView.makeView(withIdentifier: DiskCell.key, owner: nil) as? DiskCell ?? DiskCell()
@@ -310,5 +312,59 @@ private final class DiskCell: NSTableCellView {
         setAccessibilityIdentifier(node.disk.rawValue)
         setAccessibilityLabel(title)
         setAccessibilityValue([node.kind.displayName, caption].compactMap { $0 }.joined(separator: ", "))
+    }
+}
+
+/// Source-list group header: category title leading, a quiet count and
+/// capacity summary trailing so sparse lists still advertise their extent.
+private final class GroupCell: NSTableCellView {
+    static let key = NSUserInterfaceItemIdentifier("group-cell")
+    private let title = NSTextField(labelWithString: "")
+    private let summary = NSTextField(labelWithString: "")
+
+    init() {
+        super.init(frame: .zero)
+        identifier = Self.key
+        textField = title
+        title.font = .preferredFont(forTextStyle: .subheadline, options: [:])
+        title.textColor = .secondaryLabelColor
+        title.lineBreakMode = .byTruncatingTail
+        summary.font = .monospacedDigitSystemFont(ofSize: NSFont.smallSystemFontSize, weight: .regular)
+        summary.textColor = .tertiaryLabelColor
+        summary.lineBreakMode = .byTruncatingHead
+        summary.setContentCompressionResistancePriority(.required, for: .horizontal)
+        summary.setContentHuggingPriority(.required, for: .horizontal)
+        for label in [title, summary] {
+            addSubview(label)
+            label.translatesAutoresizingMaskIntoConstraints = false
+        }
+        NSLayoutConstraint.activate([
+            title.leadingAnchor.constraint(equalTo: leadingAnchor, constant: 2),
+            title.centerYAnchor.constraint(equalTo: centerYAnchor),
+            title.trailingAnchor.constraint(lessThanOrEqualTo: summary.leadingAnchor, constant: -8),
+            summary.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            summary.centerYAnchor.constraint(equalTo: centerYAnchor)
+        ])
+    }
+
+    required init?(coder: NSCoder) { nil }
+
+    func configure(_ category: DiskCategory, members: [DiskNode]) {
+        title.stringValue = category.title
+        var parts = [members.count.formatted()]
+        if let total = Self.capacity(of: members), total > 0 {
+            parts.append(DisplayBytes.short(total))
+        }
+        summary.stringValue = parts.joined(separator: " · ")
+        setAccessibilityLabel("\(category.title), \(summary.stringValue)")
+    }
+
+    private static func capacity(of members: [DiskNode]) -> UInt64? {
+        var total: UInt64 = 0
+        for member in members {
+            guard let bytes = member.size, bytes <= UInt64.max - total else { return nil }
+            total += bytes
+        }
+        return total
     }
 }

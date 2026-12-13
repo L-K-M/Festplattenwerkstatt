@@ -14,6 +14,7 @@ struct DiskWindow: View {
     @State private var search = ""
     @State private var selectionBeforeFilter: AttachmentID?
     @State private var renameTarget: DiskNode?
+    @AppStorage("fpw.sidebarSort") private var sortOrder: SidebarSort = .name
     @FocusState private var filtering: Bool
     @Environment(\.openWindow) private var openWindow
 
@@ -90,7 +91,10 @@ struct DiskWindow: View {
         let snapshot = self.snapshot
         let filter = visible
         let branches = children
-        let classified = Dictionary(grouping: snapshot.roots, by: category(for:))
+        let roots = snapshot.roots
+        let shown = roots.filter { filter?.contains($0.disk) != false }
+        let classified = Dictionary(grouping: shown, by: category(for:))
+            .mapValues { ordered($0, in: snapshot) }
         let matches = Set(filter?.compactMap { snapshot.nodes[$0]?.id } ?? [])
         let expansion = filter == nil ? $expanded : Binding(
             get: { matches.subtracting(collapsedMatches) },
@@ -112,12 +116,24 @@ struct DiskWindow: View {
                             .buttonStyle(.plain)
                             .help("Clear Filter")
                     }
+                    if filter == nil {
+                        Picker("Sort Disks", selection: $sortOrder) {
+                            ForEach(SidebarSort.allCases) { option in
+                                Text(option.title).tag(option)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .labelsHidden()
+                        .fixedSize()
+                        .help("Sort Disks")
+                        .accessibilityIdentifier("disk-sort")
+                    }
                 }
                 .padding(.horizontal, 10)
                 .padding(.vertical, 6)
-                if let filter {
-                    let count = snapshot.roots.filter { filter.contains($0.disk) }.count
-                    Text("Drives shown: \(count) of \(snapshot.roots.count)")
+                if filter != nil {
+                    let count = shown.count
+                    Text("Drives shown: \(count) of \(roots.count)")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                         .monospacedDigit()
@@ -290,6 +306,22 @@ struct DiskWindow: View {
         expanded.formUnion(snapshot.ancestors(of: node).dropLast().map(\.id))
     }
 
+    /// Orders the devices inside one category. Descendants keep their
+    /// physical order; the sidebar reorders whole drives, not anatomy.
+    private func ordered(_ nodes: [DiskNode], in snapshot: InventorySnapshot) -> [DiskNode] {
+        nodes.sorted { lhs, rhs in
+            switch sortOrder {
+            case .name:
+                let order = snapshot.displayName(for: lhs).localizedStandardCompare(snapshot.displayName(for: rhs))
+                return order == .orderedSame ? lhs.disk < rhs.disk : order == .orderedAscending
+            case .size:
+                let left = lhs.size ?? 0
+                let right = rhs.size ?? 0
+                return left == right ? lhs.disk < rhs.disk : left > right
+            }
+        }
+    }
+
     private func category(for node: DiskNode) -> DiskCategory {
         if snapshot.isDiskImage(node) {
             return .images
@@ -327,6 +359,20 @@ struct DiskWindow: View {
         let root = path.first ?? selected
         let partitions = children[root.disk, default: []].filter { $0.kind == .partition }
         return path.map(\.id) + partitions.filter { $0.id != selected.id }.map(\.id)
+    }
+}
+
+/// Sidebar ordering for whole devices inside a category, persisted per app.
+enum SidebarSort: String, CaseIterable, Identifiable {
+    case name, size
+
+    var id: Self { self }
+
+    var title: String {
+        switch self {
+        case .name: String(localized: "Name")
+        case .size: String(localized: "Size")
+        }
     }
 }
 
