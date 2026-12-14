@@ -442,12 +442,16 @@ struct ImageFileWindow: View {
 
     /// The attached image's device and partitions not read in detail yet.
     /// Operation previews draw the device from their offsets, which only
-    /// the detailed reading carries.
+    /// the detailed reading carries; what Disk Arbitration reports on
+    /// attachment has none.
     private var mapTargets: [AttachmentID] {
         guard let image = current?.1, let device = browser.snapshot.nodes[image.disk],
               device.id.registryEntry == image.registryID else { return [] }
         let partitions = browser.snapshot.nodes.values.filter { $0.parent == device.disk && $0.kind == .partition }
-        return ([device] + partitions).filter { $0.detail.value == nil }.sorted { $0.disk < $1.disk }.map(\.id)
+        return ([device] + partitions)
+            .filter { if case .observed = $0.detail { false } else { true } }
+            .sorted { $0.disk < $1.disk }
+            .map(\.id)
     }
 
     private var current: (UUID, ManagedImage)? {
