@@ -8,11 +8,13 @@ Festplattenwerkstatt's objects are physical devices, partitions at exact byte of
 
 **Before.** The inspector opens on a true-scale slab of the device: anodised blocks with a lit chamfer and a darker front edge, 1 pt kerfs, hatching where nothing is allocated, and a machinist's scale above.
 
-**During.** A loupe travels with the pointer: blocks within 56 pt open to 72 pt, falling off smoothly by 132 pt, and the large neighbour gives up the room. The scale warps with the slab and grows finer marks where it is magnified, each fading in by the size of its round step, so nothing pops. Crossing into another block gives a Force Touch detent. A readout line names the block and its enlargement: “Microsoft reserved partition — Microsoft Reserved · 16.8 MB at 17 KB · drawn 14,000× larger”. Clicking a partition lifts it 3 pt and unfolds its contents below through a detail callout, two lines converging to a full-width tray in 0.42 s. Volumes drop in 45 ms apart; free space is the open floor.
+**During.** A loupe travels with the pointer: blocks within 56 pt open to 72 pt, falling off smoothly by 132 pt, and the large neighbour gives up the room. The scale warps with the slab and grows finer marks where it is magnified, each fading in by the size of its round step, so nothing pops. Crossing into another block gives a Force Touch detent. A readout line names the block and its enlargement: “Microsoft reserved partition — Microsoft Reserved · 16.8 MB at 17 KB · drawn 14,000× larger”. Clicking a partition lifts it 3 pt and unfolds its contents below through a detail callout, two lines converging to a full-width tray in 0.42 s. Volumes drop in 45 ms apart; free space is the open floor, and dimension lines under it show how far a volume's quota lets it grow.
 
 **You have to see this.** A sliver opening into a labelled block as megabyte marks sprout above it; a 5 GB partition's contents growing out of its tiny block to fill the window.
 
-**Everyday.** True scale is the resting state. A selected sliver stays open. Arrow keys walk blocks, Return opens, Escape closes; selection is shared with the sidebar; every block is a VoiceOver element; the exact table stays below.
+**After.** An operation's preview redraws the map at true scale with the loupe off and hatches what will change: the volume to unmount, the container to verify, the image to eject.
+
+**Everyday.** True scale is the resting state. A selected sliver stays open. In a row too crowded for every sliver nearby to open, the loupe narrows so the one under the pointer still does, and large blocks keep half their width. Arrow keys walk blocks, Return opens, Escape closes; selection is shared with the sidebar; every block is a VoiceOver element; the exact table stays below.
 
 ## 2. Kennzeichen — number plates for drives
 
@@ -50,9 +52,9 @@ Three helper models critiqued the concepts. Two chose the cutaway; the third pre
 
 ## What I deliberately did not do
 
-- No magnification in previews of changes. Erase and partition are not implemented yet; when they are, their preview draws true scale with the affected region outlined and listed.
+- No magnification in previews of changes. Unmount, verify, eject and rename previews draw true scale with the affected parts hatched, outlined and listed; erase and partition will do the same once they exist.
 - No fake progress. Verify gets no scanning beam, because the checker reports no progress.
 - No photographs of drives, 3D or custom window chrome. The materials stay inside the map; the window, sidebar, toolbar and table remain native.
 - No sound on hover or keyboard navigation. A click in the map makes one sound for what it did: a tick, or the fold and unfold of a detail. Sounds follow the system's interface-sound setting and can be turned off in Settings.
 - No changes to storage operations or capability rules, and no new data reads: the map draws what the inventory already observed and omits a breakdown that does not add up.
-- Plates and the blank stay on paper, as do quota brackets in the tray. The container legend still lists the mounted system snapshot as “Unavailable”, as it did before this branch.
+- No reserve hatching inside a volume's block. APFS already counts an unfilled reserve as used, so the block spans it and a dimension line marks it.

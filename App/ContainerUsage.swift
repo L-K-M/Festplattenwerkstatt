@@ -77,7 +77,13 @@ struct ContainerUsage: View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
             ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
                 GridRow {
-                    swatch(color(at: index))
+                    if volume.isMountedSnapshot {
+                        // Drawn nowhere: its blocks are its volume's.
+                        RoundedRectangle(cornerRadius: 2).strokeBorder(.secondary, lineWidth: 1)
+                            .frame(width: 10, height: 10).accessibilityHidden(true)
+                    } else {
+                        swatch(color(at: index))
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         if volume.id == selected {
                             Text(name(volume)).fontWeight(.semibold)
@@ -90,8 +96,16 @@ struct ContainerUsage: View {
                             Text(volume.disk.rawValue).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text(volume.used.map(DisplayBytes.short) ?? String(localized: "Unavailable"))
-                        .gridColumnAlignment(.trailing)
+                    Group {
+                        if volume.isMountedSnapshot {
+                            Text("In its volume")
+                                .foregroundStyle(.secondary)
+                                .help("A mounted snapshot shares its volume’s space and is counted there.")
+                        } else {
+                            Text(volume.used.map(DisplayBytes.short) ?? String(localized: "Unavailable"))
+                        }
+                    }
+                    .gridColumnAlignment(.trailing)
                     Text(limits(for: volume) ?? "").foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)

@@ -89,38 +89,206 @@ public struct MapLens: Sendable, Equatable {
 
     /// Widths with the loupe at `focus`, measured on the resting layout.
     /// `strength` blends between rest (0) and full magnification (1).
+    ///
+    /// In a crowded row, where every sliver within reach cannot open at
+    /// once, the loupe narrows until what it opens fits. The block under
+    /// the focus then still opens fully, instead of every sliver nearby
+    /// opening a little. The reach changes smoothly with the focus.
     public func widths(_ extents: [Extent], width: Double, focus: Double?, strength: Double) -> [Double] {
         let rest = resting(extents, width: width)
         guard let focus, strength > 0, rest.count > 1 else { return rest }
         let strength = min(strength, 1)
         let starts = Self.starts(rest)
-        var target = rest
-        for index in extents.indices where extents[index].magnifiable {
+        let distances = extents.indices.map { index -> Double in
             let lower = starts[index]
             let upper = lower + rest[index]
-            let distance = focus < lower ? lower - focus : (focus > upper ? focus - upper : 0)
-            target[index] = max(rest[index], opened * strength * falloff(distance))
+            return focus < lower ? lower - focus : (focus > upper ? focus - upper : 0)
         }
+        /// What each extent asks for with the loupe's radii scaled by `reach`.
+        func targets(_ reach: Double) -> [Double] {
+            let inner = self.inner * reach
+            let outer = max(self.outer * reach, inner + Self.narrowestFalloff)
+            return extents.indices.map { index in
+                guard extents[index].magnifiable else { return rest[index] }
+                return max(rest[index], opened * strength * Self.falloff(distances[index], inner: inner, outer: outer))
+            }
+        }
+        /// Room an unmagnified extent can lend. A large block keeps at least
+        /// half its width, so it never looks smaller than the slivers it
+        /// makes room for.
+        func spare(_ index: Int) -> Double {
+            guard extents[index].magnifiable else { return rest[index] }
+            return max(rest[index] - max(min(floor, rest[index]), rest[index] * Self.keptShare), 0)
+        }
+        /// The part of an extent's resting span that lies before the focus.
+        func leftShare(_ index: Int) -> Double {
+            guard rest[index] > 0 else { return starts[index] < focus ? 1 : 0 }
+            return min(max((focus - starts[index]) / rest[index], 0), 1)
+        }
+        /// Room asked for and room the unmagnified extents can spare, on
+        /// each side of the focus.
+        func budget(_ target: [Double]) -> (growthLeft: Double, availableLeft: Double, growthRight: Double, availableRight: Double) {
+            var result = (growthLeft: 0.0, availableLeft: 0.0, growthRight: 0.0, availableRight: 0.0)
+            for index in extents.indices {
+                let share = leftShare(index)
+                if target[index] > rest[index] {
+                    let growth = target[index] - rest[index]
+                    result.growthLeft += growth * share
+                    result.growthRight += growth * (1 - share)
+                } else {
+                    let spare = spare(index)
+                    result.availableLeft += spare * share
+                    result.availableRight += spare * (1 - share)
+                }
+            }
+            return result
+        }
+        func fits(_ reach: Double) -> Bool {
+            let room = budget(targets(reach))
+            return room.growthLeft + room.growthRight <= room.availableLeft + room.availableRight
+        }
+
+        var reach = 1.0
+        if !fits(1) {
+            if fits(0) {
+                var low = 0.0
+                var high = 1.0
+                for _ in 0..<24 {
+                    let middle = (low + high) / 2
+                    if fits(middle) { low = middle } else { high = middle }
+                }
+                reach = low
+            } else {
+                reach = 0
+            }
+        }
+        var target = targets(reach)
         let grown = extents.indices.filter { target[$0] > rest[$0] }
         guard !grown.isEmpty else { return rest }
-        var growth = grown.reduce(0.0) { $0 + target[$1] - rest[$1] }
         let donors = extents.indices.filter { target[$0] == rest[$0] }
-        let slack = donors.map { rest[$0] - (extents[$0].magnifiable ? min(floor, rest[$0]) : 0) }
+        let slack = donors.map(spare)
         let available = slack.reduce(0, +)
         guard available > 0 else { return rest }
+        var growth = grown.reduce(0.0) { $0 + target[$1] - rest[$1] }
         if growth > available {
-            let scale = available / growth
-            for index in grown { target[index] = rest[index] + (target[index] - rest[index]) * scale }
+            // Not even the narrowest loupe fits. The block at the focus opens
+            // first and its neighbours share what is left. Toward an edge
+            // between two blocks the priority passes smoothly to the next.
+            // A block that is not opening passes its priority to the other.
+            var priority = [Int: Double]()
+            if let centre = Self.index(at: focus, widths: rest) {
+                let t = rest[centre] > 0 ? min(max((focus - starts[centre]) / rest[centre], 0), 1) : 0.5
+                let own = 0.5 + min(t, 1 - t)
+                let neighbour = t < 0.5 ? centre - 1 : centre + 1
+                let opening = Set(grown)
+                switch (opening.contains(centre), extents.indices.contains(neighbour) && opening.contains(neighbour)) {
+                case (true, true):
+                    priority[centre] = own
+                    priority[neighbour] = 1 - own
+                case (true, false): priority[centre] = 1
+                case (false, true): priority[neighbour] = 1
+                case (false, false): break
+                }
+            }
+            let firstClaim = grown.reduce(0.0) { $0 + (target[$1] - rest[$1]) * (priority[$1] ?? 0) }
+            let claimScale = firstClaim > available ? available / firstClaim : 1
+            let left = available - firstClaim * claimScale
+            let remainder = growth - firstClaim
+            let shareScale = remainder > 0 ? max(left, 0) / remainder : 0
+            for index in grown {
+                let wanted = target[index] - rest[index]
+                let first = wanted * (priority[index] ?? 0)
+                target[index] = rest[index] + first * claimScale + (wanted - first) * shareScale
+            }
             growth = available
         }
-        for (donor, spare) in zip(donors, slack) {
-            target[donor] = rest[donor] - spare * growth / available
+        // Each side of the focus pays for the growth on its side where it
+        // can; a side without room borrows from the other.
+        let growthLeft = grown.reduce(0.0) { $0 + (target[$1] - rest[$1]) * leftShare($1) }
+        let availableLeft = zip(donors, slack).reduce(0.0) { $0 + $1.1 * leftShare($1.0) }
+        let availableRight = max(available - availableLeft, 0)
+        var fromLeft = min(growthLeft, availableLeft)
+        var fromRight = min(growth - growthLeft, availableRight)
+        let shortfall = growth - fromLeft - fromRight
+        if shortfall > 0 {
+            let extra = min(shortfall, availableLeft - fromLeft)
+            fromLeft += extra
+            fromRight += shortfall - extra
         }
-        return target
+        for (donor, spare) in zip(donors, slack) {
+            let left = spare * leftShare(donor)
+            var given = 0.0
+            if availableLeft > 0 { given += left * fromLeft / availableLeft }
+            if availableRight > 0 { given += (spare - left) * fromRight / availableRight }
+            target[donor] = rest[donor] - given
+        }
+        // Rounding can leave a hair below zero on an emptied filler.
+        return target.map { max($0, 0) }
     }
+
+    /// The focus for a pointer at `x`. The focus is measured on the resting
+    /// layout while the pointer moves over the magnified one, so the focus
+    /// is the resting place that the magnified layout it produces draws
+    /// under the pointer: the same block, at the same relative position.
+    /// Opening a sliver beside the pointer can slide that sliver under it,
+    /// so the answer is found by iterating from `previous`, the last focus,
+    /// which also keeps a block open while the pointer stays on it.
+    public func focus(under x: Double, extents: [Extent], width: Double, previous: Double? = nil) -> Double {
+        let rest = resting(extents, width: width)
+        guard rest.count > 1, width > 0 else { return x }
+        let restStarts = Self.starts(rest)
+        let x = min(max(x, 0), width.nextDown)
+        /// Where the layout drawn for `focus` puts the pointer, in resting
+        /// coordinates.
+        func place(_ focus: Double) -> (focus: Double, agrees: Bool) {
+            let drawn = widths(extents, width: width, focus: focus, strength: 1)
+            guard let under = Self.index(at: x, widths: drawn) else { return (focus, true) }
+            let start = Self.starts(drawn)[under]
+            let fraction = drawn[under] > 0 ? min(max((x - start) / drawn[under], 0), 1) : 0.5
+            let next = min(restStarts[under] + fraction * rest[under], (restStarts[under] + rest[under]).nextDown)
+            return (next, Self.index(at: focus, widths: rest) == under)
+        }
+        var focus = min(max(previous ?? x, 0), width.nextDown)
+        var fallback: Double?
+        for _ in 0..<32 {
+            let (next, agrees) = place(focus)
+            if agrees {
+                fallback = focus
+                if abs(next - focus) < 1e-6 { return next }
+            }
+            focus = next
+        }
+        // No settled answer, as when two neighbours keep trading places:
+        // the last focus whose block was under the pointer.
+        return fallback ?? focus
+    }
+
+    /// Where a point of the resting layout is drawn in `widths`.
+    public static func drawnPosition(ofResting x: Double, rest: [Double], widths: [Double]) -> Double {
+        var restStart = 0.0
+        var drawnStart = 0.0
+        for (resting, drawn) in zip(rest, widths) {
+            if resting > 0, x < restStart + resting {
+                return drawnStart + max(x - restStart, 0) / resting * drawn
+            }
+            restStart += resting
+            drawnStart += drawn
+        }
+        return drawnStart
+    }
+
+    /// The share of its resting width a block keeps while lending room.
+    static let keptShare = 0.5
+
+    /// The narrowest the loupe's falloff gets in a crowded row, in points.
+    static let narrowestFalloff = 16.0
 
     /// Smooth step from 1 inside `inner` to 0 beyond `outer`.
     public func falloff(_ distance: Double) -> Double {
+        Self.falloff(distance, inner: inner, outer: outer)
+    }
+
+    private static func falloff(_ distance: Double, inner: Double, outer: Double) -> Double {
         if distance <= inner { return 1 }
         if distance >= outer { return 0 }
         let t = (outer - distance) / (outer - inner)

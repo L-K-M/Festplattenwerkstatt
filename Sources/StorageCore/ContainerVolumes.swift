@@ -24,13 +24,23 @@ extension InventorySnapshot {
 
 extension SharedCapacity {
     /// Omit the breakdown when observations are incomplete or disagree.
+    /// Mounted snapshots share their volume's blocks and are left out.
     public func unattributedBytes(among volumes: [DiskNode]) -> UInt64? {
         guard let ceiling, let free, free <= ceiling else { return nil }
         var remaining = ceiling - free
-        for volume in volumes {
+        for volume in volumes where !volume.isMountedSnapshot {
             guard volume.container == container, let used = volume.used, used <= remaining else { return nil }
             remaining -= used
         }
         return remaining
+    }
+}
+
+extension DiskNode {
+    /// A mounted APFS snapshot such as the sealed system volume's
+    /// disk3s1s1. It shares its volume's blocks and reports no usage of
+    /// its own.
+    public var isMountedSnapshot: Bool {
+        disk.rawValue.wholeMatch(of: /disk[0-9]+s[0-9]+s[0-9]+/) != nil
     }
 }

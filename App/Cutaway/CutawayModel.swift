@@ -29,6 +29,8 @@ struct CutawayModel: Equatable {
         let kind: String?
         /// The object a click selects.
         let target: AttachmentID?
+        /// An APFS volume's quota and reserve, when it has either.
+        var limits: Limits?
         var magnifiable: Bool {
             switch material {
             case .filler: false
@@ -42,6 +44,19 @@ struct CutawayModel: Equatable {
             case .free, .unallocated, .unattributed, .filler: true
             default: false
             }
+        }
+    }
+
+    /// APFS space limits. A volume's reported use already includes any
+    /// reserve it has not filled, so a reserve always lies inside its block.
+    struct Limits: Equatable {
+        var quota: UInt64?
+        var reserve: UInt64?
+
+        init?(_ volume: DiskNode) {
+            quota = volume.quota.flatMap { $0 > 0 ? $0 : nil }
+            reserve = volume.reserve.flatMap { $0 > 0 ? $0 : nil }
+            if quota == nil, reserve == nil { return nil }
         }
     }
 
@@ -136,7 +151,7 @@ extension CutawayModel {
         let listed = snapshot.relatedVolumes(for: container.id)
         // A mounted snapshot such as the sealed system volume's disk3s1s1
         // shares its volume's blocks and reports no usage of its own.
-        let volumes = listed.enumerated().filter { !Self.isMountedSnapshot($0.element) }
+        let volumes = listed.enumerated().filter { !$0.element.isMountedSnapshot }
         // Draw the breakdown only when the observations add up, as the
         // container section below does.
         guard let other = capacity.unattributedBytes(among: volumes.map(\.element)) else { return nil }
@@ -147,7 +162,7 @@ extension CutawayModel {
                               material: .volume(CutawayPalette.volume(at: index)),
                               title: snapshot.displayName(for: volume),
                               kind: Self.roles(volume, title: snapshot.displayName(for: volume)),
-                              target: volume.id))
+                              target: volume.id, limits: Limits(volume)))
         }
         if other > 0 {
             items.append(Item(id: "other", bytes: other, offset: nil, material: .unattributed,
@@ -170,10 +185,6 @@ extension CutawayModel {
     private static func roles(_ volume: DiskNode, title: String) -> String? {
         let roles = volume.roles.joined(separator: ", ")
         return roles.isEmpty || roles.caseInsensitiveCompare(title) == .orderedSame ? nil : roles
-    }
-
-    static func isMountedSnapshot(_ node: DiskNode) -> Bool {
-        node.disk.rawValue.wholeMatch(of: /disk[0-9]+s[0-9]+s[0-9]+/) != nil
     }
 
     private static func filesystemRow(for partition: DiskNode, snapshot: InventorySnapshot) -> Row? {

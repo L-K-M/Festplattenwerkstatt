@@ -10,6 +10,11 @@ struct CutawayRenderer {
         var active: Bool
         var focused: Bool
         var increasedContrast: Bool
+        /// In an operation's preview: the parts it affects, by item or row
+        /// identifier. Selection marks give way to these.
+        var affected: Set<String>?
+        /// Replaces the readout line, for a still drawing.
+        var caption: String?
     }
 
     let motion: CutawayMotion
@@ -17,6 +22,7 @@ struct CutawayRenderer {
     typealias M = CutawayMetrics
 
     private var accent: Color { style.active ? .accentColor : Color(nsColor: .secondaryLabelColor) }
+    private var preview: Bool { style.affected != nil }
 
     func draw(_ context: inout GraphicsContext, size: CGSize) {
         guard let model = motion.model, size.width > 2 * M.margin else { return }
@@ -47,11 +53,20 @@ struct CutawayRenderer {
             let face = block(&context, item: item, rect: rect, edge: M.edge, lift: motion.lift("d:" + item.id),
                              first: index == 0, last: index == device.items.count - 1,
                              hovered: motion.hover == .init(row: .device, index: index),
-                             selected: item.id == device.selected && !device.selectionInside,
-                             open: item.id == device.selected && device.selectionInside)
+                             selected: !preview && item.id == device.selected && !device.selectionInside,
+                             open: !preview && item.id == device.selected && device.selectionInside)
             faces.addPath(face)
         }
         drawSpecular(&context, faces: faces, row: .device)
+        if let affected = style.affected {
+            if affected.contains(device.id) {
+                markAffected(&context, CGRect(x: 0, y: M.faceTop, width: motion.width, height: M.face + M.edge))
+            } else {
+                for (index, item) in device.items.enumerated() where affected.contains(item.id) {
+                    markAffected(&context, CGRect(x: starts[index], y: M.faceTop, width: widths[index], height: M.face + M.edge))
+                }
+            }
+        }
 
         if let tray, let detail = motion.shownDetail {
             drawTray(&context, row: detail, frame: tray)
@@ -326,9 +341,90 @@ struct CutawayRenderer {
             faces.addPath(block(&placed, item: item, rect: rect, edge: max(edge - inset * 0.5, 0), lift: motion.lift("x:" + item.id),
                                 first: index == 0, last: index == row.items.count - 1,
                                 hovered: motion.hover == .init(row: .detail, index: index),
-                                selected: item.id == row.selected, labels: labels))
+                                selected: !preview && item.id == row.selected, labels: labels))
         }
         drawSpecular(&context, faces: faces, row: .detail)
+        if let affected = style.affected {
+            if affected.contains(row.id) {
+                markAffected(&context, frame, cornerRadius: 5)
+            }
+            for (index, item) in row.items.enumerated() where affected.contains(item.id) {
+                markAffected(&context, CGRect(x: starts[index], y: frame.minY, width: widths[index], height: frame.height))
+            }
+        } else if p > 0.95 {
+            drawLimits(&context, row: row, starts: starts, widths: widths, below: frame.maxY + 3.5)
+        }
+    }
+
+    /// Marks a part an operation affects with hatching and a dashed
+    /// outline, so it reads without colour as well.
+    private func markAffected(_ context: inout GraphicsContext, _ rect: CGRect, cornerRadius: Double = 2) {
+        let shape = Path(roundedRect: rect, cornerRadius: cornerRadius)
+        context.drawLayer { layer in
+            layer.clip(to: shape)
+            var lines = Path()
+            var x = rect.minX - rect.height
+            while x < rect.maxX {
+                lines.move(to: CGPoint(x: x, y: rect.maxY))
+                lines.addLine(to: CGPoint(x: x + rect.height, y: rect.minY))
+                x += 4
+            }
+            layer.stroke(lines, with: .color(accent.opacity(0.5)), lineWidth: 1)
+        }
+        context.stroke(Path(roundedRect: rect.insetBy(dx: -2.5, dy: -2.5), cornerRadius: cornerRadius + 2.5),
+                       with: .color(accent), style: StrokeStyle(lineWidth: 1.5, dash: [4, 2.5]))
+    }
+
+    /// Dimension lines under the tray for the volume the readout describes:
+    /// its reserve under its own block, and under the shared free floor how
+    /// much of it the volume's quota still lets it take.
+    private func drawLimits(_ context: inout GraphicsContext, row: CutawayModel.Row, starts: [Double], widths: [Double], below y: Double) {
+        guard row.kind == .container, let index = limitsSubject(in: row),
+              let limits = row.items[index].limits, case let .volume(color) = row.items[index].material else { return }
+        let item = row.items[index]
+        let ink = color.mix(with: style.dark ? .white : .black, by: 0.15)
+        if let reserve = limits.reserve, item.bytes > 0 {
+            let share = min(Double(reserve) / Double(item.bytes), 1)
+            dimension(&context, from: starts[index], to: starts[index] + widths[index] * share, y: y, ink: ink, open: false)
+        }
+        if let quota = limits.quota, let floor = row.items.firstIndex(where: { $0.material == .free }), row.items[floor].bytes > 0 {
+            let headroom = quota > item.bytes ? quota - item.bytes : 0
+            let free = row.items[floor].bytes
+            let share = min(Double(headroom) / Double(free), 1)
+            dimension(&context, from: starts[floor], to: starts[floor] + widths[floor] * share, y: y, ink: ink, open: headroom > free)
+        }
+    }
+
+    /// The tray volume whose limits are drawn: the one under the pointer,
+    /// else the selected one while the pointer is elsewhere.
+    private func limitsSubject(in row: CutawayModel.Row) -> Int? {
+        if let hover = motion.hover {
+            guard hover.row == .detail, row.items.indices.contains(hover.index) else { return nil }
+            return row.items[hover.index].limits == nil ? nil : hover.index
+        }
+        guard let selected = row.selected, let index = row.items.firstIndex(where: { $0.id == selected }) else { return nil }
+        return row.items[index].limits == nil ? nil : index
+    }
+
+    /// A drafting dimension: end stops joined by a line. An open end has an
+    /// arrow instead, for a length that runs on past what is drawn.
+    private func dimension(_ context: inout GraphicsContext, from start: Double, to end: Double, y: Double, ink: Color, open: Bool) {
+        var path = Path()
+        path.move(to: CGPoint(x: start, y: y - 3))
+        path.addLine(to: CGPoint(x: start, y: y + 3))
+        if end - start >= 2 {
+            path.move(to: CGPoint(x: start, y: y))
+            path.addLine(to: CGPoint(x: end, y: y))
+            if open {
+                path.move(to: CGPoint(x: end - 4, y: y - 2.5))
+                path.addLine(to: CGPoint(x: end, y: y))
+                path.addLine(to: CGPoint(x: end - 4, y: y + 2.5))
+            } else {
+                path.move(to: CGPoint(x: end, y: y - 3))
+                path.addLine(to: CGPoint(x: end, y: y + 3))
+            }
+        }
+        context.stroke(path, with: .color(ink), style: StrokeStyle(lineWidth: 1, lineCap: .round, lineJoin: .round))
     }
 
     // MARK: Focus and readout
@@ -354,8 +450,13 @@ struct CutawayRenderer {
     }
 
     private func drawReadout(_ context: inout GraphicsContext, size: CGSize, model: CutawayModel) {
-        let line = readout(model: model)
         let y = size.height - M.readout
+        if let caption = style.caption {
+            let text = context.resolve(Text(caption).font(.system(size: 11)).foregroundStyle(.secondary))
+            context.draw(text, in: CGRect(x: 0, y: y, width: size.width, height: M.readout))
+            return
+        }
+        let line = readout(model: model)
         // Each side takes its longest wording that fits; only the last one
         // may end in an ellipsis. The facts are placed first, since the
         // enlargement is what the line exists to say.
@@ -415,6 +516,11 @@ struct CutawayRenderer {
             measure = String(localized: "\(DisplayBytes.short(item.bytes)) free")
         case .volume where row.kind == .container:
             measure = String(localized: "\(DisplayBytes.short(item.bytes)) used")
+            if let limits = item.limits {
+                // The limits give way first; the container section lists them.
+                short = measure
+                measure = ([measure] + Self.describe(limits)).joined(separator: " · ")
+            }
         default:
             measure = DisplayBytes.short(item.bytes)
             if let offset = item.offset {
@@ -436,6 +542,13 @@ struct CutawayRenderer {
     }
 
     static func offset(_ bytes: UInt64) -> String { bytes == 0 ? "0" : DisplayBytes.short(bytes) }
+
+    static func describe(_ limits: CutawayModel.Limits) -> [String] {
+        var parts: [String] = []
+        if let quota = limits.quota { parts.append(String(localized: "quota \(DisplayBytes.short(quota))")) }
+        if let reserve = limits.reserve { parts.append(String(localized: "reserve \(DisplayBytes.short(reserve))")) }
+        return parts
+    }
 
     /// Two significant figures: 93, 4,300, 120,000.
     static func magnification(_ ratio: Double) -> String {

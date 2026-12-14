@@ -201,7 +201,8 @@ private struct CutawayAccessibilityElements: View {
         case .free where element.row.kind == .container:
             return element.row.summary
         case .volume where element.row.kind == .container:
-            return String(localized: "\(DisplayBytes.short(item.bytes)) used")
+            let used = String(localized: "\(DisplayBytes.short(item.bytes)) used")
+            return ([used] + (item.limits.map(CutawayRenderer.describe) ?? [])).joined(separator: ", ")
         default:
             if let offset = item.offset {
                 return String(localized: "\(DisplayBytes.short(item.bytes)) at \(CutawayRenderer.offset(offset))")

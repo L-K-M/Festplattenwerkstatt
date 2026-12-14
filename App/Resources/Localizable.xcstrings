@@ -241,6 +241,16 @@
         }
       }
     },
+    "A mounted snapshot shares its volume’s space and is counted there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein eingebundener Schnappschuss teilt den Speicher seines Volumes und wird dort mitgezählt."
+          }
+        }
+      }
+    },
     "A separate RAW copy can use up to the full logical size. The original image stays in place.": {
       "localizations": {
         "de": {
@@ -397,6 +407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "APFS-Volume hinzufügen"
+          }
+        }
+      }
+    },
+    "Affected: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betroffen: %@"
           }
         }
       }
@@ -1321,6 +1341,16 @@
         }
       }
     },
+    "Disk map, drawn to scale": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträgerkarte, maßstabsgetreu"
+          }
+        }
+      }
+    },
     "Disk operations appear here.": {
       "localizations": {
         "de": {
@@ -1347,6 +1377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Drawn to scale. Hatched parts are affected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maßstabsgetreu gezeichnet. Schraffierte Teile sind betroffen."
           }
         }
       }
@@ -1987,6 +2027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image gesichert und geprüft."
+          }
+        }
+      }
+    },
+    "In its volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Volume enthalten"
           }
         }
       }
@@ -4677,6 +4727,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS hat das Deaktivieren verweigert. Das Volume unter „Laufwerke“ prüfen."
+          }
+        }
+      }
+    },
+    "quota %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontingent %@"
+          }
+        }
+      }
+    },
+    "reserve %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserve %@"
           }
         }
       }

@@ -42,4 +42,20 @@ struct ContainerVolumesTests {
         other.used = 45
         #expect(space.unattributedBytes(among: [volume, other]) == 0)
     }
+
+    /// The sealed system volume is mounted from a snapshot, disk3s1s1, that
+    /// reports no usage. Its blocks are the system volume's, so the
+    /// breakdown still adds up without it.
+    @Test func aMountedSnapshotDoesNotHideTheBreakdown() {
+        let owner = DiskID("disk3")!
+        let space = SharedCapacity(container: owner, ceiling: 100, free: 30, readAt: Date())
+        var system = DiskNode(id: AttachmentID(disk: DiskID("disk3s1")!), kind: .volume)
+        system.container = owner
+        system.used = 20
+        var sealed = DiskNode(id: AttachmentID(disk: DiskID("disk3s1s1")!), kind: .volume)
+        sealed.container = owner
+        #expect(sealed.isMountedSnapshot)
+        #expect(!system.isMountedSnapshot)
+        #expect(space.unattributedBytes(among: [system, sealed]) == 50)
+    }
 }

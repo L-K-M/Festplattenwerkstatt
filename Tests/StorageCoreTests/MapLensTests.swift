@@ -44,10 +44,13 @@ import Testing
         #expect(crowded.allSatisfy { $0 >= 0 })
     }
 
-    @Test func theLoupeOpensASliverNearTheFocus() {
+    @Test func theLoupeOpensASliverNearThePointer() {
         let rest = lens.resting(twoTerabyte, width: 700)
-        let open = lens.widths(twoTerabyte, width: 700, focus: 10, strength: 1)
+        // The pointer 10 pt in: the sliver at the edge grows to meet it.
+        let focus = lens.focus(under: 10, extents: twoTerabyte, width: 700)
+        let open = lens.widths(twoTerabyte, width: 700, focus: focus, strength: 1)
         #expect(abs(sum(open) - 700) < 1e-6)
+        #expect(MapLens.index(at: 10, widths: open) == 1)
         #expect(open[1] == lens.opened)
         // Alignment filler never grows; it may give up its sliver of room.
         #expect(open[0] <= rest[0])
@@ -64,9 +67,12 @@ import Testing
         #expect(lens.widths(internalDrive, width: 700, focus: nil, strength: 1) == rest)
     }
 
-    @Test func magnificationFallsOffSmoothlyAndKeepsTheOrder() {
+    @Test func magnificationFallsOffAsThePointerLeavesAndKeepsTheOrder() {
         var previous = Double.infinity
-        for focus in stride(from: 0.0, through: 200, by: 4) {
+        var last: Double?
+        for x in stride(from: 0.0, through: 200, by: 4) {
+            let focus = lens.focus(under: x, extents: internalDrive, width: 700, previous: last)
+            last = focus
             let widths = lens.widths(internalDrive, width: 700, focus: focus, strength: 1)
             #expect(abs(sum(widths) - 700) < 1e-6)
             #expect(widths.allSatisfy { $0 >= 0 })
@@ -81,6 +87,72 @@ import Testing
         let widths = lens.widths(crowded, width: 300, focus: 20, strength: 1)
         #expect(abs(sum(widths) - 300) < 1e-6)
         #expect(widths.allSatisfy { $0 >= 0 })
+    }
+
+    /// Forty 1 MB partitions between two large ones, as on a heavily
+    /// partitioned phone or embedded-system image.
+    @Test func aCrowdedRowNarrowsTheLoupeSoTheFocusOpensFully() {
+        let crowded: [MapLens.Extent] = [.init(bytes: 400_000_000_000)]
+            + Array(repeating: .init(bytes: 1_000_000), count: 40) + [.init(bytes: 400_000_000_000)]
+        let rest = lens.resting(crowded, width: 600)
+        let starts = MapLens.starts(rest)
+        for index in [1, 20, 40] {
+            let open = lens.widths(crowded, width: 600, focus: starts[index] + rest[index] / 2, strength: 1)
+            #expect(abs(sum(open) - 600) < 1e-6)
+            #expect(open[index] > lens.opened - 0.5)
+            #expect(open.allSatisfy { $0 >= 0 })
+        }
+        // Sweeping the focus across the slivers changes every width gradually.
+        var previous = lens.widths(crowded, width: 600, focus: starts[1], strength: 1)
+        var largest = 0.0
+        for focus in stride(from: starts[1], through: starts[41], by: 0.25) {
+            let widths = lens.widths(crowded, width: 600, focus: focus, strength: 1)
+            #expect(abs(sum(widths) - 600) < 1e-6)
+            largest = max(largest, zip(widths, previous).map { abs($0 - $1) }.max() ?? 0)
+            previous = widths
+        }
+        #expect(largest < 6)
+    }
+
+    /// Wherever the pointer is, the block drawn under it is the one the
+    /// loupe centres on, and a sliver there opens: fully where neighbours
+    /// can make room, as at a strip's edge or beside a large partition,
+    /// and at least halfway in a row too crowded for that, where it shares
+    /// with the next sliver as the pointer nears it.
+    @Test func theBlockUnderThePointerIsTheOneOpened() {
+        let crowded: [MapLens.Extent] = [.init(bytes: 400_000_000_000)]
+            + Array(repeating: .init(bytes: 1_000_000), count: 40) + [.init(bytes: 400_000_000_000)]
+            + [.init(bytes: 1_200_000_000_000)]
+        for (extents, width, least) in [(crowded, 600.0, lens.opened / 2), (twoTerabyte, 700, lens.opened), (internalDrive, 700, lens.opened)] {
+            let rest = lens.resting(extents, width: width)
+            var last: Double?
+            for x in stride(from: 0.5, to: width, by: 1.5) {
+                let focus = lens.focus(under: x, extents: extents, width: width, previous: last)
+                last = focus
+                let open = lens.widths(extents, width: width, focus: focus, strength: 1)
+                #expect(abs(sum(open) - width) < 1e-6)
+                guard let under = MapLens.index(at: x, widths: open), let focused = MapLens.index(at: focus, widths: rest) else {
+                    Issue.record("nothing under \(x)")
+                    continue
+                }
+                #expect(under == focused, "pointer \(x) over \(under), loupe on \(focused)")
+                if extents[under].magnifiable, rest[under] < lens.opened {
+                    #expect(open[under] >= least - 0.5, "pointer \(x) over sliver \(under) drawn \(open[under]) wide")
+                }
+                // A large block lends at most half its width.
+                for index in extents.indices where rest[index] >= lens.opened {
+                    #expect(open[index] >= rest[index] / 2 - 1e-6)
+                }
+            }
+        }
+    }
+
+    @Test func anUncrowdedLoupeKeepsItsFullReach() {
+        // Two slivers side by side both open fully, as before.
+        let pair: [MapLens.Extent] = [.init(bytes: 1_000_000), .init(bytes: 1_000_000), .init(bytes: 1_000_000_000_000)]
+        let open = lens.widths(pair, width: 700, focus: 3, strength: 1)
+        #expect(open[0] == lens.opened)
+        #expect(open[1] == lens.opened)
     }
 
     @Test func hitTestingAndPositionsFollowTheDrawnWidths() {

@@ -101,9 +101,15 @@ final class CutawayMotion {
     @ObservationIgnored private(set) var pointer: CGPoint?
     @ObservationIgnored private(set) var hover: Hover?
     @ObservationIgnored var reduceMotion = false
+    /// For previews of an operation: no loupe and no lifted selection, so
+    /// every block is drawn at its true share.
+    @ObservationIgnored private(set) var trueScale = false
     @ObservationIgnored private var lastDate: Date?
     @ObservationIgnored private(set) var width = 0.0
     @ObservationIgnored private var settleCheck = false
+    /// The last focus found under the pointer, per row; finding one walks
+    /// the layout, so it is redone only when something it depends on changes.
+    @ObservationIgnored private var focusCache: [RowKey: (x: Double, width: Double, row: CutawayModel.Row, focus: Double)] = [:]
 
     let lens = MapLens()
 
@@ -157,11 +163,11 @@ final class CutawayMotion {
         }
         model = next
         for item in next.device.items {
-            lifts["d:" + item.id, default: Spring(0)].target = item.id == next.device.selected ? 1 : 0
+            lifts["d:" + item.id, default: Spring(0)].target = item.id == next.device.selected && !trueScale ? 1 : 0
         }
         if let detail = next.detail {
             for item in detail.items {
-                lifts["x:" + item.id, default: Spring(0)].target = item.id == detail.selected ? 1 : 0
+                lifts["x:" + item.id, default: Spring(0)].target = item.id == detail.selected && !trueScale ? 1 : 0
             }
         }
         if reduceMotion {
@@ -182,6 +188,16 @@ final class CutawayMotion {
         hover = next
         kick()
         return changed ? next : nil
+    }
+
+    /// A settled drawing at true scale for an operation's preview.
+    static func still(_ model: CutawayModel, width: Double) -> CutawayMotion {
+        let motion = CutawayMotion()
+        motion.reduceMotion = true
+        motion.trueScale = true
+        motion.width = max(width, 0)
+        motion.update(model)
+        return motion
     }
 
     /// Starts the frame clock if it is not already running.
@@ -296,8 +312,10 @@ final class CutawayMotion {
     /// Points the loupe at the pointer, or holds a selected sliver open.
     private func aim(_ key: RowKey, row: CutawayModel.Row) {
         guard var lens = lenses[key] else { return }
-        if let pointer, band(of: pointer) == key {
-            lens.focus.target = key == .device ? pointer.x : trayX(pointer.x)
+        if trueScale {
+            lens.strength.target = 0
+        } else if let pointer, band(of: pointer) == key {
+            lens.focus.target = focus(under: key == .device ? pointer.x : trayX(pointer.x), key: key, row: row)
             lens.strength.target = 1
         } else if let selected = row.selected, let index = row.items.firstIndex(where: { $0.id == selected }) {
             let rest = self.lens.resting(row.extents, width: width)
@@ -311,6 +329,15 @@ final class CutawayMotion {
             lens.strength.target = 0
         }
         lenses[key] = lens
+    }
+
+    /// The loupe's focus that draws its opened block under the pointer.
+    private func focus(under x: Double, key: RowKey, row: CutawayModel.Row) -> Double {
+        let cached = focusCache[key].flatMap { $0.width == width && $0.row == row ? $0 : nil }
+        if let cached, cached.x == x { return cached.focus }
+        let focus = lens.focus(under: x, extents: row.extents, width: width, previous: cached?.focus)
+        focusCache[key] = (x, width, row, focus)
+        return focus
     }
 
     // MARK: Geometry

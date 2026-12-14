@@ -196,7 +196,8 @@ struct DiskWindow: View {
                         .safeAreaInset(edge: .bottom) {
                             if let managed = managedSelection {
                                 ManagedImageControl(jobs: jobs, attachment: managed.key, image: managed.value,
-                                                    name: jobs.sourceURLs[managed.key]?.path ?? managed.value.disk.rawValue)
+                                                    name: jobs.sourceURLs[managed.key]?.path ?? managed.value.disk.rawValue,
+                                                    snapshot: snapshot)
                                     .id(managed.key)
                                     .padding()
                                     .frame(maxWidth: .infinity, alignment: .leading)
@@ -270,7 +271,7 @@ struct DiskWindow: View {
                 .help("Refresh the disk list")
             }
         }
-        .sheet(item: $renameTarget) { node in ImageRenameSheet(node: node, jobs: jobs) }
+        .sheet(item: $renameTarget) { node in ImageRenameSheet(node: node, jobs: jobs, snapshot: snapshot) }
         .focusedSceneValue(\.renameVolume, renameCommand)
         .focusedSceneValue(\.diskWindow, DiskWindowCommands(
             refresh: refresh, find: snapshot.roots.isEmpty && search.isEmpty ? nil : find, target: selected?.id

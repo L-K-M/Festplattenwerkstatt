@@ -58,7 +58,7 @@ struct ImageFileWindow: View {
                             Button("Show in Disks") { openWindow(value: DiskWindowRequest(target: node.id)) }.buttonStyle(.link)
                         }
                     }
-                    ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path)
+                    ManagedImageControl(jobs: jobs, attachment: id, image: image, name: url.path, snapshot: browser.snapshot)
                         .id(id)
                 } else {
                     attachmentOptions
