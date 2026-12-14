@@ -7,6 +7,7 @@ struct DiskInspector: View {
     let originalImage: URL?
     let select: (AttachmentID) -> Void
     let loadSnapshots: () async throws -> [VolumeSnapshot]
+    let cutaway: CutawayMotion
     @State private var snapshots: [VolumeSnapshot]?
     @State private var loadingSnapshots = false
     @State private var snapshotReadFailed = false
@@ -20,6 +21,10 @@ struct DiskInspector: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ancestry(ancestors.dropLast())
                     header
+                }
+                if let drawing {
+                    CutawayDrawing(model: drawing, motion: cutaway, select: select)
+                        .padding(.top, 4)
                 }
                 if case let .lastKnown(_, at) = node.detail {
                     Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
@@ -79,8 +84,10 @@ struct DiskInspector: View {
                     Divider()
                     VStack(alignment: .leading, spacing: 8) {
                         Text("File System Space").font(.headline).accessibilityAddTraits(.isHeader)
-                        CapacityBar(used: space.used, total: space.total,
-                                    caption: String(localized: "\(DisplayBytes.short(space.used)) of \(DisplayBytes.short(space.total)) used"))
+                        if drawing?.detail?.kind != .filesystem {
+                            CapacityBar(used: space.used, total: space.total,
+                                        caption: String(localized: "\(DisplayBytes.short(space.used)) of \(DisplayBytes.short(space.total)) used"))
+                        }
                         Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                             field("Volume Capacity", DisplayBytes.readable(space.total))
                             field("Volume Used", DisplayBytes.readable(space.used))
@@ -102,6 +109,12 @@ struct DiskInspector: View {
             .frame(maxWidth: .infinity, alignment: .leading)
         }
         .accessibilityIdentifier("disk-inspector")
+        .onChange(of: node.id) {
+            snapshotRequest = nil
+            snapshots = nil
+            snapshotReadFailed = false
+            loadingSnapshots = false
+        }
         .onChange(of: node.mountRevision) {
             snapshotRequest = nil
             snapshots = nil
@@ -291,14 +304,13 @@ struct DiskInspector: View {
     }
 
     private func partitionColor(_ content: String?) -> Color {
-        switch content {
-        case let value where value?.contains("APFS") == true: return .blue
-        case let value where value?.contains("EFI") == true: return .gray
-        case let value where value?.contains("Microsoft") == true || value?.hasPrefix("Windows_FAT") == true: return .orange
-        case let value where value?.contains("HFS") == true: return .green
-        case let value where value?.contains("CoreStorage") == true: return .purple
-        default: return .secondary
-        }
+        CutawayPalette.partition(content)
+    }
+
+    /// The cutaway for this selection, or nil when the device's partitions
+    /// cannot be drawn to scale yet.
+    private var drawing: CutawayModel? {
+        CutawayModel(node: node, snapshot: snapshot)
     }
 
     private func field(_ name: LocalizedStringKey, _ value: String, help: String? = nil) -> some View {
@@ -354,7 +366,8 @@ struct DiskInspector: View {
                     .monospacedDigit()
             }
             ContainerUsage(capacity: capacity, volumes: containerVolumes(capacity.container), selected: node.id,
-                           name: snapshot.displayName(for:), select: select)
+                           name: snapshot.displayName(for:), select: select,
+                           showsBar: drawing?.detail.map { $0.kind == .container && $0.id == capacity.container.rawValue } != true)
             Grid(alignment: .leading, horizontalSpacing: 24, verticalSpacing: 7) {
                 // The container's own identifier and size are already listed above.
                 if node.kind != .container {
@@ -395,42 +408,7 @@ struct DiskInspector: View {
         return VStack(alignment: .leading, spacing: 8) {
             Divider()
             Text("Partitions").font(.headline).accessibilityAddTraits(.isHeader)
-            if let size = layout.drawableBytes {
-                GeometryReader { proxy in
-                    ForEach(layout.rows) { partition in
-                        if let offset = partition.partitionOffset, let length = partition.size {
-                            let width = Double(length) / Double(size) * proxy.size.width
-                            let x = Double(offset) / Double(size) * proxy.size.width
-                            Button { select(partition.id) } label: {
-                                PartitionStripSegment(
-                                    color: partitionColor(partition.content),
-                                    selected: highlighted.contains(partition.disk),
-                                    label: width > 44 ? partitionLabel(partition) : nil,
-                                    leading: partition.id == layout.rows.first?.id,
-                                    trailing: partition.id == layout.rows.last?.id
-                                )
-                                .frame(width: width, height: 28)
-                                .clipped()
-                            }
-                            .buttonStyle(.plain)
-                            .offset(x: x)
-                            .help(StorageNames.describe(partition.content).map { "\(partition.name) — \($0)" } ?? partition.name)
-                        }
-                    }
-                    if let bytes = layout.trailingBytes {
-                        let tail = Double(bytes) / Double(size) * proxy.size.width
-                        if tail >= 3 {
-                            UnevenRoundedRectangle(bottomTrailingRadius: 5, topTrailingRadius: 5)
-                                .fill(.quaternary)
-                                .frame(width: tail, height: 22)
-                                .offset(x: proxy.size.width - tail, y: 3)
-                                .help("Beyond the last partition: \(DisplayBytes.exact(bytes))")
-                        }
-                    }
-                }
-                .frame(height: 28)
-                .accessibilityHidden(true)
-            } else {
+            if layout.drawableBytes == nil {
                 Text("Partition layout unavailable. Refresh to check the offsets and lengths.")
                     .font(.callout).foregroundStyle(.secondary)
             }
@@ -503,28 +481,5 @@ private struct CapacityBar: View {
     private var fraction: Double {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(used) / Double(total)))
-    }
-}
-
-private struct PartitionStripSegment: View {
-    let color: Color
-    let selected: Bool
-    let label: String?
-    let leading: Bool
-    let trailing: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        let shape = UnevenRoundedRectangle(
-            topLeadingRadius: leading ? 5 : 1, bottomLeadingRadius: leading ? 5 : 1,
-            bottomTrailingRadius: trailing ? 5 : 1, topTrailingRadius: trailing ? 5 : 1)
-        shape.fill(color.opacity(selected ? 0.5 : 0.25))
-            .overlay(shape.strokeBorder(selected ? Color.primary : color, lineWidth: selected ? 2 : 1))
-            .overlay {
-                if let label {
-                    Text(label).font(.caption2).lineLimit(1).padding(.horizontal, 5)
-                }
-            }
-            .animation(reduceMotion ? nil : .easeOut(duration: 0.15), value: selected)
     }
 }

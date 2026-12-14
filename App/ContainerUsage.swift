@@ -10,10 +10,8 @@ struct ContainerUsage: View {
     let selected: AttachmentID
     let name: (DiskNode) -> String
     let select: (AttachmentID) -> Void
-
-    /// System colors that stay distinct in both appearances. Red and gray are
-    /// left out: red reads as a warning and gray marks unattributed space.
-    private static let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .indigo, .green, .yellow, .brown, .mint, .cyan]
+    /// Off when the disk map above already draws this container.
+    var showsBar = true
 
     private struct Segment: Identifiable {
         let id: String
@@ -27,11 +25,12 @@ struct ContainerUsage: View {
 
     private var focusesVolume: Bool { volumes.contains { $0.id == selected } }
 
-    private func color(at index: Int) -> Color { Self.palette[index % Self.palette.count] }
+    private func color(at index: Int) -> Color { CutawayPalette.volume(at: index) }
 
     private var segments: [Segment] {
         var result = volumes.enumerated().compactMap { index, volume -> Segment? in
-            guard let used = volume.used, used > 0 else { return nil }
+            // A mounted snapshot's blocks are counted in its volume.
+            guard !volume.isMountedSnapshot, let used = volume.used, used > 0 else { return nil }
             return Segment(id: volume.disk.rawValue, bytes: used, color: color(at: index),
                            dimmed: focusesVolume && volume.id != selected)
         }
@@ -43,7 +42,7 @@ struct ContainerUsage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if total > 0, otherBytes != nil {
+            if showsBar, total > 0, otherBytes != nil {
                 bar
                     .frame(height: 14)
                     .accessibilityHidden(true)
@@ -79,7 +78,13 @@ struct ContainerUsage: View {
         Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 5) {
             ForEach(Array(volumes.enumerated()), id: \.element.id) { index, volume in
                 GridRow {
-                    swatch(color(at: index))
+                    if volume.isMountedSnapshot {
+                        // Drawn nowhere: its blocks are its volume's.
+                        RoundedRectangle(cornerRadius: 2).strokeBorder(.secondary, lineWidth: 1)
+                            .frame(width: 10, height: 10).accessibilityHidden(true)
+                    } else {
+                        swatch(color(at: index))
+                    }
                     VStack(alignment: .leading, spacing: 1) {
                         if volume.id == selected {
                             Text(name(volume)).fontWeight(.semibold)
@@ -92,11 +97,21 @@ struct ContainerUsage: View {
                             Text(volume.disk.rawValue).font(.caption).foregroundStyle(.secondary)
                         }
                     }
-                    Text(volume.used.map(DisplayBytes.short) ?? String(localized: "Unavailable"))
-                        .gridColumnAlignment(.trailing)
+                    Group {
+                        if volume.isMountedSnapshot {
+                            Text("In its volume")
+                                .foregroundStyle(.secondary)
+                                .help("A mounted snapshot shares its volume’s space and is counted there.")
+                        } else {
+                            Text(volume.used.map(DisplayBytes.short) ?? String(localized: "Unavailable"))
+                        }
+                    }
+                    .gridColumnAlignment(.trailing)
                     Text(limits(for: volume) ?? "").foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityHint(volume.isMountedSnapshot
+                    ? Text("A mounted snapshot shares its volume’s space and is counted there.") : Text(""))
             }
             if let other = otherBytes, other > 0 {
                 GridRow {

@@ -11,12 +11,42 @@
         }
       }
     },
+    "%@ at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ bei %2$@"
+          }
+        }
+      }
+    },
     "%@ bytes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Byte"
+          }
+        }
+      }
+    },
+    "%@ free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ frei"
+          }
+        }
+      }
+    },
+    "%@ free, shared by %lld volumes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ frei, gemeinsam genutzt von %2$lld Volumes"
           }
         }
       }
@@ -101,6 +131,46 @@
         }
       }
     },
+    "%lld partitions": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Partition"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Partitionen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld partition"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld partitions"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "%lld volumes": {
       "localizations": {
         "de": {
@@ -167,6 +237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dort ist bereits eine Datei vorhanden. Wähle einen anderen Namen."
+          }
+        }
+      }
+    },
+    "A mounted snapshot shares its volume’s space and is counted there.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein eingebundener Schnappschuss teilt den Speicher seines Volumes und wird dort mitgezählt."
           }
         }
       }
@@ -327,6 +407,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "APFS-Volume hinzufügen"
+          }
+        }
+      }
+    },
+    "Affected: %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Betroffen: %@"
           }
         }
       }
@@ -1241,6 +1331,26 @@
         }
       }
     },
+    "Disk map of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträgerkarte von %@"
+          }
+        }
+      }
+    },
+    "Disk map of %@, drawn to scale": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträgerkarte von %@, maßstabsgetreu"
+          }
+        }
+      }
+    },
     "Disk operations appear here.": {
       "localizations": {
         "de": {
@@ -1267,6 +1377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Fertig"
+          }
+        }
+      }
+    },
+    "Drawn to scale. Hatched parts are affected.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Maßstabsgetreu gezeichnet. Schraffierte Teile sind betroffen."
           }
         }
       }
@@ -1761,6 +1881,16 @@
         }
       }
     },
+    "Free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
+          }
+        }
+      }
+    },
     "Free Space": {
       "localizations": {
         "de": {
@@ -1897,6 +2027,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image gesichert und geprüft."
+          }
+        }
+      }
+    },
+    "In its volume": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Im Volume enthalten"
           }
         }
       }
@@ -2741,6 +2881,16 @@
         }
       }
     },
+    "Play sounds in the disk map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Töne in der Datenträgerkarte abspielen"
+          }
+        }
+      }
+    },
     "Preferred Minimum": {
       "localizations": {
         "de": {
@@ -3511,6 +3661,16 @@
         }
       }
     },
+    "Sounds also follow the system setting for user interface sound effects.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Töne folgen zusätzlich der Systemeinstellung für Toneffekte der Benutzeroberfläche."
+          }
+        }
+      }
+    },
     "Source": {
       "localizations": {
         "de": {
@@ -4071,6 +4231,16 @@
         }
       }
     },
+    "Unallocated": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht zugewiesen"
+          }
+        }
+      }
+    },
     "Unavailable": {
       "localizations": {
         "de": {
@@ -4521,6 +4691,16 @@
         }
       }
     },
+    "drawn %@× larger": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-fach vergrößert dargestellt"
+          }
+        }
+      }
+    },
     "iBoot System Container": {
       "localizations": {
         "de": {
@@ -4547,6 +4727,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "macOS hat das Deaktivieren verweigert. Das Volume unter „Laufwerke“ prüfen."
+          }
+        }
+      }
+    },
+    "quota %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kontingent %@"
+          }
+        }
+      }
+    },
+    "reserve %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Reserve %@"
           }
         }
       }

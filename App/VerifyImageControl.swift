@@ -13,6 +13,8 @@ struct ManagedImageControl: View {
     let attachment: UUID
     let image: ManagedImage
     let name: String
+    /// The inventory the previews draw their disk map from.
+    var snapshot: InventorySnapshot?
     @Environment(\.openWindow) private var openWindow
     @State private var verifyPlan: ImageVerifyPlan?
     @State private var unmountPlan: ImageUnmountPlan?
@@ -74,6 +76,7 @@ struct ManagedImageControl: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Unmount Volume").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
+                map(target: plan.volume, marking: [plan.volume], naming: [plan.volume])
                 LabeledContent("Device Identifier", value: plan.volume.rawValue)
                 LabeledContent("Mount Point", value: plan.mountPoint)
                 Text("The volume will become unavailable. The disk image will stay attached.")
@@ -99,6 +102,7 @@ struct ManagedImageControl: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
+                map(target: plan.container, marking: [plan.container], naming: [plan.container] + plan.volumes)
                 LabeledContent("Device Identifier", value: plan.disk.rawValue)
                 LabeledContent("APFS Container", value: plan.container.rawValue)
                 LabeledContent("Volumes", value: plan.volumes.map(\.rawValue).joined(separator: ", "))
@@ -128,6 +132,7 @@ struct ManagedImageControl: View {
             VStack(alignment: .leading, spacing: 12) {
                 Text("Eject Disk Image").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
+                map(target: plan.attachment.disk, marking: [plan.attachment.disk], naming: plan.devices)
                 LabeledContent("Device Identifier", value: plan.attachment.disk.rawValue)
                 LabeledContent("Logical Size", value: DisplayBytes.exact(plan.attachment.logicalBytes))
                 Text("The following devices will disappear from Disks. The image file will stay on disk.")
@@ -155,6 +160,17 @@ struct ManagedImageControl: View {
             Button("Done", role: .cancel) {}
         } message: {
             Text("Refresh the disk list and check Activity. The original image and its mount state must match the preview.")
+        }
+    }
+
+    @ViewBuilder
+    private func map(target: DiskID, marking: [DiskID], naming: [DiskID]) -> some View {
+        // Only while the inventory still shows this image under its name:
+        // BSD names are reused once a device goes.
+        if let snapshot, let device = snapshot.nodes[image.disk], device.id.registryEntry == image.registryID,
+           let node = snapshot.nodes[target], snapshot.ancestors(of: node).first?.disk == image.disk,
+           let preview = CutawayPreview(target: target, marking: marking, naming: naming, snapshot: snapshot) {
+            preview.padding(.vertical, 4)
         }
     }
 

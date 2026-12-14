@@ -90,6 +90,8 @@ struct DiskActions: View {
 struct ImageRenameSheet: View {
     let node: DiskNode
     let jobs: JobStore
+    /// The inventory the preview draws its disk map from.
+    var snapshot: InventorySnapshot?
     @Environment(\.dismiss) private var dismiss
     @Environment(\.openWindow) private var openWindow
     @State private var name = ""
@@ -102,6 +104,11 @@ struct ImageRenameSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Rename APFS Volume").font(.title2.weight(.semibold))
             if let plan {
+                if let snapshot, snapshot.node(node.id) != nil, plan.volume == node.disk,
+                   let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
+                                                          naming: [plan.volume], snapshot: snapshot) {
+                    map.padding(.vertical, 4)
+                }
                 Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
                     GridRow { Text("Disk Image"); Text(plan.imagePath).textSelection(.enabled) }
                     GridRow { Text("Volume UUID"); Text(plan.volumeUUID).textSelection(.enabled) }
