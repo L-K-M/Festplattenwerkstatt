@@ -14,6 +14,9 @@ struct DiskWindow: View {
     @State private var search = ""
     @State private var selectionBeforeFilter: AttachmentID?
     @State private var renameTarget: DiskNode?
+    /// The disk map's moving parts outlive the inspector, which is rebuilt
+    /// for every selection.
+    @State private var cutaway = CutawayMotion()
     @AppStorage("fpw.sidebarSort") private var sortOrder: SidebarSort = .name
     @FocusState private var filtering: Bool
     @Environment(\.openWindow) private var openWindow
@@ -185,8 +188,11 @@ struct DiskWindow: View {
                     DiskInspector(node: selected, snapshot: snapshot,
                                   originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
                                   select: { selection = $0 },
-                                  loadSnapshots: { try await browser.snapshots(for: selected.id) })
-                        .id(selected.id)
+                                  loadSnapshots: { try await browser.snapshots(for: selected.id) },
+                                  cutaway: cutaway)
+                        // One inspector per device: moving around inside a
+                        // device keeps the disk map, its focus and its motion.
+                        .id(snapshot.ancestors(of: selected).first?.id ?? selected.id)
                         .safeAreaInset(edge: .bottom) {
                             if let managed = managedSelection {
                                 ManagedImageControl(jobs: jobs, attachment: managed.key, image: managed.value,

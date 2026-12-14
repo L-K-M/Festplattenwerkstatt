@@ -11,12 +11,42 @@
         }
       }
     },
+    "%@ at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ bei %2$@"
+          }
+        }
+      }
+    },
     "%@ bytes": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "%@ Byte"
+          }
+        }
+      }
+    },
+    "%@ free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ frei"
+          }
+        }
+      }
+    },
+    "%@ free, shared by %lld volumes": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%1$@ frei, gemeinsam genutzt von %2$lld Volumes"
           }
         }
       }
@@ -97,6 +127,46 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vor %lld Min."
+          }
+        }
+      }
+    },
+    "%lld partitions": {
+      "localizations": {
+        "de": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Partition"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld Partitionen"
+                }
+              }
+            }
+          }
+        },
+        "en": {
+          "variations": {
+            "plural": {
+              "one": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld partition"
+                }
+              },
+              "other": {
+                "stringUnit": {
+                  "state": "translated",
+                  "value": "%lld partitions"
+                }
+              }
+            }
           }
         }
       }
@@ -1241,6 +1311,16 @@
         }
       }
     },
+    "Disk map of %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Datenträgerkarte von %@"
+          }
+        }
+      }
+    },
     "Disk operations appear here.": {
       "localizations": {
         "de": {
@@ -1757,6 +1837,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Format"
+          }
+        }
+      }
+    },
+    "Free": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Frei"
           }
         }
       }
@@ -2741,6 +2831,16 @@
         }
       }
     },
+    "Play sounds in the disk map": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Töne in der Datenträgerkarte abspielen"
+          }
+        }
+      }
+    },
     "Preferred Minimum": {
       "localizations": {
         "de": {
@@ -3511,6 +3611,16 @@
         }
       }
     },
+    "Sounds also follow the system setting for user interface sound effects.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Töne folgen zusätzlich der Systemeinstellung für Toneffekte der Benutzeroberfläche."
+          }
+        }
+      }
+    },
     "Source": {
       "localizations": {
         "de": {
@@ -4071,6 +4181,16 @@
         }
       }
     },
+    "Unallocated": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht zugewiesen"
+          }
+        }
+      }
+    },
     "Unavailable": {
       "localizations": {
         "de": {
@@ -4517,6 +4637,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Administrator"
+          }
+        }
+      }
+    },
+    "drawn %@× larger": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@-fach vergrößert dargestellt"
           }
         }
       }

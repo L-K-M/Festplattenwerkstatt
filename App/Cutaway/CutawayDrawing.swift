@@ -1,0 +1,331 @@
+import AppKit
+import StorageCore
+import SwiftUI
+
+/// The disk drawn as a machined cross-section at true scale. Pointing along
+/// it opens the slivers under a loupe; selecting a partition unfolds its
+/// contents below, joined to their place on the disk by a callout.
+///
+/// The loupe is an inspection aid. A preview of an operation that changes a
+/// disk must draw true scale with the loupe off.
+struct CutawayDrawing: View {
+    let model: CutawayModel
+    let motion: CutawayMotion
+    let select: (AttachmentID) -> Void
+    /// Whether the map is the window's first responder.
+    @State private var focused = false
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.appearsActive) private var appearsActive
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+
+    var body: some View {
+        // Read focus and environment here, in body; the timeline's closure
+        // runs later and would see stale values.
+        let style = CutawayRenderer.Style(dark: colorScheme == .dark, active: appearsActive,
+                                          focused: focused && appearsActive, increasedContrast: contrast == .increased)
+        TimelineView(.animation(paused: !motion.running)) { timeline in
+            let _ = motion.advance(to: timeline.date)
+            Canvas { context, size in
+                CutawayRenderer(motion: motion, style: style).draw(&context, size: size)
+            }
+            .frame(height: motion.height)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, -CutawayMetrics.margin)
+        .onGeometryChange(for: Double.self) { $0.size.width } action: { motion.setWidth($0 - 2 * CutawayMetrics.margin) }
+        // Pointer, click and keys go through an AppKit responder, which
+        // joins the window's key view loop and keeps first responder status
+        // across selection changes the way the sidebar's outline does.
+        .overlay {
+            CutawayInput(
+                hover: { location in
+                    let point = location.map { CGPoint(x: $0.x - CutawayMetrics.margin, y: $0.y) }
+                    if let hover = motion.setPointer(point), motion.item(hover)?.material != .filler {
+                        WorkshopSounds.detent()
+                    }
+                },
+                click: { location in
+                    let point = CGPoint(x: location.x - CutawayMetrics.margin, y: location.y)
+                    guard let hover = motion.hit(point), let target = motion.item(hover)?.target else { return }
+                    choose(target, sound: .tick)
+                },
+                key: handle,
+                focus: { focused = $0 }
+            )
+            .accessibilityHidden(true)
+        }
+        .onChange(of: model, initial: true) { _, next in
+            WorkshopSounds.shared.play(motion.update(next))
+        }
+        .onChange(of: focused) { motion.kick() }
+        .onChange(of: reduceMotion, initial: true) { _, value in motion.reduceMotion = value }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(String(localized: "Disk map of \(model.device.title)"))
+        .accessibilityChildren {
+            CutawayAccessibilityElements(model: model, motion: motion, select: select)
+        }
+    }
+
+    /// Only pointer clicks are audible; keyboard navigation stays silent,
+    /// so walking the map quickly never chatters.
+    private func choose(_ target: AttachmentID, sound: WorkshopSounds.Cue?) {
+        if let sound {
+            WorkshopSounds.shared.arm()
+            WorkshopSounds.shared.play(sound)
+        }
+        select(target)
+    }
+
+    /// Arrow keys walk the blocks of the row holding the selection; Return
+    /// or Down opens a partition's contents, Escape or Up returns to the
+    /// enclosing object.
+    private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
+        let detail = model.detail
+        let inDetail = detail.map { $0.selected != nil || $0.selectedWhole } ?? false
+        let row = inDetail ? detail ?? model.device : model.device
+        let stops = row.items.filter(\.selectable)
+        let current = stops.firstIndex { $0.id == row.selected }
+        switch key {
+        case .leftArrow, .rightArrow:
+            guard !stops.isEmpty else { return .ignored }
+            let next: Int = if let current {
+                min(max(current + (key == .rightArrow ? 1 : -1), 0), stops.count - 1)
+            } else {
+                key == .rightArrow ? 0 : stops.count - 1
+            }
+            guard next != current, let target = stops[next].target else { return .handled }
+            choose(target, sound: nil)
+        case .home, .end:
+            guard let target = (key == .home ? stops.first : stops.last)?.target else { return .ignored }
+            choose(target, sound: nil)
+        case .downArrow, .return:
+            if !inDetail, model.device.selected != nil, let detail, detail.kind == .container {
+                guard let target = detail.items.first(where: \.selectable)?.target ?? detail.target else { return .ignored }
+                choose(target, sound: nil)
+            } else if model.device.selected == nil, let target = model.device.items.first(where: \.selectable)?.target {
+                choose(target, sound: nil)
+            } else {
+                return .ignored
+            }
+        case .upArrow, .escape:
+            if inDetail, let selected = model.device.selected,
+               let target = model.device.items.first(where: { $0.id == selected })?.target {
+                choose(target, sound: nil)
+            } else if model.device.selected != nil, let target = model.device.target {
+                choose(target, sound: nil)
+            } else {
+                return .ignored
+            }
+        default:
+            return .ignored
+        }
+        return .handled
+    }
+}
+
+/// One VoiceOver element per block, laid out where the settled drawing
+/// puts it.
+private struct CutawayAccessibilityElements: View {
+    let model: CutawayModel
+    let motion: CutawayMotion
+    let select: (AttachmentID) -> Void
+
+    private struct Element: Identifiable {
+        let id: String
+        let frame: CGRect
+        let item: CutawayModel.Item
+        let selected: Bool
+        let row: CutawayModel.Row
+    }
+
+    var body: some View {
+        GeometryReader { proxy in
+            ZStack(alignment: .topLeading) {
+                let width = proxy.size.width - 2 * CutawayMetrics.margin
+                ForEach(elements(width: width)) { element in
+                    // Slivers get a frame wide enough for VoiceOver's cursor
+                    // and for tools that skip hairline elements.
+                    let frameWidth = max(element.frame.width, 24)
+                    let x = min(max(element.frame.midX - frameWidth / 2, 0), max(width - frameWidth, 0))
+                    Color.clear
+                        .frame(width: frameWidth, height: element.frame.height)
+                        .offset(x: x + CutawayMetrics.margin, y: element.frame.minY)
+                        .accessibilityElement()
+                        .accessibilityLabel(label(element))
+                        .accessibilityValue(value(element))
+                        .accessibilityAddTraits(traits(element))
+                        .accessibilityAction {
+                            if let target = element.item.target { select(target) }
+                        }
+                }
+            }
+        }
+    }
+
+    private func elements(width: Double) -> [Element] {
+        typealias M = CutawayMetrics
+        var result: [Element] = []
+        let device = model.device
+        let deviceWidths = motion.settledWidths(for: device, width: width)
+        for (item, (start, itemWidth)) in zip(device.items, zip(MapLens.starts(deviceWidths), deviceWidths)) where item.material != .filler {
+            result.append(Element(id: "d:" + item.id, frame: CGRect(x: start, y: M.faceTop, width: itemWidth, height: M.face + M.edge),
+                                  item: item, selected: item.id == device.selected, row: device))
+        }
+        if let detail = model.detail {
+            let widths = motion.settledWidths(for: detail, width: width)
+            for (item, (start, itemWidth)) in zip(detail.items, zip(MapLens.starts(widths), widths)) {
+                result.append(Element(id: "x:" + item.id, frame: CGRect(x: start, y: M.trayTop, width: itemWidth, height: M.trayFace + M.trayEdge),
+                                      item: item, selected: item.id == detail.selected, row: detail))
+            }
+        }
+        return result
+    }
+
+    /// Unallocated space selects nothing, so it reads as text, not a button.
+    private func traits(_ element: Element) -> AccessibilityTraits {
+        var traits: AccessibilityTraits = element.item.target == nil ? .isStaticText : .isButton
+        if element.selected { traits.formUnion(.isSelected) }
+        return traits
+    }
+
+    private func label(_ element: Element) -> String {
+        element.item.kind.map { "\(element.item.title), \($0)" } ?? element.item.title
+    }
+
+    private func value(_ element: Element) -> String {
+        let item = element.item
+        switch item.material {
+        case .free where element.row.kind == .container:
+            return element.row.summary
+        case .volume where element.row.kind == .container:
+            return String(localized: "\(DisplayBytes.short(item.bytes)) used")
+        default:
+            if let offset = item.offset {
+                return String(localized: "\(DisplayBytes.short(item.bytes)) at \(CutawayRenderer.offset(offset))")
+            }
+            return DisplayBytes.short(item.bytes)
+        }
+    }
+}
+
+/// The map's responder: a transparent view over the drawing that tracks
+/// the pointer, takes clicks and keys, and becomes first responder on click
+/// or through the key view loop.
+private struct CutawayInput: NSViewRepresentable {
+    let hover: (CGPoint?) -> Void
+    let click: (CGPoint) -> Void
+    let key: (KeyEquivalent) -> KeyPress.Result
+    let focus: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Responder {
+        let view = Responder()
+        update(view)
+        return view
+    }
+
+    func updateNSView(_ view: Responder, context: Context) { update(view) }
+
+    private func update(_ view: Responder) {
+        view.hover = hover
+        view.click = click
+        view.key = key
+        view.focus = focus
+    }
+
+    final class Responder: NSView {
+        var hover: (CGPoint?) -> Void = { _ in }
+        var click: (CGPoint) -> Void = { _ in }
+        var key: (KeyEquivalent) -> KeyPress.Result = { _ in .ignored }
+        var focus: (Bool) -> Void = { _ in }
+        private var tracking: NSTrackingArea?
+
+        override var isFlipped: Bool { true }
+        override var acceptsFirstResponder: Bool { true }
+        override var canBecomeKeyView: Bool { true }
+        override var focusRingType: NSFocusRingType {
+            get { .none }
+            set {}
+        }
+
+        override init(frame: NSRect) {
+            super.init(frame: frame)
+            setAccessibilityElement(false)
+        }
+
+        required init?(coder: NSCoder) { nil }
+
+        override func becomeFirstResponder() -> Bool {
+            focus(true)
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            focus(false)
+            return true
+        }
+
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            // A rebuilt map inherits first responder status from nothing;
+            // report the truth so the focus ring never lingers.
+            focus(window?.firstResponder === self)
+        }
+
+        override func updateTrackingAreas() {
+            super.updateTrackingAreas()
+            if let tracking { removeTrackingArea(tracking) }
+            let area = NSTrackingArea(rect: .zero, options: [.mouseMoved, .mouseEnteredAndExited, .activeInActiveApp, .inVisibleRect],
+                                      owner: self, userInfo: nil)
+            addTrackingArea(area)
+            tracking = area
+        }
+
+        private func location(_ event: NSEvent) -> CGPoint { convert(event.locationInWindow, from: nil) }
+
+        override func mouseEntered(with event: NSEvent) { hover(location(event)) }
+        override func mouseMoved(with event: NSEvent) { hover(location(event)) }
+        override func mouseExited(with event: NSEvent) { hover(nil) }
+
+        /// The inspector scrolls the map under a resting pointer; keep the
+        /// hover on whatever is under it now.
+        override func scrollWheel(with event: NSEvent) {
+            super.scrollWheel(with: event)
+            guard let window else { return }
+            let point = convert(window.mouseLocationOutsideOfEventStream, from: nil)
+            hover(bounds.contains(point) ? point : nil)
+        }
+
+        override func mouseDown(with event: NSEvent) {
+            window?.makeFirstResponder(self)
+            hover(location(event))
+        }
+
+        override func mouseUp(with event: NSEvent) {
+            let point = location(event)
+            guard bounds.contains(point) else { return }
+            click(point)
+        }
+
+        override func keyDown(with event: NSEvent) {
+            let equivalent: KeyEquivalent? = switch event.specialKey {
+            case .leftArrow?: .leftArrow
+            case .rightArrow?: .rightArrow
+            case .upArrow?: .upArrow
+            case .downArrow?: .downArrow
+            case .home?: .home
+            case .end?: .end
+            case .carriageReturn?, .enter?: .return
+            default: event.keyCode == 53 ? .escape : nil
+            }
+            // Other keys continue up the responder chain, so Tab still moves
+            // focus and menu shortcuts still work. A navigation key with
+            // nowhere to go is absorbed quietly, as in a list.
+            guard let equivalent else {
+                super.keyDown(with: event)
+                return
+            }
+            _ = key(equivalent)
+        }
+    }
+}

@@ -10,10 +10,8 @@ struct ContainerUsage: View {
     let selected: AttachmentID
     let name: (DiskNode) -> String
     let select: (AttachmentID) -> Void
-
-    /// System colors that stay distinct in both appearances. Red and gray are
-    /// left out: red reads as a warning and gray marks unattributed space.
-    private static let palette: [Color] = [.blue, .purple, .orange, .teal, .pink, .indigo, .green, .yellow, .brown, .mint, .cyan]
+    /// Off when the disk map above already draws this container.
+    var showsBar = true
 
     private struct Segment: Identifiable {
         let id: String
@@ -27,7 +25,7 @@ struct ContainerUsage: View {
 
     private var focusesVolume: Bool { volumes.contains { $0.id == selected } }
 
-    private func color(at index: Int) -> Color { Self.palette[index % Self.palette.count] }
+    private func color(at index: Int) -> Color { CutawayPalette.volume(at: index) }
 
     private var segments: [Segment] {
         var result = volumes.enumerated().compactMap { index, volume -> Segment? in
@@ -43,7 +41,7 @@ struct ContainerUsage: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
-            if total > 0, otherBytes != nil {
+            if showsBar, total > 0, otherBytes != nil {
                 bar
                     .frame(height: 14)
                     .accessibilityHidden(true)

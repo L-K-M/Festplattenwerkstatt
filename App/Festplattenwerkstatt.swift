@@ -57,6 +57,7 @@ struct Festplattenwerkstatt: App {
 
 struct UnitSettings: View {
     @AppStorage("fpw.defaultSizeUnit") private var defaultSizeUnit = ImageUnit.GB.rawValue
+    @AppStorage(WorkshopSounds.settingKey) private var mapSounds = true
 
     var body: some View {
         Form {
@@ -68,6 +69,11 @@ struct UnitSettings: View {
                 }
             } footer: {
                 Text("New disk images use this unit for their starting size.")
+            }
+            Section {
+                Toggle("Play sounds in the disk map", isOn: $mapSounds)
+            } footer: {
+                Text("Sounds also follow the system setting for user interface sound effects.")
             }
         }
         .formStyle(.grouped)

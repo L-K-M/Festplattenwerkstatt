@@ -4,6 +4,7 @@ A native macOS storage browser and disk image utility under development. [PLAN.m
 
 ## Using the app
 
+- The disk map under a disk's name draws the whole device at true scale. Point along it to open partitions too thin to see; the line below the map names what is under the pointer and how much the map enlarges it. Click a partition, or use the arrow keys, Return and Escape, to open its volumes and close them again. Settings (⌘,) can turn off the map's sounds.
 - Compare devices in independent disk windows. Use ⌘F to filter the sidebar, Escape to clear it and ⇧⌘O to open the selection in another window. Select a partition in the map or its table. The APFS inspector shows shared free space once per container and lists each volume’s consumption separately.
 - Choose **File → New Disk Image** (⌥⌘N). Settings (⌘,) sets the starting unit for new images. Enter a size such as `50 GB`, choose Apple Sparse Image or Raw Image, then APFS or no filesystem. The preview compares the request with the aligned logical size. Save to a **new** local file. Existing files are preserved.
 - Choose **Inspect Image** or open a local `.asif` or `.img` file. Compare the logical capacity, file length and actual space allocated. **Attach Read-Only** (⌥⌘A) leaves the volumes unmounted by default. **Show in Disks** opens the attached device in its own window.
