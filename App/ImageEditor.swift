@@ -37,7 +37,7 @@ struct ImageEditor: View {
                 VStack(alignment: .leading, spacing: 10) {
                     ImageBlankView(bytes: shownBytes.bytes, label: shownBytes.label, range: BlankScale.range(for: draft.filesystem),
                                    format: draft.format, encrypted: encrypt, sealed: sealed,
-                                   enabled: createQualified && !creating, binaryUnits: draft.unit == .MiB || draft.unit == .GiB,
+                                   enabled: createQualified && !creating, binaryUnits: binaryUnits,
                                    choose: chooseSize, step: { stepSize(up: $0) })
                     // Four lines are kept for the caption whatever it says,
                     // so the blank never shifts under the pointer mid-drag.
@@ -227,6 +227,13 @@ struct ImageEditor: View {
         return parsed
     }
 
+    /// Sizing in MiB and GiB: by the unit typed in the field, so "50 GiB"
+    /// steps to 100 GiB with the picker still on GB, else by the picker.
+    private var binaryUnits: Bool {
+        let unit = typedBytes?.1 ?? draft.unit
+        return unit == .MiB || unit == .GiB
+    }
+
     /// The size the blank, its caption, the seal and the gauge show: what
     /// the field says while it parses, else the last size taken.
     private var shownBytes: (bytes: UInt64, label: String) {
@@ -265,11 +272,10 @@ struct ImageEditor: View {
     /// not parse, which a step must not throw away.
     @discardableResult
     private func stepSize(up: Bool) -> Bool {
-        let binary = draft.unit == .MiB || draft.unit == .GiB
         guard createQualified, !creating, let typed = typedBytes,
-              let next = BlankScale.step(from: typed.0, up: up, binary: binary,
+              let next = BlankScale.step(from: typed.0, up: up, binary: binaryUnits,
                                          in: BlankScale.range(for: draft.filesystem)) else { return false }
-        chooseSize(next, unit: BlankScale.unit(for: next, binary: binary))
+        chooseSize(next, unit: BlankScale.unit(for: next, binary: binaryUnits))
         return true
     }
 

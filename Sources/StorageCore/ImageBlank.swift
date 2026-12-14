@@ -62,8 +62,9 @@ public enum BlankScale {
     }
 
     /// The detents in a unit family: the decimal presets, or the same
-    /// numbers of MiB, GiB and TiB for someone sizing in binary units, so a
-    /// detent never switches the draft to the other family.
+    /// numbers of MiB and GiB for someone sizing in binary units (1 and 2 TB
+    /// become 1024 and 2048 GiB), so a detent never switches the draft to the
+    /// other family.
     public static func detents(binary: Bool) -> [UInt64] {
         guard binary else { return detents }
         return detents.map { bytes in
