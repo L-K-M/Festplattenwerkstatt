@@ -6,11 +6,11 @@ Festplattenwerkstatt's objects are physical devices, partitions at exact byte of
 
 **Inspiration.** Nesting and proportion are the hardest truths in Disk Utility to read, and the interesting partitions are slivers. On this Mac, a 16.8 MB Microsoft Reserved partition is 0.0008% of a 2 TB drive: 0.006 pt wide in the old strip, which hid labels under 44 pt.
 
-**Before.** The inspector opens on a machined slab of the device at true scale: anodised blocks with a lit chamfer and a darker front edge, 1 pt kerfs between partitions, hatching where nothing is allocated, and a machinist's scale above it.
+**Before.** The inspector opens on a true-scale slab of the device: anodised blocks with a lit chamfer and a darker front edge, 1 pt kerfs, hatching where nothing is allocated, and a machinist's scale above.
 
-**During.** A loupe travels with the pointer. Blocks within 56 pt open to 72 pt, falling off smoothly by 132 pt; the large neighbour gives up the room. The scale warps with the slab and grows finer marks where it is magnified, each mark fading in by the size of the round step it belongs to, so nothing pops. Crossing into another block gives a Force Touch alignment detent. A fixed readout line names the block and how much it is enlarged: “Microsoft reserved partition — Microsoft Reserved · 16.8 MB at 17 KB · drawn 14,000× larger”. Clicking a partition lifts it 3 pt out of the slab and unfolds its contents below: the engineering-drawing detail callout, two lines converging from the block to a full-width tray in 0.42 s. Volumes drop into the tray 45 ms apart; free space is the open floor.
+**During.** A loupe travels with the pointer: blocks within 56 pt open to 72 pt, falling off smoothly by 132 pt, and the large neighbour gives up the room. The scale warps with the slab and grows finer marks where it is magnified, each fading in by the size of its round step, so nothing pops. Crossing into another block gives a Force Touch detent. A readout line names the block and its enlargement: “Microsoft reserved partition — Microsoft Reserved · 16.8 MB at 17 KB · drawn 14,000× larger”. Clicking a partition lifts it 3 pt and unfolds its contents below through a detail callout, two lines converging to a full-width tray in 0.42 s. Volumes drop in 45 ms apart; free space is the open floor.
 
-**You have to see this.** A sliver opening into a labelled block while the scale beneath it sprouts megabyte marks, then a 5 GB partition's contents growing out of its tiny block to fill the window.
+**You have to see this.** A sliver opening into a labelled block as megabyte marks sprout above it; a 5 GB partition's contents growing out of its tiny block to fill the window.
 
 **Everyday.** True scale is the resting state. A selected sliver stays open. Arrow keys walk blocks, Return opens, Escape closes; selection is shared with the sidebar; every block is a VoiceOver element; the exact table stays below.
 
