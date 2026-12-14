@@ -109,6 +109,8 @@ struct ContainerUsage: View {
                     Text(limits(for: volume) ?? "").foregroundStyle(.secondary)
                 }
                 .accessibilityElement(children: .combine)
+                .accessibilityHint(volume.isMountedSnapshot
+                    ? Text("A mounted snapshot shares its volume’s space and is counted there.") : Text(""))
             }
             if let other = otherBytes, other > 0 {
                 GridRow {

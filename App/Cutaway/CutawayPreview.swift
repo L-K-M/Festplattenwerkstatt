@@ -27,7 +27,7 @@ struct CutawayPreview: View {
         .frame(height: CutawayMetrics.height(unfold: model.detail == nil ? 0 : 1))
         .padding(.horizontal, -CutawayMetrics.margin)
         .accessibilityElement()
-        .accessibilityLabel("Disk map, drawn to scale")
+        .accessibilityLabel(String(localized: "Disk map of \(model.device.title), drawn to scale"))
         .accessibilityValue(summary)
     }
 }

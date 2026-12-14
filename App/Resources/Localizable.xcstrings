@@ -1341,12 +1341,12 @@
         }
       }
     },
-    "Disk map, drawn to scale": {
+    "Disk map of %@, drawn to scale": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Datenträgerkarte, maßstabsgetreu"
+            "value": "Datenträgerkarte von %@, maßstabsgetreu"
           }
         }
       }

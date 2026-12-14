@@ -12,7 +12,7 @@ Festplattenwerkstatt's objects are physical devices, partitions at exact byte of
 
 **You have to see this.** A sliver opening into a labelled block as megabyte marks sprout above it; a 5 GB partition's contents growing out of its tiny block to fill the window.
 
-**After.** An operation's preview redraws the map at true scale with the loupe off and hatches what will change: the volume to unmount, the container to verify, the image to eject.
+**After.** An operation's preview redraws the map at true scale with the loupe off and hatches what will change: the volume to unmount or rename, the container to verify, the image to eject.
 
 **Everyday.** True scale is the resting state. A selected sliver stays open. In a row too crowded for every sliver nearby to open, the loupe narrows so the one under the pointer still does, and large blocks keep half their width. Arrow keys walk blocks, Return opens, Escape closes; selection is shared with the sidebar; every block is a VoiceOver element; the exact table stays below.
 
