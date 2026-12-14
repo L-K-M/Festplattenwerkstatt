@@ -203,7 +203,7 @@ final class CutawayMotion {
         // With Reduce Motion the swap is immediate and `update` returns the
         // unfold cue itself.
         if model.detail != nil, !reduceMotion {
-            Task { @MainActor in WorkshopSounds.shared.play(.unfold) }
+            Task { @MainActor in WorkshopSounds.shared.unfoldIfDue() }
         }
     }
 

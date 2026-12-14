@@ -22,17 +22,34 @@ final class WorkshopSounds {
 
     private var sounds: [Cue: NSSound] = [:]
     private var armedUntil = Date.distantPast
+    private var unfoldDueUntil = Date.distantPast
 
-    /// Allows one sound in the next moment. Called when the person clicks
-    /// in the map, so keyboard navigation and selection changes made
-    /// elsewhere stay silent.
+    /// Allows a sound for the next change to the map. Called when a click
+    /// in the map is about to change the selection, so keyboard navigation
+    /// and selection changes made elsewhere stay silent.
     func arm() { armedUntil = Date().addingTimeInterval(0.6) }
 
-    /// Plays `cue` if armed. Playing uses up the arming unless `keepArmed`
-    /// is set, as for a fold that the next detail's unfold will follow.
-    func play(_ cue: Cue?, keepArmed: Bool = false) {
-        guard let cue, Date() < armedUntil, Self.enabled else { return }
-        if !keepArmed { armedUntil = .distantPast }
+    /// Plays the sound for a change to the map, if a click armed it. Every
+    /// change uses up the arming, whether or not it sounds, so a later
+    /// change from elsewhere stays silent. `thenUnfold` reserves the unfold
+    /// for a fold that another detail's unfold will follow.
+    func change(_ cue: Cue?, thenUnfold: Bool = false) {
+        let armed = Date() < armedUntil
+        armedUntil = .distantPast
+        unfoldDueUntil = armed && thenUnfold ? Date().addingTimeInterval(1) : .distantPast
+        if armed, let cue { play(cue) }
+    }
+
+    /// The unfold reserved by `change(_:thenUnfold:)`, once the fold is done.
+    func unfoldIfDue() {
+        guard Date() < unfoldDueUntil else { return }
+        unfoldDueUntil = .distantPast
+        play(.unfold)
+    }
+
+    /// Plays a cue now, subject to the settings.
+    func play(_ cue: Cue) {
+        guard Self.enabled else { return }
         let sound = sounds[cue] ?? NSSound(data: Self.wave(Self.samples(for: cue)))
         sounds[cue] = sound
         sound?.volume = 0.55

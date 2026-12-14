@@ -103,7 +103,9 @@ struct CutawayRenderer {
         case .unallocated, .unattributed:
             let paper = Color(nsColor: .quaternaryLabelColor)
             context.fill(facePath, with: .color(paper))
-            context.fill(frontPath, with: .color(paper.opacity(1.6)))
+            // A second coat darkens the front edge, as on the machined blocks.
+            context.fill(frontPath, with: .color(paper))
+            context.fill(frontPath, with: .color(paper.opacity(0.6)))
             hatch(&context, face, clip: facePath)
             context.stroke(whole, with: .color(.secondary.opacity(0.5)), lineWidth: 0.75)
             label(&context, item: item, in: face, color: nil, opacity: labels)
@@ -256,7 +258,7 @@ struct CutawayRenderer {
                 .font(.system(size: 9.5).monospacedDigit()).foregroundStyle(.secondary))
             let size = text.measure(in: CGSize(width: 200, height: 20))
             var frame = CGRect(x: tick.x - size.width / 2, y: 0, width: size.width, height: size.height)
-            frame.origin.x = min(max(frame.minX, 0), width - size.width)
+            frame.origin.x = min(max(frame.minX, 0), max(width - size.width, 0))
             guard !placed.contains(where: { $0.insetBy(dx: -5, dy: 0).intersects(frame) }) else { continue }
             placed.append(frame)
             var faded = context

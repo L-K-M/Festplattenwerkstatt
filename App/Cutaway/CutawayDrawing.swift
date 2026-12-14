@@ -47,10 +47,14 @@ struct CutawayDrawing: View {
                 },
                 click: { location in
                     let point = CGPoint(x: location.x - CutawayMetrics.margin, y: location.y)
-                    guard let hover = motion.hit(point), let target = motion.item(hover)?.target else { return }
+                    guard let hover = motion.hit(point), let item = motion.item(hover), let target = item.target else { return }
                     // The sound plays once the new selection arrives, so it
-                    // can say what the click did.
-                    WorkshopSounds.shared.arm()
+                    // can say what the click did. Clicking the selection
+                    // changes nothing and stays silent.
+                    let row = hover.row == .device ? model.device : model.detail
+                    if item.id != row?.selected || row?.selectionInside == true {
+                        WorkshopSounds.shared.arm()
+                    }
                     select(target)
                 },
                 key: handle,
@@ -61,7 +65,7 @@ struct CutawayDrawing: View {
         .onChange(of: model, initial: true) { _, next in
             // Only a click arms the sounds; anything else changes the map silently.
             let cue = motion.update(next) ?? .tick
-            WorkshopSounds.shared.play(cue, keepArmed: motion.swapPending)
+            WorkshopSounds.shared.change(cue, thenUnfold: motion.swapPending)
         }
         .onChange(of: focused) { motion.kick() }
         .onChange(of: reduceMotion, initial: true) { _, value in motion.reduceMotion = value }
