@@ -1,9 +1,11 @@
 import AppKit
 
 /// Short sounds for the disk map, synthesised at first use so the app ships
-/// no audio files. They play only for actions taken in the map itself, at
-/// most once per action, and follow both the system setting for interface
-/// sound effects and the app's own setting.
+/// no audio files. They play only for clicks in the map itself, and follow
+/// both the system setting for interface sound effects and the app's own
+/// setting. A click sounds once for what it did: a tick when it only moves
+/// the selection, a fold or unfold when it closes or opens a detail, and a
+/// fold followed by an unfold when it swaps one detail for another.
 @MainActor
 final class WorkshopSounds {
     enum Cue: CaseIterable {
@@ -21,12 +23,16 @@ final class WorkshopSounds {
     private var sounds: [Cue: NSSound] = [:]
     private var armedUntil = Date.distantPast
 
-    /// Allows sounds for the next moment. Called when the person acts in
-    /// the map, so selection changes made elsewhere stay silent.
+    /// Allows one sound in the next moment. Called when the person clicks
+    /// in the map, so keyboard navigation and selection changes made
+    /// elsewhere stay silent.
     func arm() { armedUntil = Date().addingTimeInterval(0.6) }
 
-    func play(_ cue: Cue?) {
+    /// Plays `cue` if armed. Playing uses up the arming unless `keepArmed`
+    /// is set, as for a fold that the next detail's unfold will follow.
+    func play(_ cue: Cue?, keepArmed: Bool = false) {
         guard let cue, Date() < armedUntil, Self.enabled else { return }
+        if !keepArmed { armedUntil = .distantPast }
         let sound = sounds[cue] ?? NSSound(data: Self.wave(Self.samples(for: cue)))
         sounds[cue] = sound
         sound?.volume = 0.55

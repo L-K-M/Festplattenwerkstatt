@@ -53,6 +53,6 @@ Three helper models critiqued the concepts. Two chose the cutaway; the third pre
 - No magnification in previews of changes. Erase and partition are not implemented yet; when they are, their preview draws true scale with the affected region outlined and listed.
 - No fake progress. Verify gets no scanning beam, because the checker reports no progress.
 - No photographs of drives, 3D or custom window chrome. The materials stay inside the map; the window, sidebar, toolbar and table remain native.
-- No sound on hover or keyboard navigation. Sounds play only for clicks and unfolds started in the map, follow the system's interface-sound setting and can be turned off in Settings.
+- No sound on hover or keyboard navigation. A click in the map makes one sound for what it did: a tick, or the fold and unfold of a detail. Sounds follow the system's interface-sound setting and can be turned off in Settings.
 - No changes to storage operations or capability rules, and no new data reads: the map draws what the inventory already observed and omits a breakdown that does not add up.
 - Plates and the blank stay on paper, as do quota brackets in the tray. The container legend still lists the mounted system snapshot as “Unavailable”, as it did before this branch.

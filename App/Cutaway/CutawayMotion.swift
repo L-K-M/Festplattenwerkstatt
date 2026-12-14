@@ -90,7 +90,8 @@ final class CutawayMotion {
     @ObservationIgnored private(set) var model: CutawayModel?
     @ObservationIgnored private(set) var shownDetail: CutawayModel.Row?
     @ObservationIgnored private(set) var shownParent: String?
-    @ObservationIgnored private var swapPending = false
+    /// A fold is under way that will unfold another partition's detail.
+    @ObservationIgnored private(set) var swapPending = false
     @ObservationIgnored private(set) var unfold = Spring(0)
     @ObservationIgnored private var lenses: [RowKey: Lens] = [.device: Lens(), .detail: Lens()]
     @ObservationIgnored private var lifts: [String: Spring] = [:]
@@ -164,7 +165,10 @@ final class CutawayMotion {
             }
         }
         if reduceMotion {
-            if swapPending { swap() }
+            if swapPending {
+                swap()
+                cue = .unfold
+            }
             unfold.snap()
             for key in lifts.keys { lifts[key]?.snap() }
         }
@@ -196,6 +200,8 @@ final class CutawayMotion {
         swapPending = false
         unfold.target = model.detail == nil ? 0 : 1
         stageDrops()
+        // With Reduce Motion the swap is immediate and `update` returns the
+        // unfold cue itself.
         if model.detail != nil, !reduceMotion {
             Task { @MainActor in WorkshopSounds.shared.play(.unfold) }
         }
@@ -345,8 +351,13 @@ final class CutawayMotion {
         return (x - tray.minX) * width / tray.width
     }
 
+    /// The slab's band reaches a little below it: into the upper part of an
+    /// open callout, which leads on to the tray's band, but never more than
+    /// halfway to the readout line, which is text, not a target.
     private func band(of point: CGPoint) -> RowKey? {
-        if point.y < CutawayMetrics.slabBottom + CutawayMetrics.callout * 0.4 { return .device }
+        let opened = shownDetail == nil ? 0 : min(max(unfold.value, 0), 1)
+        let below = min(CutawayMetrics.callout * 0.4, (CutawayMetrics.detailHeight * opened + CutawayMetrics.readoutGap) / 2)
+        if point.y < CutawayMetrics.slabBottom + below { return .device }
         if shownDetail != nil, unfold.value > 0.9, point.y < CutawayMetrics.trayTop + CutawayMetrics.trayFace + CutawayMetrics.trayEdge + 4 {
             return .detail
         }

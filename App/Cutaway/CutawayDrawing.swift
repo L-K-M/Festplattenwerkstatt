@@ -48,7 +48,10 @@ struct CutawayDrawing: View {
                 click: { location in
                     let point = CGPoint(x: location.x - CutawayMetrics.margin, y: location.y)
                     guard let hover = motion.hit(point), let target = motion.item(hover)?.target else { return }
-                    choose(target, sound: .tick)
+                    // The sound plays once the new selection arrives, so it
+                    // can say what the click did.
+                    WorkshopSounds.shared.arm()
+                    select(target)
                 },
                 key: handle,
                 focus: { focused = $0 }
@@ -56,7 +59,9 @@ struct CutawayDrawing: View {
             .accessibilityHidden(true)
         }
         .onChange(of: model, initial: true) { _, next in
-            WorkshopSounds.shared.play(motion.update(next))
+            // Only a click arms the sounds; anything else changes the map silently.
+            let cue = motion.update(next) ?? .tick
+            WorkshopSounds.shared.play(cue, keepArmed: motion.swapPending)
         }
         .onChange(of: focused) { motion.kick() }
         .onChange(of: reduceMotion, initial: true) { _, value in motion.reduceMotion = value }
@@ -67,19 +72,10 @@ struct CutawayDrawing: View {
         }
     }
 
-    /// Only pointer clicks are audible; keyboard navigation stays silent,
-    /// so walking the map quickly never chatters.
-    private func choose(_ target: AttachmentID, sound: WorkshopSounds.Cue?) {
-        if let sound {
-            WorkshopSounds.shared.arm()
-            WorkshopSounds.shared.play(sound)
-        }
-        select(target)
-    }
-
     /// Arrow keys walk the blocks of the row holding the selection; Return
     /// or Down opens a partition's contents, Escape or Up returns to the
-    /// enclosing object.
+    /// enclosing object. Keys never arm the sounds, so walking the map
+    /// quickly never chatters.
     private func handle(_ key: KeyEquivalent) -> KeyPress.Result {
         let detail = model.detail
         let inDetail = detail.map { $0.selected != nil || $0.selectedWhole } ?? false
@@ -95,25 +91,25 @@ struct CutawayDrawing: View {
                 key == .rightArrow ? 0 : stops.count - 1
             }
             guard next != current, let target = stops[next].target else { return .handled }
-            choose(target, sound: nil)
+            select(target)
         case .home, .end:
             guard let target = (key == .home ? stops.first : stops.last)?.target else { return .ignored }
-            choose(target, sound: nil)
+            select(target)
         case .downArrow, .return:
             if !inDetail, model.device.selected != nil, let detail, detail.kind == .container {
                 guard let target = detail.items.first(where: \.selectable)?.target ?? detail.target else { return .ignored }
-                choose(target, sound: nil)
+                select(target)
             } else if model.device.selected == nil, let target = model.device.items.first(where: \.selectable)?.target {
-                choose(target, sound: nil)
+                select(target)
             } else {
                 return .ignored
             }
         case .upArrow, .escape:
             if inDetail, let selected = model.device.selected,
                let target = model.device.items.first(where: { $0.id == selected })?.target {
-                choose(target, sound: nil)
+                select(target)
             } else if model.device.selected != nil, let target = model.device.target {
-                choose(target, sound: nil)
+                select(target)
             } else {
                 return .ignored
             }
@@ -125,7 +121,9 @@ struct CutawayDrawing: View {
 }
 
 /// One VoiceOver element per block, laid out where the settled drawing
-/// puts it.
+/// puts it. The elements follow the selection at once rather than the
+/// fold and unfold that animate towards it, so VoiceOver never offers a
+/// tray that is on its way out.
 private struct CutawayAccessibilityElements: View {
     let model: CutawayModel
     let motion: CutawayMotion

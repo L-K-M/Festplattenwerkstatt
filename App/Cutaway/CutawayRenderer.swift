@@ -352,18 +352,35 @@ struct CutawayRenderer {
     }
 
     private func drawReadout(_ context: inout GraphicsContext, size: CGSize, model: CutawayModel) {
-        let (title, facts) = readout(model: model)
+        let line = readout(model: model)
         let y = size.height - M.readout
-        let right = context.resolve(Text(facts).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary))
-        let rightSize = right.measure(in: CGSize(width: size.width * 0.62, height: M.readout))
-        context.draw(right, in: CGRect(x: size.width - rightSize.width, y: y, width: rightSize.width, height: M.readout))
-        let left = context.resolve(Text(title).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary))
-        context.draw(left, in: CGRect(x: 0, y: y, width: max(size.width - rightSize.width - 12, 0), height: M.readout))
+        // Each side takes its longest wording that fits; only the last one
+        // may end in an ellipsis. The facts are placed first, since the
+        // enlargement is what the line exists to say.
+        func fitting(_ texts: [Text], width: Double) -> (GraphicsContext.ResolvedText, Double) {
+            let unbounded = CGSize(width: .greatestFiniteMagnitude, height: M.readout)
+            let resolved = texts.map { context.resolve($0) }
+            let chosen = resolved.first { $0.measure(in: unbounded).width <= width } ?? resolved[resolved.count - 1]
+            return (chosen, min(chosen.measure(in: unbounded).width, width))
+        }
+        let (right, rightWidth) = fitting(line.facts.map { Text($0).font(.system(size: 11).monospacedDigit()).foregroundStyle(.secondary) },
+                                          width: size.width * 0.62)
+        context.draw(right, in: CGRect(x: size.width - rightWidth, y: y, width: rightWidth, height: M.readout))
+        let leftWidth = max(size.width - rightWidth - 12, 0)
+        let (left, _) = fitting(line.titles.map { Text($0).font(.system(size: 11, weight: .medium)).foregroundStyle(.primary) },
+                                width: leftWidth)
+        context.draw(left, in: CGRect(x: 0, y: y, width: leftWidth, height: M.readout))
+    }
+
+    /// One readout line, each side as wordings from longest to shortest.
+    struct Readout: Equatable {
+        var titles: [String]
+        var facts: [String]
     }
 
     /// The caliper display: what is under the pointer, else the selection,
     /// else the device. Exact figures stay in the table below.
-    func readout(model: CutawayModel) -> (String, String) {
+    func readout(model: CutawayModel) -> Readout {
         if let hover = motion.hover, let item = motion.item(hover) {
             return describe(item, row: hover.row == .device ? model.device : motion.shownDetail ?? model.device, key: hover.row)
         }
@@ -371,42 +388,49 @@ struct CutawayRenderer {
             return describe(item, row: detail, key: .detail)
         }
         if let detail = motion.shownDetail, detail.selectedWhole {
-            return (detail.title, detail.summary)
+            return Readout(titles: [detail.title], facts: [detail.summary])
         }
         if let selected = model.device.selected, let item = model.device.items.first(where: { $0.id == selected }) {
             return describe(item, row: model.device, key: .device)
         }
-        // At rest, name every partition, including the slivers too thin to read.
+        // At rest, name every partition, including the slivers too thin to
+        // read; in a narrow window the sizes give way first.
         let parts = model.device.items.filter { !$0.isSpace }
-        let names = parts.map { "\($0.title) \(DisplayBytes.short($0.bytes))" }.joined(separator: " · ")
-        return (names, String(localized: "\(parts.count) partitions"))
+        let sized = parts.map { "\($0.title) \(DisplayBytes.short($0.bytes))" }.joined(separator: " · ")
+        let named = parts.map(\.title).joined(separator: " · ")
+        return Readout(titles: [sized, named], facts: [String(localized: "\(parts.count) partitions")])
     }
 
-    private func describe(_ item: CutawayModel.Item, row: CutawayModel.Row, key: CutawayMotion.RowKey) -> (String, String) {
-        let title = item.kind.map { "\(item.title) — \($0)" } ?? item.title
-        var facts: [String] = []
+    private func describe(_ item: CutawayModel.Item, row: CutawayModel.Row, key: CutawayMotion.RowKey) -> Readout {
+        var titles = [item.title]
+        if let kind = item.kind { titles.insert("\(item.title) — \(kind)", at: 0) }
+        var measure: String
+        var short: String?
         switch item.material {
         case .free where row.kind == .container:
-            facts.append(row.summary)
+            measure = row.summary
         case .free:
-            facts.append(String(localized: "\(DisplayBytes.short(item.bytes)) free"))
+            measure = String(localized: "\(DisplayBytes.short(item.bytes)) free")
         case .volume where row.kind == .container:
-            facts.append(String(localized: "\(DisplayBytes.short(item.bytes)) used"))
+            measure = String(localized: "\(DisplayBytes.short(item.bytes)) used")
         default:
+            measure = DisplayBytes.short(item.bytes)
             if let offset = item.offset {
-                facts.append(String(localized: "\(DisplayBytes.short(item.bytes)) at \(Self.offset(offset))"))
-            } else {
-                facts.append(DisplayBytes.short(item.bytes))
+                // The offset gives way first; the table below keeps it.
+                short = measure
+                measure = String(localized: "\(DisplayBytes.short(item.bytes)) at \(Self.offset(offset))")
             }
         }
+        var enlarged: String?
         if let index = row.items.firstIndex(of: item) {
             let drawn = motion.widths(for: key, row: row)[index]
             let ratio = drawn / trueWidth(item, in: row)
             if ratio >= 4, ratio.isFinite {
-                facts.append(String(localized: "drawn \(Self.magnification(ratio))× larger"))
+                enlarged = String(localized: "drawn \(Self.magnification(ratio))× larger")
             }
         }
-        return (title, facts.joined(separator: " · "))
+        let facts = [measure, short].compactMap { $0 }.map { [$0, enlarged].compactMap { $0 }.joined(separator: " · ") }
+        return Readout(titles: titles, facts: facts)
     }
 
     static func offset(_ bytes: UInt64) -> String { bytes == 0 ? "0" : DisplayBytes.short(bytes) }
