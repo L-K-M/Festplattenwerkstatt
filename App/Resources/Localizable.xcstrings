@@ -1956,7 +1956,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Grundlage"
+            "value": "Herkunft"
           }
         }
       }
@@ -2706,7 +2706,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Kennzeichen: %@ meldet dasselbe Modell und dieselbe Seriennummer. Trenne eines der Laufwerke, bevor du eines davon änderst."
+            "value": "Kein Kennzeichen: Für %@ werden dasselbe Modell und dieselbe Seriennummer gemeldet. Trenne eines der Laufwerke, bevor du eines davon änderst."
           }
         }
       }
@@ -2737,6 +2737,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not assigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht vergeben"
           }
         }
       }

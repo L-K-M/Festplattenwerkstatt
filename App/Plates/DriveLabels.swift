@@ -1,4 +1,5 @@
 import AppKit
+import PDFKit
 import StorageCore
 import SwiftUI
 
@@ -72,10 +73,7 @@ struct DriveLabelView: View {
 enum DriveLabelPrinter {
     /// Shows the standard print panel for a sheet of labels.
     static func print(_ labels: [DriveLabel], window: NSWindow?) {
-        guard !labels.isEmpty else { return }
         let info = NSPrintInfo.shared.copy() as? NSPrintInfo ?? NSPrintInfo()
-        info.horizontalPagination = .fit
-        info.verticalPagination = .automatic
         info.isHorizontallyCentered = false
         info.isVerticallyCentered = false
         // Half-inch margins leave room for two labels across on both Letter
@@ -84,12 +82,14 @@ enum DriveLabelPrinter {
         info.rightMargin = 36
         info.topMargin = 36
         info.bottomMargin = 36
-        let width = info.paperSize.width - info.leftMargin - info.rightMargin
-        let rows = Double((labels.count + 1) / 2)
-        let height = rows * DriveLabelSheet.labelSize.height + max(rows - 1, 0) * DriveLabelSheet.gap
-        let view = NSHostingView(rootView: DriveLabelSheet(labels: labels).frame(width: width, alignment: .topLeading))
-        view.frame = CGRect(x: 0, y: 0, width: width, height: height)
-        let operation = NSPrintOperation(view: view, printInfo: info)
+        guard let data = document(labels, info: info), let pdf = PDFDocument(data: data) else { return }
+        // Each page already carries its margins.
+        let printing = info.copy() as? NSPrintInfo ?? info
+        printing.leftMargin = 0
+        printing.rightMargin = 0
+        printing.topMargin = 0
+        printing.bottomMargin = 0
+        guard let operation = pdf.printOperation(for: printing, scalingMode: .pageScaleNone, autoRotate: false) else { return }
         operation.jobTitle = String(localized: "Drive Labels")
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
@@ -98,5 +98,35 @@ enum DriveLabelPrinter {
         } else {
             operation.run()
         }
+    }
+
+    /// The labels as a PDF of whole pages. SwiftUI draws shapes and canvases
+    /// in layers that a printed view leaves out, so the sheet is rendered
+    /// as vector drawing first.
+    static func document(_ labels: [DriveLabel], info: NSPrintInfo) -> Data? {
+        guard !labels.isEmpty else { return nil }
+        let paper = info.paperSize
+        let width = paper.width - info.leftMargin - info.rightMargin
+        let height = paper.height - info.topMargin - info.bottomMargin
+        let step = DriveLabelSheet.labelSize.height + DriveLabelSheet.gap
+        let rows = max(1, Int((height + DriveLabelSheet.gap) / step))
+        let data = NSMutableData()
+        var box = CGRect(origin: .zero, size: paper)
+        guard let consumer = CGDataConsumer(data: data as CFMutableData),
+              let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return nil }
+        for start in stride(from: 0, to: labels.count, by: rows * 2) {
+            let page = Array(labels[start..<min(start + rows * 2, labels.count)])
+            let renderer = ImageRenderer(content: DriveLabelSheet(labels: page).frame(width: width, alignment: .topLeading))
+            context.beginPDFPage(nil)
+            renderer.render { size, draw in
+                context.saveGState()
+                context.translateBy(x: info.leftMargin, y: paper.height - info.topMargin - size.height)
+                draw(context)
+                context.restoreGState()
+            }
+            context.endPDFPage()
+        }
+        context.closePDF()
+        return data as Data
     }
 }

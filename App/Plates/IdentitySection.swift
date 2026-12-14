@@ -21,7 +21,7 @@ struct IdentitySection: View {
                     if let plate = state.plate {
                         PlateView(plate: plate, height: 20)
                     } else {
-                        Text(state == .unread ? String(localized: "Reading…") : String(localized: "None"))
+                        Text(state == .unread ? String(localized: "Reading…") : String(localized: "Not assigned"))
                     }
                 }
                 if case let .observed(identity) = node.identity {
@@ -123,7 +123,7 @@ struct LookalikeComparison: View {
     /// Facts that differ come first; hardware identity before what is on
     /// the drive today.
     private var rows: [Row] {
-        func plate(_ disk: DiskID) -> String { plates[disk]?.plate?.code ?? String(localized: "None") }
+        func plate(_ disk: DiskID) -> String { plates[disk]?.plate?.code ?? String(localized: "Not assigned") }
         func serial(_ node: DiskNode) -> String {
             if case let .observed(identity) = node.identity { return "…" + identity.serialSuffix }
             return String(localized: "Not reported")

@@ -341,10 +341,15 @@ struct DiskWindow: View {
     private func rememberDrive() {
         if let selected, let root = snapshot.ancestors(of: selected).first, root.kind == .device {
             lastDrive = RemovedDrive(id: root.id, name: snapshot.displayName(for: root), plate: plates[root.disk]?.plate,
-                                     category: category(for: root), removedAt: Date())
+                                     identity: root.identity, category: category(for: root), removedAt: Date())
+        } else if selected == nil, let ghost = removedDrive, case .observed = ghost.identity,
+                  let back = snapshot.physicalDevices.first(where: { $0.identity == ghost.identity }) {
+            // The same drive is back, by its serial number: show it again
+            // rather than its row from before.
+            selection = back.id
         } else if selected == nil, selection != nil, !snapshot.scanning, removedDrive == nil,
                   let drive = lastDrive, snapshot.node(drive.id) == nil {
-            removedDrive = RemovedDrive(id: drive.id, name: drive.name, plate: drive.plate,
+            removedDrive = RemovedDrive(id: drive.id, name: drive.name, plate: drive.plate, identity: drive.identity,
                                         category: drive.category, removedAt: Date())
         }
     }

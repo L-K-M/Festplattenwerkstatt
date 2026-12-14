@@ -48,6 +48,7 @@ struct PlateView: View {
         }
         .opacity(dimmed ? 0.45 : 1)
         .accessibilityElement()
+        .accessibilityAddTraits(.isStaticText)
         .accessibilityLabel(Text("Plate \(plate.spoken)"))
     }
 }

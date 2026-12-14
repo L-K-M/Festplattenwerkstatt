@@ -461,6 +461,8 @@ struct RemovedDrive: Equatable {
     let id: AttachmentID
     let name: String
     let plate: DevicePlate?
+    /// What the drive said about itself, to recognise it if it returns.
+    let identity: DeviceIdentity.Reading
     let category: DiskCategory
     let removedAt: Date
 }

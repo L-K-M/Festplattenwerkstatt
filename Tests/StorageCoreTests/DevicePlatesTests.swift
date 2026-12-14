@@ -32,7 +32,8 @@ import Testing
     }
 
     @Test func placeholderSerialsAreRefused() {
-        for serial in ["", "  ", "0", "000000000000", "FFFFFFFF", "123456789", "0123456789ABCDEF", "Not Available", "none"] {
+        for serial in ["", "  ", "0", "000000000000", "FFFFFFFF", "123456789", "0123456789ABCDEF", "Not Available", "none",
+                       "0000 0000", "0000-0000", "1234 5678", "NOT  AVAILABLE", "F F F F"] {
             if case .observed = DeviceIdentity.reading(source: .usb, model: "Stick", serial: serial) {
                 Issue.record("\(serial) was accepted")
             }
@@ -44,6 +45,10 @@ import Testing
             return
         }
         #expect(real.serialSuffix == "4502")
+        // Separators inside a real serial number are kept in its identity.
+        if case .observed = DeviceIdentity.reading(source: .usb, model: "Stick", serial: "S6XN NS0T 1234") {} else {
+            Issue.record("a real serial with spaces was refused")
+        }
     }
 
     @Test func platesAreStableAndUseCrockfordCharacters() {

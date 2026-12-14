@@ -3,8 +3,8 @@ import Foundation
 
 /// What a whole physical device says about itself that does not change
 /// when it is erased, repartitioned or moved to another port: its model and
-/// serial number. Only a digest and the last characters of the serial
-/// number are kept.
+/// serial number. The serial number itself is not kept, only a digest and
+/// its last four characters.
 public struct DeviceIdentity: Sendable, Hashable {
     public enum Source: String, Sendable {
         /// The storage device's own serial number, as on an internal SSD.
@@ -55,15 +55,17 @@ public struct DeviceIdentity: Sendable, Hashable {
     /// Serial numbers that bridges and cheap media report when they have
     /// none of their own.
     static func isPlaceholder(_ serial: String) -> Bool {
-        let value = serial.uppercased()
-        guard value.count >= 4, Set(value).count > 1 else { return true }
+        let value = serial.uppercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
         let words = ["NOT AVAILABLE", "NONE", "N/A", "NULL", "DEFAULT STRING", "TO BE FILLED BY O.E.M.", "SERIAL",
-                     "SERIALNUMBER", "SERIAL NUMBER", "UNKNOWN", "0X0", "AAAAAAAA"]
+                     "SERIALNUMBER", "SERIAL NUMBER", "UNKNOWN", "0X0"]
         if words.contains(value) { return true }
+        // Separators carry no identity: 0000 0000 and 0000-0000 are 00000000.
+        let compact = value.filter { $0.isLetter || $0.isNumber }
+        guard compact.count >= 4, Set(compact).count > 1 else { return true }
         // An unbroken ascending run such as 123456789 or 0123456789ABCDEF.
         let digits = Array("0123456789ABCDEF")
-        let indices = value.compactMap { digits.firstIndex(of: $0) }
-        if indices.count == value.count, zip(indices, indices.dropFirst()).allSatisfy({ $1 == $0 + 1 }) { return true }
+        let indices = compact.compactMap { digits.firstIndex(of: $0) }
+        if indices.count == compact.count, zip(indices, indices.dropFirst()).allSatisfy({ $1 == $0 + 1 }) { return true }
         return false
     }
 }
