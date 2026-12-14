@@ -342,6 +342,10 @@ struct DiskWindow: View {
         if let selected, let root = snapshot.ancestors(of: selected).first, root.kind == .device {
             lastDrive = RemovedDrive(id: root.id, name: snapshot.displayName(for: root), plate: plates[root.disk]?.plate,
                                      identity: root.identity, category: category(for: root), removedAt: Date())
+        } else if selected != nil {
+            // The selection is not on a whole device yet, as while a new
+            // partition waits for its drive: nothing to remember.
+            lastDrive = nil
         } else if selected == nil, let ghost = removedDrive, case .observed = ghost.identity,
                   let back = snapshot.physicalDevices.first(where: { $0.identity == ghost.identity }) {
             // The same drive is back, by its serial number: show it again

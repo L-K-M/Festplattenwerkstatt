@@ -77,9 +77,10 @@ struct DiskOutline: NSViewRepresentable {
         private var applying = false
         private var previousSelection: AttachmentID?
         private var previousExpansion: Set<AttachmentID> = []
-        /// Drives already shown, so a newly connected one can arrive with
-        /// a short animation. Nil until the first inventory is shown.
-        private var shownDrives: Set<AttachmentID>?
+        /// Drives already connected, shown or filtered out, so only a newly
+        /// connected one arrives with a short animation. Nil until the first
+        /// inventory is shown.
+        private var knownDrives: Set<AttachmentID>?
 
         init(_ parent: DiskOutline) { self.parent = parent }
 
@@ -127,13 +128,14 @@ struct DiskOutline: NSViewRepresentable {
                     if case let .disk(id) = key { return id }
                     return nil
                 })
-                if let shown = shownDrives, !next.snapshot.scanning {
-                    for id in drives.subtracting(shown) {
+                if let known = knownDrives, !next.snapshot.scanning {
+                    for id in drives.subtracting(known) {
                         if let item = items[.disk(id)] { arrive(tree.row(forItem: item), in: tree) }
                     }
                 }
-                if !next.snapshot.scanning { shownDrives = drives }
             }
+            // A filter showing or hiding a drive is not an arrival.
+            if !next.snapshot.scanning { knownDrives = Set(next.snapshot.roots.map(\.id)) }
             // Only expand visible branches. Parents are always encountered
             // before children, even if a hot-plug delivered them out of order.
             let expanded = next.expanded
