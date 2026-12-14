@@ -33,7 +33,8 @@ import Testing
 
     @Test func placeholderSerialsAreRefused() {
         for serial in ["", "  ", "0", "000000000000", "FFFFFFFF", "123456789", "0123456789ABCDEF", "Not Available", "none",
-                       "0000 0000", "0000-0000", "1234 5678", "NOT  AVAILABLE", "F F F F"] {
+                       "0000 0000", "0000-0000", "1234 5678", "NOT  AVAILABLE", "F F F F", "NOT-AVAILABLE", "Serial_Number",
+                       "None-", "1234567890", "12345678901234567890"] {
             if case .observed = DeviceIdentity.reading(source: .usb, model: "Stick", serial: serial) {
                 Issue.record("\(serial) was accepted")
             }
@@ -46,9 +47,25 @@ import Testing
         }
         #expect(real.serialSuffix == "4502")
         // Separators inside a real serial number are kept in its identity.
-        if case .observed = DeviceIdentity.reading(source: .usb, model: "Stick", serial: "S6XN NS0T 1234") {} else {
+        guard case let .observed(spaced) = DeviceIdentity.reading(source: .usb, model: "Stick", serial: "S6XN NS0T 1234"),
+              case let .observed(joined) = DeviceIdentity.reading(source: .usb, model: "Stick", serial: "S6XNNS0T1234") else {
             Issue.record("a real serial with spaces was refused")
+            return
         }
+        #expect(spaced.digest != joined.digest)
+        #expect(spaced.serialSuffix == "1234")
+    }
+
+    @Test func aRemovedDriveComesBackOnlyAsItself() {
+        let stick = identity("4C530001231206114502")
+        let back = snapshot([device("disk4", identity: stick)])
+        #expect(back.returningDrive(identity: stick, hadPlate: true)?.disk == DiskID("disk4"))
+        // Without a plate when it left, as one of two twins, it is never taken for another drive.
+        #expect(back.returningDrive(identity: stick, hadPlate: false) == nil)
+        let twins = snapshot([device("disk4", identity: stick), device("disk5", identity: stick)])
+        #expect(twins.returningDrive(identity: stick, hadPlate: true) == nil)
+        #expect(back.returningDrive(identity: .unread, hadPlate: true) == nil)
+        #expect(back.returningDrive(identity: identity("4C530001231206119999"), hadPlate: true) == nil)
     }
 
     @Test func platesAreStableAndUseCrockfordCharacters() {

@@ -346,10 +346,11 @@ struct DiskWindow: View {
             // The selection is not on a whole device yet, as while a new
             // partition waits for its drive: nothing to remember.
             lastDrive = nil
-        } else if selected == nil, let ghost = removedDrive, case .observed = ghost.identity,
-                  let back = snapshot.physicalDevices.first(where: { $0.identity == ghost.identity }) {
+        } else if selected == nil, let ghost = removedDrive,
+                  let back = snapshot.returningDrive(identity: ghost.identity, hadPlate: ghost.plate != nil) {
             // The same drive is back, by its serial number: show it again
-            // rather than its row from before.
+            // rather than its row from before. A twin that reports the same
+            // serial number never stands in for it.
             selection = back.id
         } else if selected == nil, selection != nil, !snapshot.scanning, removedDrive == nil,
                   let drive = lastDrive, snapshot.node(drive.id) == nil {

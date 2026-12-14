@@ -115,6 +115,7 @@ struct DiskOutline: NSViewRepresentable {
                 }
             }
             let changed = order != groups || branches != children
+            var arrivals: [Item] = []
             if changed {
                 groups = order
                 children = branches
@@ -129,9 +130,7 @@ struct DiskOutline: NSViewRepresentable {
                     return nil
                 })
                 if let known = knownDrives, !next.snapshot.scanning {
-                    for id in drives.subtracting(known) {
-                        if let item = items[.disk(id)] { arrive(tree.row(forItem: item), in: tree) }
-                    }
+                    arrivals = drives.subtracting(known).compactMap { items[.disk($0)] }
                 }
             }
             // A filter showing or hiding a drive is not an arrival.
@@ -150,6 +149,13 @@ struct DiskOutline: NSViewRepresentable {
                     }
                     row += 1
                 }
+            }
+            // reloadData drops every row view, and AppKit makes new ones at
+            // the next layout. Lay the rows out now, so arriving rows have
+            // views to animate before the window draws.
+            if !arrivals.isEmpty {
+                tree.layoutSubtreeIfNeeded()
+                for item in arrivals { arrive(tree.row(forItem: item), in: tree) }
             }
             // Detail probes update only onscreen cells, without disturbing
             // the field editor, selection or scroll position.

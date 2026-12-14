@@ -55,17 +55,20 @@ public struct DeviceIdentity: Sendable, Hashable {
     /// Serial numbers that bridges and cheap media report when they have
     /// none of their own.
     static func isPlaceholder(_ serial: String) -> Bool {
-        let value = serial.uppercased().split(whereSeparator: \.isWhitespace).joined(separator: " ")
+        // Separators carry no identity: 0000 0000 and 0000-0000 are
+        // 00000000, and NOT-AVAILABLE is NOT AVAILABLE.
+        func letters(_ text: String) -> String { text.filter { $0.isLetter || $0.isNumber } }
+        let compact = letters(serial.uppercased())
         let words = ["NOT AVAILABLE", "NONE", "N/A", "NULL", "DEFAULT STRING", "TO BE FILLED BY O.E.M.", "SERIAL",
-                     "SERIALNUMBER", "SERIAL NUMBER", "UNKNOWN", "0X0"]
-        if words.contains(value) { return true }
-        // Separators carry no identity: 0000 0000 and 0000-0000 are 00000000.
-        let compact = value.filter { $0.isLetter || $0.isNumber }
+                     "SERIAL NUMBER", "UNKNOWN", "0X0"]
+        if words.map(letters).contains(compact) { return true }
         guard compact.count >= 4, Set(compact).count > 1 else { return true }
-        // An unbroken ascending run such as 123456789 or 0123456789ABCDEF.
+        // An unbroken ascending run such as 123456789 or 0123456789ABCDEF,
+        // or digits in keyboard order, 1234567890 and on.
         let digits = Array("0123456789ABCDEF")
         let indices = compact.compactMap { digits.firstIndex(of: $0) }
-        if indices.count == compact.count, zip(indices, indices.dropFirst()).allSatisfy({ $1 == $0 + 1 }) { return true }
+        if indices.count == compact.count,
+           zip(indices, indices.dropFirst()).allSatisfy({ $1 == $0 + 1 || ($0 == 9 && $1 == 0) }) { return true }
         return false
     }
 }
@@ -179,6 +182,16 @@ extension InventorySnapshot {
             if pending.isEmpty { break }
         }
         return result
+    }
+
+    /// The connected drive a removed row stands for, once it is back: the
+    /// only physical drive that reports the removed drive's identity. Only a
+    /// drive that had a plate when it left can come back, because an unread,
+    /// placeholder or shared identity cannot tell it from another drive.
+    public func returningDrive(identity: DeviceIdentity.Reading, hadPlate: Bool) -> DiskNode? {
+        guard hadPlate, case .observed = identity else { return nil }
+        let matches = physicalDevices.filter { $0.identity == identity }
+        return matches.count == 1 ? matches[0] : nil
     }
 
     /// Other visible physical drives of the same model and capacity.

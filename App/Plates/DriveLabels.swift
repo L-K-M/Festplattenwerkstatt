@@ -89,7 +89,9 @@ enum DriveLabelPrinter {
         printing.rightMargin = 0
         printing.topMargin = 0
         printing.bottomMargin = 0
-        guard let operation = pdf.printOperation(for: printing, scalingMode: .pageScaleNone, autoRotate: false) else { return }
+        // Pages print at true size; turned to landscape in the print
+        // panel, they rotate rather than lose rows off the sheet.
+        guard let operation = pdf.printOperation(for: printing, scalingMode: .pageScaleNone, autoRotate: true) else { return }
         operation.jobTitle = String(localized: "Drive Labels")
         operation.showsPrintPanel = true
         operation.showsProgressPanel = true
