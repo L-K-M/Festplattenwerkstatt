@@ -18,6 +18,9 @@ struct ImageEditor: View {
     @State private var submitted: ImageCreationPlan?
     @State private var submitting = false
     @State private var chosen: ImageCreationPlan?
+    /// The job whose completion already played the seal, so the sound marks
+    /// a save and not a size that returns to the saved one.
+    @State private var sealAnnounced: UUID?
     @State private var panelOpen = false
     @State private var window: NSWindow?
     @State private var encrypt = false
@@ -180,10 +183,15 @@ struct ImageEditor: View {
         .task(id: lastImageDirectory) {
             let folder = lastImageDirectory.isEmpty ? FileManager.default.homeDirectoryForCurrentUser
                 : URL(fileURLWithPath: lastImageDirectory, isDirectory: true)
-            destination = await Task.detached { DestinationVolume.read(folder) }.value
+            let read = await Task.detached { DestinationVolume.read(folder) }.value
+            // A slow volume must not overwrite a newer folder's reading.
+            guard !Task.isCancelled else { return }
+            destination = read
         }
-        .onChange(of: sealed) { _, now in
-            if now { WorkshopSounds.shared.play(.seal) }
+        .onChange(of: record?.phase == .completed) { _, completed in
+            guard completed, sealed, let id = submitted?.id, sealAnnounced != id else { return }
+            sealAnnounced = id
+            WorkshopSounds.shared.play(.seal)
         }
         .onChange(of: creating) { _, running in
             if !running { restoreFocus(.size) }

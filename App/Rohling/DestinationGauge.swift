@@ -12,11 +12,17 @@ struct DestinationVolume: Equatable, Sendable {
     /// Reads the volume holding `folder`. Can block on a slow volume, so
     /// call it off the main actor.
     static func read(_ folder: URL) -> DestinationVolume? {
-        let keys: Set<URLResourceKey> = [.volumeLocalizedNameKey, .volumeTotalCapacityKey,
+        let keys: Set<URLResourceKey> = [.volumeLocalizedNameKey, .volumeTotalCapacityKey, .volumeAvailableCapacityKey,
                                          .volumeAvailableCapacityForImportantUsageKey, .localizedNameKey]
         guard let values = try? folder.resourceValues(forKeys: keys),
-              let total = values.volumeTotalCapacity, total > 0,
-              let available = values.volumeAvailableCapacityForImportantUsage, available >= 0 else { return nil }
+              let total = values.volumeTotalCapacity, total > 0 else { return nil }
+        // APFS adds purgeable space to the important-usage figure. FAT and
+        // ExFAT report 0 for it (a FAT32 stick with 25.2 GB free read 0), so
+        // the plain figure counts there.
+        let available = max(values.volumeAvailableCapacityForImportantUsage ?? 0,
+                            Int64(values.volumeAvailableCapacity ?? 0))
+        guard available >= 0, values.volumeAvailableCapacityForImportantUsage != nil || values.volumeAvailableCapacity != nil
+        else { return nil }
         return DestinationVolume(folder: values.localizedName ?? folder.lastPathComponent,
                                  volume: values.volumeLocalizedName ?? "",
                                  total: UInt64(total), available: min(UInt64(available), UInt64(total)))
