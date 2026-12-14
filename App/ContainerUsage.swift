@@ -29,7 +29,8 @@ struct ContainerUsage: View {
 
     private var segments: [Segment] {
         var result = volumes.enumerated().compactMap { index, volume -> Segment? in
-            guard let used = volume.used, used > 0 else { return nil }
+            // A mounted snapshot's blocks are counted in its volume.
+            guard !volume.isMountedSnapshot, let used = volume.used, used > 0 else { return nil }
             return Segment(id: volume.disk.rawValue, bytes: used, color: color(at: index),
                            dimmed: focusesVolume && volume.id != selected)
         }

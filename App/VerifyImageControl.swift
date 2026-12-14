@@ -165,7 +165,11 @@ struct ManagedImageControl: View {
 
     @ViewBuilder
     private func map(target: DiskID, marking: [DiskID], naming: [DiskID]) -> some View {
-        if let snapshot, let preview = CutawayPreview(target: target, marking: marking, naming: naming, snapshot: snapshot) {
+        // Only while the inventory still shows this image under its name:
+        // BSD names are reused once a device goes.
+        if let snapshot, let device = snapshot.nodes[image.disk], device.id.registryEntry == image.registryID,
+           let node = snapshot.nodes[target], snapshot.ancestors(of: node).first?.disk == image.disk,
+           let preview = CutawayPreview(target: target, marking: marking, naming: naming, snapshot: snapshot) {
             preview.padding(.vertical, 4)
         }
     }

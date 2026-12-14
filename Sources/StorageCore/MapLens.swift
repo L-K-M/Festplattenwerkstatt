@@ -104,48 +104,47 @@ public struct MapLens: Sendable, Equatable {
             let upper = lower + rest[index]
             return focus < lower ? lower - focus : (focus > upper ? focus - upper : 0)
         }
-        /// What each extent asks for with the loupe's radii scaled by `reach`.
-        func targets(_ reach: Double) -> [Double] {
+        /// What each extent asks for with the loupe's radii scaled by
+        /// `reach`, and the room each can lend. A large block keeps at least
+        /// half its width, so it never looks smaller than the slivers it
+        /// makes room for. A block the loupe is about to open lends less the
+        /// closer it comes to opening, and nothing once it opens, so no
+        /// block jumps between lending and growing.
+        func layout(_ reach: Double) -> (target: [Double], lend: [Double]) {
             let inner = self.inner * reach
             let outer = max(self.outer * reach, inner + Self.narrowestFalloff)
-            return extents.indices.map { index in
-                guard extents[index].magnifiable else { return rest[index] }
-                return max(rest[index], opened * strength * Self.falloff(distances[index], inner: inner, outer: outer))
+            var target = [Double]()
+            var lend = [Double]()
+            target.reserveCapacity(extents.count)
+            lend.reserveCapacity(extents.count)
+            for index in extents.indices {
+                guard extents[index].magnifiable else {
+                    target.append(rest[index])
+                    lend.append(rest[index])
+                    continue
+                }
+                let desire = opened * strength * Self.falloff(distances[index], inner: inner, outer: outer)
+                target.append(max(rest[index], desire))
+                let spare = max(rest[index] - max(min(floor, rest[index]), rest[index] * Self.keptShare), 0)
+                let closeness = rest[index] > 0 ? desire / rest[index] : 1
+                lend.append(spare * min(max((1 - closeness) / Self.lendingFade, 0), 1))
             }
-        }
-        /// Room an unmagnified extent can lend. A large block keeps at least
-        /// half its width, so it never looks smaller than the slivers it
-        /// makes room for.
-        func spare(_ index: Int) -> Double {
-            guard extents[index].magnifiable else { return rest[index] }
-            return max(rest[index] - max(min(floor, rest[index]), rest[index] * Self.keptShare), 0)
+            return (target, lend)
         }
         /// The part of an extent's resting span that lies before the focus.
         func leftShare(_ index: Int) -> Double {
             guard rest[index] > 0 else { return starts[index] < focus ? 1 : 0 }
             return min(max((focus - starts[index]) / rest[index], 0), 1)
         }
-        /// Room asked for and room the unmagnified extents can spare, on
-        /// each side of the focus.
-        func budget(_ target: [Double]) -> (growthLeft: Double, availableLeft: Double, growthRight: Double, availableRight: Double) {
-            var result = (growthLeft: 0.0, availableLeft: 0.0, growthRight: 0.0, availableRight: 0.0)
-            for index in extents.indices {
-                let share = leftShare(index)
-                if target[index] > rest[index] {
-                    let growth = target[index] - rest[index]
-                    result.growthLeft += growth * share
-                    result.growthRight += growth * (1 - share)
-                } else {
-                    let spare = spare(index)
-                    result.availableLeft += spare * share
-                    result.availableRight += spare * (1 - share)
-                }
-            }
-            return result
-        }
         func fits(_ reach: Double) -> Bool {
-            let room = budget(targets(reach))
-            return room.growthLeft + room.growthRight <= room.availableLeft + room.availableRight
+            let (target, lend) = layout(reach)
+            var growth = 0.0
+            var available = 0.0
+            for index in extents.indices {
+                growth += target[index] - rest[index]
+                available += lend[index]
+            }
+            return growth <= available
         }
 
         var reach = 1.0
@@ -162,11 +161,13 @@ public struct MapLens: Sendable, Equatable {
                 reach = 0
             }
         }
-        var target = targets(reach)
+        let opening = layout(reach)
+        var target = opening.target
+        let lend = opening.lend
         let grown = extents.indices.filter { target[$0] > rest[$0] }
         guard !grown.isEmpty else { return rest }
-        let donors = extents.indices.filter { target[$0] == rest[$0] }
-        let slack = donors.map(spare)
+        let donors = extents.indices.filter { lend[$0] > 0 }
+        let slack = donors.map { lend[$0] }
         let available = slack.reduce(0, +)
         guard available > 0 else { return rest }
         var growth = grown.reduce(0.0) { $0 + target[$1] - rest[$1] }
@@ -254,7 +255,8 @@ public struct MapLens: Sendable, Equatable {
             let (next, agrees) = place(focus)
             if agrees {
                 fallback = focus
-                if abs(next - focus) < 1e-6 { return next }
+                // A thousandth of a point is far below what can be seen.
+                if abs(next - focus) < 1e-3 { return next }
             }
             focus = next
         }
@@ -279,6 +281,9 @@ public struct MapLens: Sendable, Equatable {
 
     /// The share of its resting width a block keeps while lending room.
     static let keptShare = 0.5
+    /// How far below its resting width a block's share of the loupe starts
+    /// to reduce what it lends, as a fraction of that width.
+    static let lendingFade = 0.25
 
     /// The narrowest the loupe's falloff gets in a crowded row, in points.
     static let narrowestFalloff = 16.0

@@ -312,9 +312,13 @@ final class CutawayMotion {
     /// Points the loupe at the pointer, or holds a selected sliver open.
     private func aim(_ key: RowKey, row: CutawayModel.Row) {
         guard var lens = lenses[key] else { return }
+        let tracking = !trueScale && pointer.map { band(of: $0) == key } == true
+        // The last focus only steers the next one while the pointer stays
+        // on this row; coming back, the loupe starts from where it is.
+        if !tracking { focusCache[key] = nil }
         if trueScale {
             lens.strength.target = 0
-        } else if let pointer, band(of: pointer) == key {
+        } else if tracking, let pointer {
             lens.focus.target = focus(under: key == .device ? pointer.x : trayX(pointer.x), key: key, row: row)
             lens.strength.target = 1
         } else if let selected = row.selected, let index = row.items.firstIndex(where: { $0.id == selected }) {

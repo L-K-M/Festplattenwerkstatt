@@ -114,6 +114,23 @@ import Testing
         #expect(largest < 6)
     }
 
+    /// A medium block lends room while it rests and grows once the loupe
+    /// reaches it. Passing from one to the other never makes it jump.
+    @Test func aBlockPassesFromLendingToGrowingSmoothly() {
+        let units: [UInt64] = [20, 3, 3, 3, 40, 3, 3, 3, 60, 3, 3, 3, 153]
+        let extents = units.map { MapLens.Extent(bytes: $0 * 3_333_333) }
+        var previous = lens.widths(extents, width: 300, focus: 0, strength: 1)
+        var largest = 0.0
+        for focus in stride(from: 0.0, through: 300, by: 0.05) {
+            let widths = lens.widths(extents, width: 300, focus: focus, strength: 1)
+            #expect(abs(sum(widths) - 300) < 1e-6)
+            #expect(widths.allSatisfy { $0 >= 0 })
+            largest = max(largest, zip(widths, previous).map { abs($0 - $1) }.max() ?? 0)
+            previous = widths
+        }
+        #expect(largest < 2)
+    }
+
     /// Wherever the pointer is, the block drawn under it is the one the
     /// loupe centres on, and a sliver there opens: fully where neighbours
     /// can make room, as at a strip's edge or beside a large partition,

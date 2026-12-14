@@ -39,6 +39,11 @@ extension CutawayPreview {
     /// for VoiceOver.
     init?(target disk: DiskID, marking marked: [DiskID], naming named: [DiskID], snapshot: InventorySnapshot) {
         guard let node = snapshot.nodes[disk], let model = CutawayModel(node: node, snapshot: snapshot) else { return nil }
+        // A map with nothing hatched under a caption about hatching would
+        // mislead; the preview's text then speaks for itself.
+        let drawn = Set([model.device.id] + model.device.items.map(\.id)
+            + (model.detail.map { [$0.id] + $0.items.map(\.id) } ?? []))
+        guard !drawn.isDisjoint(with: marked.map(\.rawValue)) else { return nil }
         let names = named.compactMap { snapshot.nodes[$0] }.map { node in
             // A synthesized container carries its drive's name; call it what it is.
             let name = node.kind == .container ? String(localized: "APFS Container") : snapshot.displayName(for: node)

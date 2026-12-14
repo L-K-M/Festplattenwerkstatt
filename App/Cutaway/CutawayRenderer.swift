@@ -416,9 +416,11 @@ struct CutawayRenderer {
             path.move(to: CGPoint(x: start, y: y))
             path.addLine(to: CGPoint(x: end, y: y))
             if open {
-                path.move(to: CGPoint(x: end - 4, y: y - 2.5))
+                // The barbs stay within the line on a very short span.
+                let barb = min(4, end - start)
+                path.move(to: CGPoint(x: end - barb, y: y - 2.5))
                 path.addLine(to: CGPoint(x: end, y: y))
-                path.addLine(to: CGPoint(x: end - 4, y: y + 2.5))
+                path.addLine(to: CGPoint(x: end - barb, y: y + 2.5))
             } else {
                 path.move(to: CGPoint(x: end, y: y - 3))
                 path.addLine(to: CGPoint(x: end, y: y + 3))

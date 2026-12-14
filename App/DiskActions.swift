@@ -104,7 +104,8 @@ struct ImageRenameSheet: View {
         VStack(alignment: .leading, spacing: 14) {
             Text("Rename APFS Volume").font(.title2.weight(.semibold))
             if let plan {
-                if let snapshot, let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
+                if let snapshot, snapshot.node(node.id) != nil, plan.volume == node.disk,
+                   let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
                                                           naming: [plan.volume], snapshot: snapshot) {
                     map.padding(.vertical, 4)
                 }

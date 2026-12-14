@@ -41,6 +41,6 @@ extension DiskNode {
     /// disk3s1s1. It shares its volume's blocks and reports no usage of
     /// its own.
     public var isMountedSnapshot: Bool {
-        disk.rawValue.wholeMatch(of: /disk[0-9]+s[0-9]+s[0-9]+/) != nil
+        kind == .volume && disk.rawValue.wholeMatch(of: /disk[0-9]+s[0-9]+s[0-9]+/) != nil
     }
 }
