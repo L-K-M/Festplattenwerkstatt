@@ -40,7 +40,8 @@ public enum BlankScale {
     /// 1 GB and GB above. Binary sizes are whole MiB below 1 GiB, half GiB
     /// to 10 GiB and whole GiB above, so every size is a whole byte count.
     public static func rounded(_ bytes: Double, binary: Bool, in range: ClosedRange<UInt64>) -> (bytes: UInt64, unit: ImageUnit) {
-        let value = min(max(bytes, Double(range.lowerBound)), Double(range.upperBound))
+        // NaN passes min and max untouched and would trap below.
+        let value = bytes.isNaN ? Double(range.lowerBound) : min(max(bytes, Double(range.lowerBound)), Double(range.upperBound))
         let unit: ImageUnit
         let step: Double
         if binary {
@@ -60,20 +61,40 @@ public enum BlankScale {
         return (result, unit)
     }
 
+    /// The detents in a unit family: the decimal presets, or the same
+    /// numbers of MiB, GiB and TiB for someone sizing in binary units, so a
+    /// detent never switches the draft to the other family.
+    public static func detents(binary: Bool) -> [UInt64] {
+        guard binary else { return detents }
+        return detents.map { bytes in
+            if bytes < 1_000_000_000 { return bytes / 1_000_000 * ImageUnit.MiB.multiplier }
+            if bytes < 1_000_000_000_000 { return bytes / 1_000_000_000 * ImageUnit.GiB.multiplier }
+            return bytes / 1_000_000_000_000 * 1024 * ImageUnit.GiB.multiplier
+        }
+    }
+
+    /// The unit a detent or step is shown in: MB or MiB below 1 GB or GiB.
+    public static func unit(for bytes: UInt64, binary: Bool) -> ImageUnit {
+        binary ? (bytes < ImageUnit.GiB.multiplier ? .MiB : .GiB) : (bytes < ImageUnit.GB.multiplier ? .MB : .GB)
+    }
+
     /// The detent within `zone` points of a position, on a track `length`
     /// points long, nearest first.
     public static func detent(near position: Double, length: Double, zone: Double = 4,
-                              in range: ClosedRange<UInt64>) -> UInt64? {
+                              binary: Bool, in range: ClosedRange<UInt64>) -> UInt64? {
         guard length > 0 else { return nil }
-        return detents.filter(range.contains)
+        return detents(binary: binary).filter(range.contains)
             .map { ($0, abs(Self.position(of: $0) - position) * length) }
             .filter { $0.1 <= zone }
             .min { $0.1 < $1.1 }?.0
     }
 
-    /// The next detent or end of the range above or below a size.
-    public static func step(from bytes: UInt64, up: Bool, in range: ClosedRange<UInt64>) -> UInt64? {
-        let stops = ([range.lowerBound] + detents.filter(range.contains) + [range.upperBound])
+    /// The next detent or end of the range above or below a size. The ends
+    /// are rounded inside the range in the unit family, so a step to 128 MB
+    /// in MiB lands on 123 MiB rather than 122.0703125 MiB.
+    public static func step(from bytes: UInt64, up: Bool, binary: Bool, in range: ClosedRange<UInt64>) -> UInt64? {
+        let ends = [range.lowerBound, range.upperBound].map { rounded(Double($0), binary: binary, in: range).bytes }
+        let stops = [ends[0]] + detents(binary: binary).filter(range.contains) + [ends[1]]
         return up ? stops.first { $0 > bytes } : stops.last { $0 < bytes }
     }
 }
@@ -81,11 +102,11 @@ public enum BlankScale {
 /// What the app has measured about new images on a macOS build, so the
 /// blank can state a starting file length only where one was recorded.
 public enum ImageFootprint {
-    /// The file length of a new, unencrypted ASIF with one APFS volume, as
-    /// recorded on the reference build; nil anywhere else.
+    /// The file length of a new 50 GB ASIF with one APFS volume, plain or
+    /// encrypted, as recorded on the reference build; nil anywhere else.
     public static func recordedStartingLength(format: ImageFormat, filesystem: ImageFilesystem, encrypted: Bool,
                                               logicalBytes: UInt64, build: String) -> UInt64? {
-        guard format == .asif, filesystem == .apfs, !encrypted, build == "26A434" else { return nil }
-        return logicalBytes == 50_000_000_000 ? 16_777_216 : nil
+        guard format == .asif, filesystem == .apfs, build == "26A434", logicalBytes == 50_000_000_000 else { return nil }
+        return encrypted ? 16_793_600 : 16_777_216
     }
 }

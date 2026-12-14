@@ -611,16 +611,6 @@
         }
       }
     },
-    "Can grow to %@ as it fills.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Kann beim Befüllen auf %@ wachsen."
-          }
-        }
-      }
-    },
     "Cancel": {
       "localizations": {
         "de": {
@@ -3731,6 +3721,16 @@
         }
       }
     },
+    "Saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert"
+          }
+        }
+      }
+    },
     "Save…": {
       "localizations": {
         "de": {
@@ -4097,6 +4097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "System-Image"
+          }
+        }
+      }
+    },
+    "Takes about %@ once full.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegt etwa %@, sobald es voll ist."
           }
         }
       }

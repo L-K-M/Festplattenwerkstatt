@@ -24,9 +24,10 @@ struct DestinationVolume: Equatable, Sendable {
 }
 
 /// A bar for the destination volume: what is in use, then the most the new
-/// image can take as it fills. Both formats can grow to their full logical
-/// size, so the bar shows that for either; what does not fit hangs past
-/// the end, hatched, with the shortfall in words.
+/// image can take once full. On APFS a raw image's file is full length but
+/// sparse, and an ASIF's file grows, so either takes about its logical size
+/// only when full; what does not fit hangs past the end, hatched, with the
+/// shortfall in words.
 struct DestinationGauge: View {
     let destination: DestinationVolume
     /// The image's logical size: the most its file can grow to.
@@ -55,7 +56,7 @@ struct DestinationGauge: View {
                 .frame(height: 10)
                 .accessibilityHidden(true)
             if fits {
-                Text("Can grow to \(DisplayBytes.short(needs)) as it fills.")
+                Text("Takes about \(DisplayBytes.short(needs)) once full.")
                     .font(.callout).foregroundStyle(.secondary)
             } else {
                 Label("Needs up to \(DisplayBytes.short(needs)), \(DisplayBytes.short(destination.available)) available",

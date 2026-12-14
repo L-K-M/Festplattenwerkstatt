@@ -36,9 +36,12 @@ struct ImageEditor: View {
                                    format: draft.format, encrypted: encrypt, sealed: sealed,
                                    enabled: createQualified && !creating, binaryUnits: draft.unit == .MiB || draft.unit == .GiB,
                                    choose: chooseSize, step: { stepSize(up: $0) })
+                    // Four lines are kept for the caption whatever it says,
+                    // so the blank never shifts under the pointer mid-drag.
                     Text(blankCaption)
                         .font(.callout)
                         .foregroundStyle(.secondary)
+                        .lineLimit(4, reservesSpace: true)
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(width: ImageBlankView.size.width, alignment: .leading)
                 }
@@ -152,7 +155,7 @@ struct ImageEditor: View {
             }
             }
             if let destination {
-                DestinationGauge(destination: destination, needs: draft.alignedBytes,
+                DestinationGauge(destination: destination, needs: shownBytes.bytes - shownBytes.bytes % 512,
                                  guess: lastImageDirectory.isEmpty ? .home : .lastUsed)
             }
             HStack {
@@ -167,9 +170,12 @@ struct ImageEditor: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 780, idealWidth: 820, minHeight: 470)
+        .frame(minWidth: 780, idealWidth: 820, minHeight: 540)
         .background(WindowReference { window = $0 })
         .defaultFocus($field, .size)
+        // The window's first text field takes focus when it opens unless
+        // the size field claims it again.
+        .onAppear { restoreFocus(.size) }
         .task { jobs.start() }
         .task(id: lastImageDirectory) {
             let folder = lastImageDirectory.isEmpty ? FileManager.default.homeDirectoryForCurrentUser
@@ -206,18 +212,24 @@ struct ImageEditor: View {
         }
     }
 
-    /// The size the blank shows: what the field says while it parses, else
-    /// the last size taken.
+    /// The size in the field while its text parses, else nil.
+    private var typedBytes: (UInt64, ImageUnit)? {
+        guard let parsed = try? ImageDraft.parse(draft.sizeText, defaultUnit: draft.unit, locale: locale),
+              parsed.0 > 0 else { return nil }
+        return parsed
+    }
+
+    /// The size the blank, its caption, the seal and the gauge show: what
+    /// the field says while it parses, else the last size taken.
     private var shownBytes: (bytes: UInt64, label: String) {
-        let parsed = try? ImageDraft.parse(draft.sizeText, defaultUnit: draft.unit, locale: locale)
-        let (bytes, unit) = parsed.flatMap { $0.0 > 0 ? $0 : nil } ?? (draft.exactBytes, draft.unit)
+        let (bytes, unit) = typedBytes ?? (draft.exactBytes, draft.unit)
         return (bytes, "\(unit.display(bytes, locale: locale)) \(unit.rawValue)")
     }
 
     /// The saved image matches the blank as it stands.
     private var sealed: Bool {
         guard record?.phase == .completed, let submitted else { return false }
-        return submitted.requestedBytes == draft.exactBytes && submitted.format == draft.format
+        return submitted.requestedBytes == shownBytes.bytes && submitted.format == draft.format
             && submitted.encrypted == encrypt
     }
 
@@ -241,12 +253,15 @@ struct ImageEditor: View {
     }
 
     /// Moves the size to the next common size up or down. False when there
-    /// is none in that direction.
+    /// is none in that direction, or when the field holds text that does
+    /// not parse, which a step must not throw away.
     @discardableResult
     private func stepSize(up: Bool) -> Bool {
-        guard createQualified, !creating,
-              let next = BlankScale.step(from: shownBytes.bytes, up: up, in: BlankScale.range(for: draft.filesystem)) else { return false }
-        chooseSize(next, unit: next < 1_000_000_000 ? .MB : .GB)
+        let binary = draft.unit == .MiB || draft.unit == .GiB
+        guard createQualified, !creating, let typed = typedBytes,
+              let next = BlankScale.step(from: typed.0, up: up, binary: binary,
+                                         in: BlankScale.range(for: draft.filesystem)) else { return false }
+        chooseSize(next, unit: BlankScale.unit(for: next, binary: binary))
         return true
     }
 

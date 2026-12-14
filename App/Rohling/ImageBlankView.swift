@@ -34,7 +34,7 @@ struct ImageBlankView: View {
     var body: some View {
         let position = BlankScale.position(of: bytes)
         BlankDrawing(position: position, fill: format == .raw ? 1 : 0, lid: encrypted || sealed ? 1 : 0,
-                     seal: sealed ? 1 : 0, range: range, label: label, beyond: bytes > BlankScale.maximum,
+                     seal: sealed ? 1 : 0, range: range, detents: BlankScale.detents(binary: binaryUnits), label: label, beyond: bytes > BlankScale.maximum,
                      hatchedLid: encrypted, dragging: dragging, crossfade: reduceMotion, enabled: enabled,
                      dark: colorScheme == .dark, increasedContrast: contrast == .increased)
             .animation(dragging || reduceMotion ? nil : .smooth(duration: 0.3), value: position)
@@ -47,7 +47,7 @@ struct ImageBlankView: View {
             .pointerStyle(enabled ? .rowResize : nil)
             .accessibilityElement()
             .accessibilityLabel(Text("Image Size"))
-            .accessibilityValue(Text(label))
+            .accessibilityValue(Text(spokenValue))
             .accessibilityHint(Text("Steps between common sizes. The size field takes any size."))
             .accessibilityAdjustableAction { direction in
                 switch direction {
@@ -58,6 +58,15 @@ struct ImageBlankView: View {
             }
     }
 
+    /// The size, then what the drawing shows that the value alone would
+    /// not: the hatched lid and the seal.
+    private var spokenValue: String {
+        var parts = [label]
+        if encrypted { parts.append(String(localized: "Encrypted")) }
+        if sealed { parts.append(String(localized: "Saved")) }
+        return parts.joined(separator: ", ")
+    }
+
     private var drag: some Gesture {
         DragGesture(minimumDistance: 0)
             .onChanged { value in
@@ -65,13 +74,13 @@ struct ImageBlankView: View {
                 let raw = BlankGeometry.position(atY: value.location.y)
                 // Holding Option sizes freely, without the detents.
                 let free = NSEvent.modifierFlags.contains(.option)
-                let detent = free ? nil : BlankScale.detent(near: raw, length: BlankGeometry.travel, in: range)
+                let detent = free ? nil : BlankScale.detent(near: raw, length: BlankGeometry.travel, binary: binaryUnits, in: range)
                 if detent != snapped {
                     if detent != nil { WorkshopSounds.detent() }
                     snapped = detent
                 }
                 if let detent {
-                    choose(detent, detent < 1_000_000_000 ? .MB : .GB)
+                    choose(detent, BlankScale.unit(for: detent, binary: binaryUnits))
                 } else {
                     let size = BlankScale.rounded(BlankScale.bytes(at: raw), binary: binaryUnits, in: range)
                     choose(size.bytes, size.unit)
@@ -112,6 +121,7 @@ private struct BlankDrawing: View, @MainActor Animatable {
     var lid: Double
     var seal: Double
     let range: ClosedRange<UInt64>
+    let detents: [UInt64]
     let label: String
     let beyond: Bool
     let hatchedLid: Bool
@@ -165,7 +175,7 @@ private struct BlankDrawing: View, @MainActor Animatable {
                 }
             }
             context.stroke(minor, with: .color(faint.opacity(0.7)), lineWidth: 0.75)
-            for detent in BlankScale.detents where range.contains(detent) {
+            for detent in detents where range.contains(detent) {
                 let y = g.y(of: BlankScale.position(of: detent))
                 var notch = Path()
                 notch.move(to: CGPoint(x: g.scaleX + 1, y: y - 2.5))
