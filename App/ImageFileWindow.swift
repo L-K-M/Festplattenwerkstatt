@@ -242,6 +242,7 @@ struct ImageFileWindow: View {
             await jobs.refreshAttachments()
         }
         .task(id: browser.snapshot.readAt) { await jobs.refreshAttachments() }
+        .onChange(of: mapTargets, initial: true) { browser.details(mapTargets) }
         .onChange(of: record?.id) { previous, current in
             if previous != nil, current == nil, !submittingAttachment { job = nil }
         }
@@ -437,6 +438,16 @@ struct ImageFileWindow: View {
         inspection = .reading
         revision += 1
         Task { await jobs.refreshAttachments() }
+    }
+
+    /// The attached image's device and partitions not read in detail yet.
+    /// Operation previews draw the device from their offsets, which only
+    /// the detailed reading carries.
+    private var mapTargets: [AttachmentID] {
+        guard let image = current?.1, let device = browser.snapshot.nodes[image.disk],
+              device.id.registryEntry == image.registryID else { return [] }
+        let partitions = browser.snapshot.nodes.values.filter { $0.parent == device.disk && $0.kind == .partition }
+        return ([device] + partitions).filter { $0.detail.value == nil }.sorted { $0.disk < $1.disk }.map(\.id)
     }
 
     private var current: (UUID, ManagedImage)? {
