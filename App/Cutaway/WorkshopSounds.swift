@@ -1,7 +1,8 @@
 import AppKit
 
-/// Short sounds for the disk map, synthesised at first use so the app ships
-/// no audio files. They play only for clicks in the map itself, and follow
+/// Short sounds for the disk map and for saving a new disk image,
+/// synthesised at first use so the app ships no audio files. In the map
+/// they play only for clicks in the map itself. They all follow
 /// both the system setting for interface sound effects and the app's own
 /// setting. A click sounds once for what it did: a tick when it only moves
 /// the selection, a fold or unfold when it closes or opens a detail, and a
@@ -15,6 +16,8 @@ final class WorkshopSounds {
         case unfold
         /// A detail slides back and seats.
         case fold
+        /// A new disk image is saved: its lid presses home.
+        case seal
     }
 
     static let shared = WorkshopSounds()
@@ -85,6 +88,12 @@ final class WorkshopSounds {
             slide(&out, duration: 0.15, from: 700, to: 2_800, amplitude: 0.11)
             ping(&out, at: 0.138, frequency: 1_900, decay: 0.004, amplitude: 0.34)
             ping(&out, at: 0.152, frequency: 1_250, decay: 0.007, amplitude: 0.30)
+            return out
+        case .seal:
+            var out = [Float](repeating: 0, count: Int(rate * 0.16))
+            ping(&out, at: 0, frequency: 2_300, decay: 0.002, amplitude: 0.22)
+            ping(&out, at: 0.006, frequency: 160, decay: 0.03, amplitude: 0.42)
+            ping(&out, at: 0.008, frequency: 1_100, decay: 0.006, amplitude: 0.18)
             return out
         case .fold:
             var out = [Float](repeating: 0, count: Int(rate * 0.18))

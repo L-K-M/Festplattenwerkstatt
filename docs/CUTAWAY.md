@@ -71,3 +71,15 @@ Every physical drive wears its plate in the sidebar row, the window subtitle (�
 - **Labels.** File → Print Drive Labels (⌘P) prints a 3.5 × 1.25 inch sticker for each plated drive, two across at true size on Letter or A4: plate, name, capacity and the serial number's last four characters.
 
 Not built: Activity rows, operation previews and confirmation buttons do not show plates yet. Every job the app can run today targets a disk image, and images have no plate. The physical device commands that would use them are still unavailable, so the lookalike warning advises rather than gates.
+
+## Der Rohling, as built
+
+New Disk Image opens on the blank beside the form. Its height is the logical size on a log scale from 128 MB to 4 TB, marked at each decade, with a notch at every size the lip snaps to. The size field keeps focus and stays the primary control.
+
+- **Sizing.** Drag anywhere along the blank to move its lip. Within 4 pt of a detent (700 MB; 1, 8, 10, 25, 50, 100, 250 and 500 GB; 1 and 2 TB) it snaps there, with a Force Touch tick; Option-drag sizes freely, rounded to three significant figures (whole MiB, half GiB or whole GiB in binary units). ↑ and ↓ in the size field step between the same sizes and the ends of the range, and VoiceOver's adjust actions do the same. Typing a size moves the blank as soon as it parses. ExFAT and MS-DOS stop at 256 MB and 50 GB, with the slot above 50 GB hatched out. Sizes past 4 TB pin the lip to the top with an arrow.
+- **Glass and solid.** An ASIF is glass with a sliver at the bottom for the file it starts as. The caption gives that file's size only where it was measured: on 26A434 a new, unencrypted 50 GB APFS ASIF is a 16,777,216-byte file, which the app confirmed again while this was built. Elsewhere it says the file starts small. Switching to Raw fills the blank solid in 0.4 s, because a raw image's file is as long as the image from the start.
+- **Destination.** A bar shows the volume of the last used folder, or the home folder before anything has been saved, with what is in use and the most the new image can take. The Create preview draws the same bar for the folder chosen in the Save panel. Anything that does not fit hangs past the end in red hatching: “Needs up to 50 GB, 38 GB available”.
+- **Encryption and saving.** Turning on encryption slides a hatched lid onto the blank. When the image is saved, a lid closes with a sealed band and one click, following the sound settings. Inspect Image draws the file as measured: the outline is the logical size, the glass the file length and the solid part the space on disk, each keyed to its row.
+- **Reduce Motion.** The fill and the lid cross-fade instead of moving, and the size changes without animation.
+
+Two parts of the concept were dropped because they would have been untrue or impossible. The destination bar does not lurch when switching to Raw: APFS stores a raw image's unused blocks sparsely (a 256 MB raw copy here took 1,589,248 bytes), so both formats start small on disk and can grow to their full logical size. And the blank does not drop into Disk Images, because creating an image does not attach it.

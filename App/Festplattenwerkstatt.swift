@@ -71,9 +71,9 @@ struct UnitSettings: View {
                 Text("New disk images use this unit for their starting size.")
             }
             Section {
-                Toggle("Play sounds in the disk map", isOn: $mapSounds)
+                Toggle("Play workshop sounds", isOn: $mapSounds)
             } footer: {
-                Text("Sounds also follow the system setting for user interface sound effects.")
+                Text("Clicks in the disk map, and the seal on a newly saved disk image. Sounds also follow the system setting for user interface sound effects.")
             }
         }
         .formStyle(.grouped)

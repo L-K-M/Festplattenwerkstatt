@@ -22,6 +22,7 @@ struct ImageEditor: View {
     @State private var window: NSWindow?
     @State private var encrypt = false
     @State private var volumeNameEdited = false
+    @State private var destination: DestinationVolume?
     @AppStorage("fpw.lastImageDirectory") private var lastImageDirectory = ""
     @FocusState private var field: Field?
 
@@ -29,6 +30,18 @@ struct ImageEditor: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
+            HStack(alignment: .top, spacing: 20) {
+                VStack(alignment: .leading, spacing: 10) {
+                    ImageBlankView(bytes: shownBytes.bytes, label: shownBytes.label, range: BlankScale.range(for: draft.filesystem),
+                                   format: draft.format, encrypted: encrypt, sealed: sealed,
+                                   enabled: createQualified && !creating, binaryUnits: draft.unit == .MiB || draft.unit == .GiB,
+                                   choose: chooseSize, step: { stepSize(up: $0) })
+                    Text(blankCaption)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(width: ImageBlankView.size.width, alignment: .leading)
+                }
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
                     Form {
@@ -54,6 +67,9 @@ struct ImageEditor: View {
                                     .focused($field, equals: .size)
                                     .accessibilityIdentifier("image-size")
                                     .monospacedDigit()
+                                    // Up and down step between common sizes, as the blank's detents do.
+                                    .onKeyPress(.upArrow) { stepSize(up: true) ? .handled : .ignored }
+                                    .onKeyPress(.downArrow) { stepSize(up: false) ? .handled : .ignored }
                                 Picker("Unit", selection: Binding(get: { draft.unit }, set: { changeUnit($0) })) {
                                     ForEach(ImageUnit.allCases, id: \.self) { unit in
                                         Text(unit.rawValue).tag(unit)
@@ -130,13 +146,14 @@ struct ImageEditor: View {
                         Text("Choose Raw Image to use ExFAT or MS-DOS (FAT).")
                             .font(.callout).foregroundStyle(.secondary)
                     }
-                    if draft.format == .asif {
-                        Text("A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.")
-                            .foregroundStyle(.secondary)
-                    }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(4)
+            }
+            }
+            if let destination {
+                DestinationGauge(destination: destination, needs: draft.alignedBytes,
+                                 guess: lastImageDirectory.isEmpty ? .home : .lastUsed)
             }
             HStack {
                 if record?.phase == .completed, let submitted {
@@ -150,10 +167,18 @@ struct ImageEditor: View {
             }
         }
         .padding(24)
-        .frame(minWidth: 550, idealWidth: 610, minHeight: 325)
+        .frame(minWidth: 780, idealWidth: 820, minHeight: 470)
         .background(WindowReference { window = $0 })
         .defaultFocus($field, .size)
         .task { jobs.start() }
+        .task(id: lastImageDirectory) {
+            let folder = lastImageDirectory.isEmpty ? FileManager.default.homeDirectoryForCurrentUser
+                : URL(fileURLWithPath: lastImageDirectory, isDirectory: true)
+            destination = await Task.detached { DestinationVolume.read(folder) }.value
+        }
+        .onChange(of: sealed) { _, now in
+            if now { WorkshopSounds.shared.play(.seal) }
+        }
         .onChange(of: creating) { _, running in
             if !running { restoreFocus(.size) }
         }
@@ -179,6 +204,50 @@ struct ImageEditor: View {
                 }
             }
         }
+    }
+
+    /// The size the blank shows: what the field says while it parses, else
+    /// the last size taken.
+    private var shownBytes: (bytes: UInt64, label: String) {
+        let parsed = try? ImageDraft.parse(draft.sizeText, defaultUnit: draft.unit, locale: locale)
+        let (bytes, unit) = parsed.flatMap { $0.0 > 0 ? $0 : nil } ?? (draft.exactBytes, draft.unit)
+        return (bytes, "\(unit.display(bytes, locale: locale)) \(unit.rawValue)")
+    }
+
+    /// The saved image matches the blank as it stands.
+    private var sealed: Bool {
+        guard record?.phase == .completed, let submitted else { return false }
+        return submitted.requestedBytes == draft.exactBytes && submitted.format == draft.format
+            && submitted.encrypted == encrypt
+    }
+
+    private var blankCaption: String {
+        let size = DisplayBytes.short(shownBytes.bytes)
+        if draft.format == .raw {
+            return String(localized: "Raw: the file is \(size) long from the start.")
+        }
+        if let start = ImageFootprint.recordedStartingLength(format: draft.format, filesystem: draft.filesystem, encrypted: encrypt,
+                                                             logicalBytes: shownBytes.bytes, build: jobs.capabilities.build) {
+            return String(localized: "Room for \(size). On this macOS build the file starts at \(DisplayBytes.short(start)) and grows as the image fills.")
+        }
+        return String(localized: "Room for \(size). The file starts small and grows as the image fills.")
+    }
+
+    private func chooseSize(_ bytes: UInt64, unit: ImageUnit) {
+        do {
+            try draft.applySize(bytes: bytes, unit: unit, locale: locale)
+            issue = nil
+        } catch { showSizeIssue() }
+    }
+
+    /// Moves the size to the next common size up or down. False when there
+    /// is none in that direction.
+    @discardableResult
+    private func stepSize(up: Bool) -> Bool {
+        guard createQualified, !creating,
+              let next = BlankScale.step(from: shownBytes.bytes, up: up, in: BlankScale.range(for: draft.filesystem)) else { return false }
+        chooseSize(next, unit: next < 1_000_000_000 ? .MB : .GB)
+        return true
     }
 
     private var record: JobRecord? {
@@ -371,6 +440,7 @@ private struct CreateImagePreview: View {
     let cancel: () -> Void
     let create: (ImagePassphrase?) -> Void
     @State private var credentials = NewImagePassword()
+    @State private var destination: DestinationVolume?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 16) {
@@ -389,6 +459,9 @@ private struct CreateImagePreview: View {
                 }
             }
             .monospacedDigit()
+            if let destination {
+                DestinationGauge(destination: destination, needs: plan.logicalBytes)
+            }
             if plan.encrypted {
                 NewImagePasswordFields(credentials: $credentials)
             }
@@ -408,6 +481,10 @@ private struct CreateImagePreview: View {
         }
         .padding(24)
         .frame(width: 475)
+        .task {
+            let folder = plan.destination.deletingLastPathComponent()
+            destination = await Task.detached { DestinationVolume.read(folder) }.value
+        }
     }
 }
 
