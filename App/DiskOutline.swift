@@ -9,6 +9,10 @@ struct DiskOutline: NSViewRepresentable {
     let roots: [DiskCategory: [DiskNode]]
     let children: [DiskID: [DiskNode]]
     let visible: Set<DiskID>?
+    /// Plates for the physical drives, computed once per inventory.
+    let plates: [DiskID: PlateState]
+    /// A selected drive that was unplugged, shown until another is chosen.
+    let ghost: RemovedDrive?
     @Binding var expanded: Set<AttachmentID>
     @Binding var selection: AttachmentID?
     let openDisk: (AttachmentID) -> Void
@@ -48,6 +52,7 @@ struct DiskOutline: NSViewRepresentable {
     private enum Key: Hashable {
         case group(DiskCategory)
         case disk(AttachmentID)
+        case removed(AttachmentID)
     }
 
     private final class Item: NSObject {
@@ -56,6 +61,10 @@ struct DiskOutline: NSViewRepresentable {
         var id: AttachmentID? {
             guard case let .disk(id) = key else { return nil }
             return id
+        }
+        var isGroup: Bool {
+            if case .group = key { return true }
+            return false
         }
     }
 
@@ -68,6 +77,9 @@ struct DiskOutline: NSViewRepresentable {
         private var applying = false
         private var previousSelection: AttachmentID?
         private var previousExpansion: Set<AttachmentID> = []
+        /// Drives already shown, so a newly connected one can arrive with
+        /// a short animation. Nil until the first inventory is shown.
+        private var shownDrives: Set<AttachmentID>?
 
         init(_ parent: DiskOutline) { self.parent = parent }
 
@@ -87,7 +99,10 @@ struct DiskOutline: NSViewRepresentable {
                 }
             }
             for category in DiskCategory.allCases {
-                let roots = keys(next.roots[category, default: []])
+                var roots = keys(next.roots[category, default: []])
+                if let ghost = next.ghost, ghost.category == category, next.snapshot.node(ghost.id) == nil {
+                    roots.append(.removed(ghost.id))
+                }
                 if !roots.isEmpty {
                     order.append(.group(category))
                     branches[.group(category)] = roots
@@ -108,6 +123,16 @@ struct DiskOutline: NSViewRepresentable {
                 for key in groups {
                     if let item = items[key] { tree.expandItem(item) }
                 }
+                let drives = Set(order.flatMap { branches[$0, default: []] }.compactMap { key -> AttachmentID? in
+                    if case let .disk(id) = key { return id }
+                    return nil
+                })
+                if let shown = shownDrives, !next.snapshot.scanning {
+                    for id in drives.subtracting(shown) {
+                        if let item = items[.disk(id)] { arrive(tree.row(forItem: item), in: tree) }
+                    }
+                }
+                if !next.snapshot.scanning { shownDrives = drives }
             }
             // Only expand visible branches. Parents are always encountered
             // before children, even if a hot-plug delivered them out of order.
@@ -134,11 +159,13 @@ struct DiskOutline: NSViewRepresentable {
                         cell.configure(category, members: next.roots[category, default: []])
                     } else if let cell = rowView.view(atColumn: 0) as? DiskCell,
                        let id = (tree.item(atRow: row) as? Item)?.id, let node = next.snapshot.node(id) {
-                        cell.configure(node, in: next.snapshot)
+                        cell.configure(node, in: next.snapshot, plate: next.plates[node.disk]?.plate)
                     }
                 }
             }
-            let target = next.selection.flatMap { items[.disk($0)] }.map { tree.row(forItem: $0) } ?? -1
+            // A removed drive's row stands in for its selection.
+            let target = (next.selection.flatMap { items[.disk($0)] } ?? next.ghost.flatMap { items[.removed($0.id)] })
+                .map { tree.row(forItem: $0) } ?? -1
             // A filtered-out or disconnected target must never highlight a different row.
             tree.allowsEmptySelection = target < 0
             if target != tree.selectedRow {
@@ -148,6 +175,29 @@ struct DiskOutline: NSViewRepresentable {
                 }
             }
             if target >= 0 && (selectionChanged || clearedFilter) { tree.scrollRowToVisible(target) }
+        }
+
+        /// A newly connected drive's row slides into place over 0.3 s, or
+        /// fades in when Reduce Motion is on.
+        private func arrive(_ row: Int, in tree: Tree) {
+            guard row >= 0, let view = tree.rowView(atRow: row, makeIfNecessary: false) else { return }
+            let still = NSWorkspace.shared.accessibilityDisplayShouldReduceMotion
+            view.wantsLayer = true
+            view.alphaValue = 0
+            NSAnimationContext.runAnimationGroup { context in
+                context.duration = 0.3
+                context.timingFunction = CAMediaTimingFunction(name: .easeOut)
+                view.animator().alphaValue = 1
+            }
+            // A view's backing layer takes no implicit animations, so the
+            // slide is explicit. It leaves no transform behind.
+            guard !still, let layer = view.layer else { return }
+            let slide = CABasicAnimation(keyPath: "transform.translation.y")
+            slide.fromValue = layer.isGeometryFlipped ? -8 : 8
+            slide.toValue = 0
+            slide.duration = 0.3
+            slide.timingFunction = CAMediaTimingFunction(name: .easeOut)
+            layer.add(slide, forKey: "arrive")
         }
 
         private func rows(_ item: Any?) -> [Key] {
@@ -167,7 +217,7 @@ struct DiskOutline: NSViewRepresentable {
             !rows(item).isEmpty
         }
         func outlineView(_ outlineView: NSOutlineView, isGroupItem item: Any) -> Bool {
-            (item as? Item)?.id == nil
+            (item as? Item)?.isGroup == true
         }
         func outlineView(_ outlineView: NSOutlineView, shouldSelectItem item: Any) -> Bool {
             (item as? Item)?.id != nil
@@ -176,7 +226,7 @@ struct DiskOutline: NSViewRepresentable {
             (item as? Item)?.id != nil
         }
         func outlineView(_ outlineView: NSOutlineView, heightOfRowByItem item: Any) -> CGFloat {
-            (item as? Item)?.id == nil ? 24 : 39
+            (item as? Item)?.isGroup == true ? 24 : 39
         }
         func outlineView(_ outlineView: NSOutlineView, viewFor tableColumn: NSTableColumn?, item: Any) -> NSView? {
             guard let item = item as? Item else { return nil }
@@ -188,7 +238,12 @@ struct DiskOutline: NSViewRepresentable {
             case .disk(let id):
                 guard let node = parent.snapshot.node(id) else { return nil }
                 let cell = outlineView.makeView(withIdentifier: DiskCell.key, owner: nil) as? DiskCell ?? DiskCell()
-                cell.configure(node, in: parent.snapshot)
+                cell.configure(node, in: parent.snapshot, plate: parent.plates[node.disk]?.plate)
+                return cell
+            case .removed:
+                guard let ghost = parent.ghost else { return nil }
+                let cell = outlineView.makeView(withIdentifier: DiskCell.key, owner: nil) as? DiskCell ?? DiskCell()
+                cell.configure(removed: ghost)
                 return cell
             }
         }
@@ -258,6 +313,8 @@ private final class DiskCell: NSTableCellView {
     private let icon = NSImageView()
     private let name = NSTextField(labelWithString: "")
     private let detail = NSTextField(labelWithString: "")
+    private let plate = NSHostingView<AnyView>(rootView: AnyView(EmptyView()))
+    private var removed = false
 
     init() {
         super.init(frame: .zero)
@@ -274,7 +331,9 @@ private final class DiskCell: NSTableCellView {
         labels.orientation = .vertical
         labels.alignment = .leading
         labels.spacing = 1
-        for view in [icon, labels] {
+        plate.setContentHuggingPriority(.required, for: .horizontal)
+        plate.setContentCompressionResistancePriority(.required, for: .horizontal)
+        for view in [icon, labels, plate] {
             addSubview(view)
             view.translatesAutoresizingMaskIntoConstraints = false
         }
@@ -283,8 +342,10 @@ private final class DiskCell: NSTableCellView {
             icon.widthAnchor.constraint(equalToConstant: 20),
             icon.centerYAnchor.constraint(equalTo: centerYAnchor),
             labels.leadingAnchor.constraint(equalTo: icon.trailingAnchor, constant: 6),
-            labels.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
-            labels.centerYAnchor.constraint(equalTo: centerYAnchor)
+            labels.trailingAnchor.constraint(lessThanOrEqualTo: plate.leadingAnchor, constant: -6),
+            labels.centerYAnchor.constraint(equalTo: centerYAnchor),
+            plate.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -4),
+            plate.centerYAnchor.constraint(equalTo: centerYAnchor)
         ])
         updateColors()
     }
@@ -296,12 +357,35 @@ private final class DiskCell: NSTableCellView {
     }
     private func updateColors() {
         let selected = backgroundStyle == .emphasized
-        icon.contentTintColor = selected ? .alternateSelectedControlTextColor : .controlAccentColor
-        name.textColor = selected ? .alternateSelectedControlTextColor : .labelColor
+        icon.contentTintColor = selected ? .alternateSelectedControlTextColor : (removed ? .tertiaryLabelColor : .controlAccentColor)
+        name.textColor = selected ? .alternateSelectedControlTextColor : (removed ? .secondaryLabelColor : .labelColor)
         detail.textColor = selected ? .alternateSelectedControlTextColor : .secondaryLabelColor
     }
 
-    func configure(_ node: DiskNode, in snapshot: InventorySnapshot) {
+    private func show(_ value: DevicePlate?, dimmed: Bool = false) {
+        plate.rootView = value.map { AnyView(PlateView(plate: $0, dimmed: dimmed)) } ?? AnyView(EmptyView())
+        plate.isHidden = value == nil
+    }
+
+    /// A drive that was unplugged while selected.
+    func configure(removed ghost: RemovedDrive) {
+        removed = true
+        let caption = String(localized: "Removed at \(ghost.removedAt.formatted(date: .omitted, time: .shortened))")
+        name.stringValue = ghost.name
+        detail.stringValue = caption
+        detail.isHidden = false
+        icon.image = NSImage(systemSymbolName: "externaldrive.badge.xmark", accessibilityDescription: nil)
+        show(ghost.plate, dimmed: true)
+        toolTip = [ghost.name, caption].joined(separator: "\n")
+        setAccessibilityIdentifier("removed-" + ghost.id.disk.rawValue)
+        setAccessibilityLabel(ghost.name)
+        setAccessibilityValue([caption, ghost.plate.map { String(localized: "Plate \($0.spoken)") }].compactMap { $0 }.joined(separator: ", "))
+        updateColors()
+    }
+
+    func configure(_ node: DiskNode, in snapshot: InventorySnapshot, plate value: DevicePlate? = nil) {
+        removed = false
+        show(value)
         let title = snapshot.displayName(for: node)
         let caption = snapshot.subtitle(for: node)
         name.stringValue = title
@@ -311,7 +395,9 @@ private final class DiskCell: NSTableCellView {
         toolTip = [title, caption].compactMap { $0 }.joined(separator: "\n")
         setAccessibilityIdentifier(node.disk.rawValue)
         setAccessibilityLabel(title)
-        setAccessibilityValue([node.kind.displayName, caption].compactMap { $0 }.joined(separator: ", "))
+        setAccessibilityValue([node.kind.displayName, caption, value.map { String(localized: "Plate \($0.spoken)") }]
+            .compactMap { $0 }.joined(separator: ", "))
+        updateColors()
     }
 }
 
@@ -367,4 +453,14 @@ private final class GroupCell: NSTableCellView {
         }
         return total
     }
+}
+
+/// A drive that disappeared while it was the selection, kept in the sidebar
+/// with its plate until something else is selected.
+struct RemovedDrive: Equatable {
+    let id: AttachmentID
+    let name: String
+    let plate: DevicePlate?
+    let category: DiskCategory
+    let removedAt: Date
 }

@@ -4,6 +4,7 @@ import SwiftUI
 struct DiskActions: View {
     let node: DiskNode?
     let browser: BrowserStore
+    let plates: [DiskID: PlateState]
     let managed: Bool
     let rename: ImageCommand?
     @State private var show = false
@@ -18,7 +19,18 @@ struct DiskActions: View {
                             Button("Back") { readOptions = false }
                             StorageLimitsView(node: node, browser: browser)
                         } else if let node {
-                            Text(browser.snapshot.displayName(for: node)).font(.headline)
+                            let snapshot = browser.snapshot
+                            let drive = snapshot.ancestors(of: node).first
+                            HStack(spacing: 8) {
+                                Text(snapshot.displayName(for: node)).font(.headline)
+                                if let plate = drive.flatMap({ plates[$0.disk]?.plate }) { PlateView(plate: plate) }
+                            }
+                            if let drive, let twin = snapshot.lookalikes(of: drive).first(where: { !snapshot.distinguishes(drive, from: $0) }) {
+                                Label("\(snapshot.nameAndIdentifier(for: twin)) looks the same and nothing verified tells them apart. Unplug one of them before changing either.",
+                                      systemImage: "exclamationmark.triangle")
+                                    .font(.callout)
+                                    .fixedSize(horizontal: false, vertical: true)
+                            }
                             if let rename {
                                 Button("Rename APFS Volume…") { show = false; rename.perform() }
                             }

@@ -86,6 +86,8 @@ struct DiskWindowCommands {
     /// Nil while the window has no filter field to focus.
     let find: (@MainActor () -> Void)?
     let target: AttachmentID?
+    /// Nil while no connected drive has a plate.
+    let printLabels: (@MainActor () -> Void)?
 }
 
 /// Opens a disk window on a target. Each request is distinct, so asking for
@@ -132,6 +134,11 @@ struct StorageCommands: Commands {
             Button("Open Image…") {
                 openImage { openWindow(value: $0) }
             }.keyboardShortcut("o")
+        }
+        CommandGroup(replacing: .printItem) {
+            Button("Print Drive Labels…") { diskWindow?.printLabels?() }
+                .keyboardShortcut("p")
+                .disabled(diskWindow?.printLabels == nil)
         }
         CommandMenu("Disk") {
             Button("Open in New Window") {

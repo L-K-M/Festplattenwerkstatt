@@ -121,6 +121,7 @@ public actor Inventory {
                                                      registryEntry: registry))
             }
             apply(event, to: &node)
+            readIdentity(of: &node)
             snapshot.nodes[event.disk] = node
             if details[node.id] != nil { invalidatedDetails.insert(node.id) }
             if requestedDetails.contains(node.id) {
@@ -252,6 +253,8 @@ public actor Inventory {
                 if let name = old.detail.value?.name, node.name == node.disk.rawValue { node.name = name }
             }
             if let name = events[id]?.name, !name.isEmpty { node.name = name }
+            if let old = snapshot.nodes[id], old.id == node.id { node.identity = old.identity }
+            readIdentity(of: &node)
             if let groups { node.volumeGroup = groups[id] }
             else { node.volumeGroup = snapshot.nodes[id]?.volumeGroup }
             next[id] = node
@@ -264,6 +267,13 @@ public actor Inventory {
             if !snapshot.incomplete { snapshot.readAt = Date() }
         }
         publish()
+    }
+
+    /// Reads a whole device's identity once per attachment, so its plate is
+    /// there as soon as its row is.
+    private func readIdentity(of node: inout DiskNode) {
+        guard node.kind == .device, node.parent == nil, node.identity == .unread, node.id.registryEntry != nil else { return }
+        node.identity = MediaRegistry.identity(for: node.id)
     }
 
     private func copy(_ node: DiskNode, with id: AttachmentID) -> DiskNode {

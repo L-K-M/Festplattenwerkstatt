@@ -14,6 +14,10 @@ struct DiskWindow: View {
     @State private var search = ""
     @State private var selectionBeforeFilter: AttachmentID?
     @State private var renameTarget: DiskNode?
+    /// The selection's drive while it was connected, to show it after it is
+    /// unplugged.
+    @State private var lastDrive: RemovedDrive?
+    @State private var removedDrive: RemovedDrive?
     /// The disk map's moving parts outlive the inspector, which is rebuilt
     /// for every selection.
     @State private var cutaway = CutawayMotion()
@@ -163,7 +167,7 @@ struct DiskWindow: View {
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
                 DiskOutline(snapshot: snapshot, roots: classified, children: branches,
-                            visible: filter, expanded: expansion, selection: $selection) {
+                            visible: filter, plates: plates, ghost: removedDrive, expanded: expansion, selection: $selection) {
                     openWindow(value: DiskWindowRequest(target: $0))
                 }
             }
@@ -185,7 +189,7 @@ struct DiskWindow: View {
         } detail: {
             Group {
                 if let selected {
-                    DiskInspector(node: selected, snapshot: snapshot,
+                    DiskInspector(node: selected, snapshot: snapshot, plates: plates,
                                   originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
                                   select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) },
@@ -209,8 +213,17 @@ struct DiskWindow: View {
                     // finishes is still waiting, not disconnected.
                     ProgressView("Reading disks…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else if selection != nil {
-                    ContentUnavailableView("Disk Disconnected", systemImage: "externaldrive.badge.xmark",
-                                           description: Text(disconnectedName ?? ""))
+                    ContentUnavailableView {
+                        Label("Disk Disconnected", systemImage: "externaldrive.badge.xmark")
+                    } description: {
+                        VStack(spacing: 8) {
+                            Text(disconnectedName ?? "")
+                            if let removedDrive {
+                                if let plate = removedDrive.plate { PlateView(plate: plate, height: 20) }
+                                Text("Removed at \(removedDrive.removedAt.formatted(date: .omitted, time: .shortened))")
+                            }
+                        }
+                    }
                 } else {
                     ContentUnavailableView {
                         Label(snapshot.incomplete ? "Inventory Incomplete" : "No Disks", systemImage: "externaldrive")
@@ -228,7 +241,7 @@ struct DiskWindow: View {
                 }
             }
             .navigationTitle(selected.map(snapshot.displayName) ?? disconnectedName ?? String(localized: "Disks"))
-            .navigationSubtitle(selection?.disk.rawValue ?? "")
+            .navigationSubtitle(subtitle)
         }
         .dropDestination(for: URL.self) { urls, _ in
             let supported = urls.filter { $0.isFileURL && ImageFormat.singleFile(at: $0) != nil }
@@ -243,7 +256,7 @@ struct DiskWindow: View {
         .frame(minWidth: 650, minHeight: 420)
         .toolbar {
             ToolbarItemGroup {
-                DiskActions(node: selected, browser: browser, managed: managedSelection != nil, rename: renameCommand)
+                DiskActions(node: selected, browser: browser, plates: plates, managed: managedSelection != nil, rename: renameCommand)
                     .help("Show disk actions and their requirements")
                 if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
                 Menu("Add", systemImage: "plus") {
@@ -274,7 +287,8 @@ struct DiskWindow: View {
         .sheet(item: $renameTarget) { node in ImageRenameSheet(node: node, jobs: jobs, snapshot: snapshot) }
         .focusedSceneValue(\.renameVolume, renameCommand)
         .focusedSceneValue(\.diskWindow, DiskWindowCommands(
-            refresh: refresh, find: snapshot.roots.isEmpty && search.isEmpty ? nil : find, target: selected?.id
+            refresh: refresh, find: snapshot.roots.isEmpty && search.isEmpty ? nil : find, target: selected?.id,
+            printLabels: plates.values.contains { $0.plate != nil } ? printLabels : nil
         ))
         .task { jobs.start() }
         .task(id: snapshot.readAt) { await jobs.refreshAttachments() }
@@ -300,12 +314,43 @@ struct DiskWindow: View {
                 }
             }
             if let selected { lastKnown = (selected.id, snapshot.displayName(for: selected)) }
+            rememberDrive()
         }
         .onChange(of: selection, initial: true) {
+            // Choosing anything else lets a removed drive's row go.
+            if removedDrive != nil, selected != nil || selection == nil { removedDrive = nil }
+            rememberDrive()
             guard let selected else { return }
             lastKnown = (selected.id, snapshot.displayName(for: selected))
             if query.isEmpty { revealAncestors(of: selected) }
         }
+    }
+
+    /// Plates for every physical drive, assigned together so colliding
+    /// codes can grow.
+    private var plates: [DiskID: PlateState] { snapshot.plates() }
+
+    private var subtitle: String {
+        let plate = (selected.flatMap { snapshot.ancestors(of: $0).first }).flatMap { plates[$0.disk]?.plate }
+            ?? (selected == nil ? removedDrive?.plate : nil)
+        return [selection?.disk.rawValue, plate?.code].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Keeps the selection's drive in mind while it is connected, and
+    /// leaves its row in the sidebar once it is unplugged.
+    private func rememberDrive() {
+        if let selected, let root = snapshot.ancestors(of: selected).first, root.kind == .device {
+            lastDrive = RemovedDrive(id: root.id, name: snapshot.displayName(for: root), plate: plates[root.disk]?.plate,
+                                     category: category(for: root), removedAt: Date())
+        } else if selected == nil, selection != nil, !snapshot.scanning, removedDrive == nil,
+                  let drive = lastDrive, snapshot.node(drive.id) == nil {
+            removedDrive = RemovedDrive(id: drive.id, name: drive.name, plate: drive.plate,
+                                        category: drive.category, removedAt: Date())
+        }
+    }
+
+    private func printLabels() {
+        DriveLabelPrinter.print(snapshot.driveLabels(), window: NSApp.keyWindow)
     }
 
     private func revealAncestors(of node: DiskNode) {

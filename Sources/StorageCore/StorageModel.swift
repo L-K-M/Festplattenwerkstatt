@@ -83,6 +83,9 @@ public struct DiskNode: Identifiable, Sendable {
     public var reserve: UInt64?
     public var locked: Bool?
     var ordinaryUnencryptedAPFS = false
+    /// A whole device's model and serial number, read from the I/O
+    /// Registry when it appears.
+    public var identity: DeviceIdentity.Reading = .unread
     public var detail: Fact<DiskDetail> = .pending
     public internal(set) var mountRevision: UInt64 = 0
 
@@ -115,6 +118,7 @@ public struct DiskNode: Identifiable, Sendable {
         if result.container == nil { result.container = container }
         if result.volumeGroup == nil { result.volumeGroup = volumeGroup }
         if result.detail.value == nil { result.detail = detail }
+        if result.identity == .unread { result.identity = identity }
         if result.name == result.disk.rawValue, name != result.disk.rawValue { result.name = name }
         return result
     }
