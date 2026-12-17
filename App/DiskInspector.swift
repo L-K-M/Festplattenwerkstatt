@@ -4,6 +4,7 @@ import SwiftUI
 struct DiskInspector: View {
     let node: DiskNode
     let snapshot: InventorySnapshot
+    let plates: [DiskID: PlateState]
     let originalImage: URL?
     let select: (AttachmentID) -> Void
     let loadSnapshots: () async throws -> [VolumeSnapshot]
@@ -102,6 +103,9 @@ struct DiskInspector: View {
                 }
                 if let capacity = snapshot.sharedCapacity(for: node) { container(capacity) }
                 else if node.kind == .container { volumeList }
+                if node.kind == .device, snapshot.physicalDevices.contains(where: { $0.id == node.id }) {
+                    IdentitySection(node: node, snapshot: snapshot, plates: plates, select: select)
+                }
                 partitionMap
                 if node.kind == .volume && node.container != nil { snapshotSection }
             }
@@ -176,9 +180,12 @@ struct DiskInspector: View {
                     .font(.title.weight(.semibold))
                     .accessibilityAddTraits(.isHeader)
                     .textSelection(.enabled)
-                Text(summary)
-                    .font(.subheadline)
-                    .foregroundStyle(.secondary)
+                HStack(spacing: 8) {
+                    if let plate = drivePlate { PlateView(plate: plate) }
+                    Text(summary)
+                        .font(.subheadline)
+                        .foregroundStyle(.secondary)
+                }
             }
             Spacer(minLength: 12)
             if let size = headlineSize {
@@ -189,6 +196,11 @@ struct DiskInspector: View {
                     .accessibilityValue(DisplayBytes.readable(size))
             }
         }
+    }
+
+    /// The plate of the physical drive holding this object.
+    private var drivePlate: DevicePlate? {
+        snapshot.ancestors(of: node).first.flatMap { plates[$0.disk]?.plate }
     }
 
     /// What the object is, in words: its kind, then the one fact that sets it

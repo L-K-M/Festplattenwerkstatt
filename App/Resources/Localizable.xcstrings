@@ -51,6 +51,16 @@
         }
       }
     },
+    "%@ looks the same and nothing verified tells them apart. Unplug one of them before changing either.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ sieht gleich aus, und nichts Geprüftes unterscheidet die beiden. Trenne eines der Laufwerke, bevor du eines davon änderst."
+          }
+        }
+      }
+    },
     "%@ of %@ used": {
       "localizations": {
         "de": {
@@ -247,6 +257,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Ein eingebundener Schnappschuss teilt den Speicher seines Volumes und wird dort mitgezählt."
+          }
+        }
+      }
+    },
+    "A plate is a reminder, not proof. Before changing a drive, check the serial number and volumes in the preview.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein Kennzeichen ist eine Gedächtnisstütze, kein Beweis. Prüfe vor jeder Änderung die Seriennummer und die Volumes in der Vorschau."
           }
         }
       }
@@ -567,6 +587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Hinter der letzten Partition: %@"
+          }
+        }
+      }
+    },
+    "Both %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Beide %@"
           }
         }
       }
@@ -1391,6 +1421,26 @@
         }
       }
     },
+    "Drive Labels": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksetiketten"
+          }
+        }
+      }
+    },
+    "Drive serial number ending in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seriennummer des Laufwerks, endet auf %@"
+          }
+        }
+      }
+    },
     "Drives shown: %lld of %lld": {
       "localizations": {
         "de": {
@@ -1901,6 +1951,16 @@
         }
       }
     },
+    "From": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Herkunft"
+          }
+        }
+      }
+    },
     "GUID Partition Table": {
       "localizations": {
         "de": {
@@ -1937,6 +1997,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Kopie wird vergrößert"
+          }
+        }
+      }
+    },
+    "Identity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Identität"
           }
         }
       }
@@ -2631,12 +2701,72 @@
         }
       }
     },
+    "No plate: %@ reports the same model and serial number. Unplug one of them before changing either.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Kennzeichen: Für %@ werden dasselbe Modell und dieselbe Seriennummer gemeldet. Trenne eines der Laufwerke, bevor du eines davon änderst."
+          }
+        }
+      }
+    },
+    "No plate: this drive reports a placeholder serial number that other drives can share. Use its USB port and partitions to identify it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Kennzeichen: Dieses Laufwerk meldet eine Platzhalter-Seriennummer, die auch andere Laufwerke haben können. Erkenne es an seinem USB-Anschluss und seinen Partitionen."
+          }
+        }
+      }
+    },
+    "No plate: this drive reports no serial number, so nothing permanent tells it apart. Use its USB port and partitions to identify it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Kennzeichen: Dieses Laufwerk meldet keine Seriennummer, also unterscheidet es nichts Dauerhaftes. Erkenne es an seinem USB-Anschluss und seinen Partitionen."
+          }
+        }
+      }
+    },
     "None": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not assigned": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht vergeben"
+          }
+        }
+      }
+    },
+    "Not reported": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht gemeldet"
+          }
+        }
+      }
+    },
+    "Nothing verified tells these drives apart. Unplug one of them before changing either.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nichts Geprüftes unterscheidet diese Laufwerke. Trenne eines davon, bevor du eines der beiden änderst."
           }
         }
       }
@@ -2811,6 +2941,16 @@
         }
       }
     },
+    "Partition Map UUID": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "UUID der Partitionstabelle"
+          }
+        }
+      }
+    },
     "Partition layout unavailable. Refresh to check the offsets and lengths.": {
       "localizations": {
         "de": {
@@ -2881,6 +3021,26 @@
         }
       }
     },
+    "Plate": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kennzeichen"
+          }
+        }
+      }
+    },
+    "Plate %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kennzeichen %@"
+          }
+        }
+      }
+    },
     "Play sounds in the disk map": {
       "localizations": {
         "de": {
@@ -2917,6 +3077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Vorschau eines geschwärzten Berichts aller Vorgänge anzeigen und speichern."
+          }
+        }
+      }
+    },
+    "Print Drive Labels…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Laufwerksetiketten drucken …"
           }
         }
       }
@@ -3101,6 +3271,16 @@
         }
       }
     },
+    "Reading…": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Wird gelesen …"
+          }
+        }
+      }
+    },
     "Recheck jobs whose outcome could not be observed.": {
       "localizations": {
         "de": {
@@ -3197,6 +3377,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgeschlossene Aufträge aus dem Aktivitätsprotokoll entfernen."
+          }
+        }
+      }
+    },
+    "Removed at %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entfernt um %@"
           }
         }
       }
@@ -3401,6 +3591,16 @@
         }
       }
     },
+    "Same model and capacity as": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gleiches Modell und gleiche Kapazität wie"
+          }
+        }
+      }
+    },
     "Save Diagnostics…": {
       "localizations": {
         "de": {
@@ -3461,6 +3661,16 @@
         }
       }
     },
+    "Select the other drive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das andere Laufwerk auswählen"
+          }
+        }
+      }
+    },
     "Select the paired APFS volume": {
       "localizations": {
         "de": {
@@ -3477,6 +3687,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dieses Volume auswählen"
+          }
+        }
+      }
+    },
+    "Serial Number": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Seriennummer"
           }
         }
       }
@@ -4071,6 +4291,16 @@
         }
       }
     },
+    "The serial numbers or USB ports tell these drives apart. A USB location changes when a drive is moved.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Die Seriennummern oder USB-Anschlüsse unterscheiden diese Laufwerke. Der USB-Anschluss ändert sich, wenn ein Laufwerk umgesteckt wird."
+          }
+        }
+      }
+    },
     "The tool exceeded its expected duration.": {
       "localizations": {
         "de": {
@@ -4131,6 +4361,16 @@
         }
       }
     },
+    "This Drive": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Laufwerk"
+          }
+        }
+      }
+    },
     "This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.": {
       "localizations": {
         "de": {
@@ -4147,6 +4387,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die Kapazität dieses Geräts liegt ausserhalb des gemeldeten Bereichs."
+          }
+        }
+      }
+    },
+    "This drive %@, %@ %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Dieses Laufwerk %1$@, %2$@ %3$@"
           }
         }
       }
@@ -4227,6 +4477,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "USB-Hersteller und -Produkt"
+          }
+        }
+      }
+    },
+    "USB serial number ending in %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "USB-Seriennummer, endet auf %@"
           }
         }
       }
