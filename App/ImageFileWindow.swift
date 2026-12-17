@@ -262,28 +262,32 @@ struct ImageFileWindow: View {
                 Text(url.path).foregroundStyle(.secondary).textSelection(.enabled)
                 switch inspection {
                 case let .observed(observation):
+                    if let logical = observation.metadata.logicalBytes, logical > 0 {
+                        ImageFillBar(logical: logical, fileLength: observation.fileLength, allocated: observation.allocatedBytes)
+                            .frame(maxWidth: 420)
+                    }
                     Grid(alignment: .leading, horizontalSpacing: 20, verticalSpacing: 8) {
                         GridRow {
-                            Text("Image Format")
+                            Label { Text("Image Format") } icon: { ImageFillBar.swatchSpace }
                             Text(observation.metadata.format ?? String(localized: "Unavailable"))
                         }
                         if let basic = observation.metadata.basicFilesystem {
-                            GridRow { Text("File System"); Text(basic.rawValue) }
+                            GridRow { Label { Text("File System") } icon: { ImageFillBar.swatchSpace }; Text(basic.rawValue) }
                         }
                         GridRow {
-                            Text("Logical Size")
+                            Label { Text("Logical Size") } icon: { ImageFillBar.swatch(.logical) }
                             Text(observation.metadata.logicalBytes.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                         }
                         GridRow {
-                            Text("File Length")
+                            Label { Text("File Length") } icon: { ImageFillBar.swatch(.file) }
                             Text(DisplayBytes.exact(observation.fileLength))
                         }
                         GridRow {
-                            Text("Space on Disk")
+                            Label { Text("Space on Disk") } icon: { ImageFillBar.swatch(.disk) }
                             Text(observation.allocatedBytes.map(DisplayBytes.exact) ?? String(localized: "Unavailable"))
                         }
                         GridRow {
-                            Text("Encryption")
+                            Label { Text("Encryption") } icon: { ImageFillBar.swatchSpace }
                             if let encrypted = observation.metadata.encrypted {
                                 Text(encrypted ? "Encrypted" : "Unencrypted")
                             } else {

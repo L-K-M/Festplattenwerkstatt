@@ -21,6 +21,16 @@
         }
       }
     },
+    "%@ available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "%@ verfügbar"
+          }
+        }
+      }
+    },
     "%@ bytes": {
       "localizations": {
         "de": {
@@ -277,16 +287,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Die separate RAW-Kopie kann die gesamte logische Größe beanspruchen. Das ursprüngliche Image bleibt erhalten."
-          }
-        }
-      }
-    },
-    "A sparse image uses more disk space as it fills. Keep free space on the disk that holds the image.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Ein Sparse-Image wächst mit seinem Inhalt. Stelle sicher, dass auf dem Laufwerk mit dem Image genügend freier Speicher vorhanden ist."
           }
         }
       }
@@ -877,6 +877,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Abgeschlossene Aufträge aus der gesamten Aktivität löschen?"
+          }
+        }
+      }
+    },
+    "Clicks in the disk map, and the seal on a newly saved disk image. Sounds also follow the system setting for user interface sound effects.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Klicks in der Datenträgerkarte und das Versiegeln eines neu gesicherten Festplattenimages. Töne folgen zusätzlich der Systemeinstellung für Toneffekte der Benutzeroberfläche."
           }
         }
       }
@@ -2001,6 +2011,26 @@
         }
       }
     },
+    "Home folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benutzerordner"
+          }
+        }
+      }
+    },
+    "Home folder, on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Benutzerordner, auf %@"
+          }
+        }
+      }
+    },
     "Identity": {
       "localizations": {
         "de": {
@@ -2047,6 +2077,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image-Passwort"
+          }
+        }
+      }
+    },
+    "Image Size": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Imagegröße"
           }
         }
       }
@@ -2287,6 +2327,26 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zuletzt um %@ aus dem APFS-Container gelesen. Zum erneuten Prüfen aktualisieren."
+          }
+        }
+      }
+    },
+    "Last used folder": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendeter Ordner"
+          }
+        }
+      }
+    },
+    "Last used folder, on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zuletzt verwendeter Ordner, auf %@"
           }
         }
       }
@@ -2567,6 +2627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Qualifizierung erforderlich"
+          }
+        }
+      }
+    },
+    "Needs up to %@, %@ available": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Braucht bis zu %1$@, %2$@ verfügbar"
           }
         }
       }
@@ -3041,12 +3111,12 @@
         }
       }
     },
-    "Play sounds in the disk map": {
+    "Play workshop sounds": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Töne in der Datenträgerkarte abspielen"
+            "value": "Werkstatt-Töne abspielen"
           }
         }
       }
@@ -3167,6 +3237,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Rohimage"
+          }
+        }
+      }
+    },
+    "Raw: the file is %@ long from the start.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Roh: Die Datei ist von Anfang an %@ lang."
           }
         }
       }
@@ -3581,6 +3661,26 @@
         }
       }
     },
+    "Room for %@. On this macOS build the file starts at %@ and grows as the image fills.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz für %1$@. Auf diesem macOS-Build beginnt die Datei bei %2$@ und wächst, während sich das Image füllt."
+          }
+        }
+      }
+    },
+    "Room for %@. The file starts small and grows as the image fills.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Platz für %@. Die Datei beginnt klein und wächst, während sich das Image füllt."
+          }
+        }
+      }
+    },
     "SMART Status": {
       "localizations": {
         "de": {
@@ -3617,6 +3717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Festplattenimage sichern"
+          }
+        }
+      }
+    },
+    "Saved": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Gesichert"
           }
         }
       }
@@ -3881,16 +3991,6 @@
         }
       }
     },
-    "Sounds also follow the system setting for user interface sound effects.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Töne folgen zusätzlich der Systemeinstellung für Toneffekte der Benutzeroberfläche."
-          }
-        }
-      }
-    },
     "Source": {
       "localizations": {
         "de": {
@@ -3941,6 +4041,16 @@
         }
       }
     },
+    "Steps between common sizes. The size field takes any size.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Springt zwischen gängigen Größen. Im Größenfeld kannst du jede Größe eingeben."
+          }
+        }
+      }
+    },
     "Storage operations are limited to the combinations listed in the qualification report.": {
       "localizations": {
         "de": {
@@ -3987,6 +4097,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "System-Image"
+          }
+        }
+      }
+    },
+    "Takes about %@ once full.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Belegt etwa %@, sobald das Image voll ist."
           }
         }
       }
@@ -5017,6 +5137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Standardkonto"
+          }
+        }
+      }
+    },
+    "“%@” on %@": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "„%1$@“ auf %2$@"
           }
         }
       }

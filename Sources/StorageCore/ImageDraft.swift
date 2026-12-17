@@ -137,6 +137,18 @@ public struct ImageDraft: Sendable {
         committedUnit = unit
     }
 
+    /// Selects an exact byte count shown in `unit`, as dragging the image
+    /// blank does. Like `applySize(wholeUnits:unit:locale:)`, this takes
+    /// effect even when the digits match the previous text.
+    public mutating func applySize(bytes: UInt64, unit: ImageUnit, locale: Locale) throws {
+        guard bytes > 0 else { throw DraftError.sizeOutOfRange }
+        exactBytes = bytes
+        self.unit = unit
+        sizeText = unit.display(bytes, locale: locale)
+        committedText = sizeText
+        committedUnit = unit
+    }
+
     public var alignedBytes: UInt64 { exactBytes - exactBytes % 512 }
 
     public var validFilename: Bool {
