@@ -1,0 +1,82 @@
+name: Release packages
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.6.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Require a release tag on main before staging packages
+        if: github.ref_type == 'tag'
+        run: |
+          set -euo pipefail
+          [[ "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+(\.[0-9]+)?$ ]]
+          git merge-base --is-ancestor HEAD origin/main
+      - name: Check tools and run tests
+        run: |
+          xcrun --sdk macosx26.5 --show-sdk-path
+          brew install xcodegen
+          python3 scripts/test-hardware-check.py
+          swift test --sdk "$(xcrun --sdk macosx26.5 --show-sdk-path)" -Xswiftc -warnings-as-errors -Xcc -Werror
+      - name: Package the unsigned Release build for qualification
+        run: |
+          set -euo pipefail
+          xcodegen generate
+          xcodebuild -scheme Festplattenwerkstatt -configuration Release -sdk macosx26.5 \
+            -derivedDataPath "$RUNNER_TEMP/DerivedData" CODE_SIGNING_ALLOWED=NO build
+          app="$RUNNER_TEMP/DerivedData/Build/Products/Release/Festplattenwerkstatt.app"
+          version=$(plutil -extract CFBundleShortVersionString raw "$app/Contents/Info.plist")
+          if [[ "$GITHUB_REF_TYPE" == tag && "$GITHUB_REF_NAME" != "v$version" ]]; then
+            echo "::error::Tag must match the app version v$version"
+            exit 1
+          fi
+          test -x "$app/Contents/MacOS/Festplattenwerkstatt"
+          ditto -c -k --keepParent "$app" "Festplattenwerkstatt-v$version-unsigned.zip"
+          unzip -tq "Festplattenwerkstatt-v$version-unsigned.zip"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: unsigned-mac
+          path: Festplattenwerkstatt-v*-unsigned.zip
+          if-no-files-found: error
+          retention-days: 14
+
+  draft:
+    needs: [mac]
+    if: github.ref_type == 'tag' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          path: dist
+          merge-multiple: true
+      - name: Create a new draft for manual review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          cd dist
+          sha256sum ./* > SHA256SUMS.txt
+          gh release create "$GITHUB_REF_NAME" ./* --verify-tag --draft \
+            --title "Festplattenwerkstatt $GITHUB_REF_NAME" \
+            --notes "Internal qualification only. Do not publish this unsigned build. See PLAN.md and docs/DISTRIBUTION.md for preview gates, signing and notarization."
