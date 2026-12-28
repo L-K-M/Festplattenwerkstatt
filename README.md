@@ -54,3 +54,11 @@ python3 scripts/test-hardware-check.py
 For a locally signed build replace `CODE_SIGNING_ALLOWED=NO` with `CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=293A48LC7B CODE_SIGN_IDENTITY="Apple Development"` if the matching identity is available. Debug and Release configurations use the same signing and build checks. A Debug app launched with `FPW_FIXTURE` set to the absolute golden fixture path displays its recorded inventory.
 
 See the [fixture and live test commands](fixtures/VERBS.md), [decision log](docs/DECISIONS.md), [hardware procedure](docs/HARDWARE.md) and [distribution procedure](docs/DISTRIBUTION.md).
+
+## Release builds
+
+A manual run of **Release packages** tests and archives the unsigned Release build.
+A version tag on main matching the built app (for example `v0.1`) also stages
+the archive and its SHA-256 checksum in a new draft for internal qualification.
+Do not publish the unsigned archive. Follow [the distribution requirements](docs/DISTRIBUTION.md)
+and [the exit tests](PLAN.md) before preparing a signed preview.
