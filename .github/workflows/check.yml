@@ -3,10 +3,14 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
   mac:
+    # GitHub has few Mac machines. Only releases and runs started by hand use
+    # them: gh workflow run check.yml --ref <branch>
+    if: github.event_name == 'workflow_dispatch'
     runs-on: macos-26
     timeout-minutes: 20
     env:
