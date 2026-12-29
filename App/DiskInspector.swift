@@ -496,8 +496,10 @@ private struct CapacityBar: View {
         VStack(alignment: .leading, spacing: 5) {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.quaternary)
-                    Capsule().fill(Color.accentColor).frame(width: proxy.size.width * fraction)
+                    RoundedRectangle(cornerRadius: 2).fill(.quaternary)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.accentColor)
+                        .frame(width: fillWidth(in: proxy.size.width))
                 }
             }
             .frame(height: 8)
@@ -511,5 +513,12 @@ private struct CapacityBar: View {
     private var fraction: Double {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(used) / Double(total)))
+    }
+
+    /// A small but nonzero usage stays visible as a mark three points wide,
+    /// the same at any window size. The caption carries the exact figure.
+    private func fillWidth(in width: Double) -> Double {
+        guard fraction > 0 else { return 0 }
+        return min(width, max(width * fraction, 3))
     }
 }
