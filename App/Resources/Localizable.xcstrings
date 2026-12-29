@@ -3631,6 +3631,16 @@
         }
       }
     },
+    "Retry Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details erneut laden"
+          }
+        }
+      }
+    },
     "Reveal Backing File in Finder": {
       "localizations": {
         "de": {
