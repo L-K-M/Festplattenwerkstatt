@@ -28,6 +28,7 @@ struct ImageEditor: View {
     @State private var destination: DestinationVolume?
     @AppStorage("fpw.lastImageDirectory") private var lastImageDirectory = ""
     @FocusState private var field: Field?
+    @State private var userLeftSizeField = false
 
     private enum Field: Hashable { case filename, volumeName, size }
 
@@ -194,7 +195,14 @@ struct ImageEditor: View {
             WorkshopSounds.shared.play(.seal)
         }
         .onChange(of: creating) { _, running in
-            if !running { restoreFocus(.size) }
+            if running {
+                userLeftSizeField = false
+            } else if !userLeftSizeField {
+                restoreFocus(.size)
+            }
+        }
+        .onChange(of: field) { _, newField in
+            if newField != .size { userLeftSizeField = true }
         }
         .sheet(item: $chosen, onDismiss: { restoreFocus(.size) }) { plan in
             CreateImagePreview(plan: plan) {
@@ -291,6 +299,7 @@ struct ImageEditor: View {
     }
 
     private var capabilityUnavailable: String? {
+        guard jobs.loaded else { return nil }
         if !createQualified {
             return String(localized: "Image creation needs qualification for this macOS build and app signing path.")
         }
