@@ -228,9 +228,16 @@ struct DiskWindow: View {
                     ContentUnavailableView {
                         Label(snapshot.incomplete ? "Inventory Incomplete" : "No Disks", systemImage: "externaldrive")
                     } description: {
-                        Text(snapshot.incomplete
-                            ? "Refresh to check for connected media."
-                            : "Connect a drive or open a disk image.")
+                        VStack(spacing: 6) {
+                            Text(snapshot.incomplete
+                                ? "Refresh to check for connected media."
+                                : "Connect a drive or open a disk image.")
+                            if !snapshot.incomplete {
+                                Text("This build inspects disks and images. Destructive operations are not available yet.")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     } actions: {
                         HStack {
                             Button("Open Image…") { openImage { openWindow(value: $0) } }

@@ -4491,6 +4491,16 @@
         }
       }
     },
+    "This build inspects disks and images. Destructive operations are not available yet.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Diese Version prüft Datenträger und Abbilder. Destruktive Vorgänge sind noch nicht verfügbar."
+          }
+        }
+      }
+    },
     "This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.": {
       "localizations": {
         "de": {
