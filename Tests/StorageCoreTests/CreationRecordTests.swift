@@ -1,23 +1,32 @@
+import Darwin
 import Foundation
 import Testing
 @testable import StorageCore
 
 /// Synthetic records only: no journal, no tools, no files on disk.
 struct CreationRecordTests {
-    private func identity(_ inode: UInt64) -> FileIdentity {
-        FileIdentity(device: 1, inode: inode, owner: 501)
+    private func fakeStat(inode: UInt64, size: Int64 = 16_777_216, mtime: Int = 1) -> stat {
+        var info = stat()
+        info.st_dev = 1
+        info.st_ino = inode
+        info.st_uid = 501
+        info.st_size = size
+        info.st_mtimespec.tv_sec = mtime
+        info.st_ctimespec.tv_sec = mtime
+        return info
     }
 
-    private func version(_ inode: UInt64) -> FileVersion {
-        FileVersion(identity: identity(inode), size: 16_777_216,
-                    modificationSeconds: 1, modificationNanos: 0, changeSeconds: 1, changeNanos: 0)
+    private func identity(_ inode: UInt64) -> FileIdentity { FileIdentity(fakeStat(inode: inode)) }
+
+    private func version(_ inode: UInt64, size: Int64 = 16_777_216, mtime: Int = 1) -> FileVersion {
+        FileVersion(fakeStat(inode: inode, size: size, mtime: mtime))
     }
 
-    private func inspection(_ inode: UInt64) -> ImageFileInspection {
-        ImageFileInspection(identity: identity(inode), version: version(inode),
+    private func inspection(_ inode: UInt64, size: Int64 = 16_777_216, mtime: Int = 1) -> ImageFileInspection {
+        ImageFileInspection(identity: identity(inode), version: version(inode, size: size, mtime: mtime),
                            metadata: ImageMetadata(format: "ASIF", logicalBytes: 50_000_000_000,
                                                     encrypted: false, partitions: []),
-                           fileLength: 16_777_216, allocatedBytes: 13_828_096)
+                           fileLength: UInt64(size), allocatedBytes: 13_828_096)
     }
 
     private func creationRecord(_ created: UInt64, phase: JobPhase = .completed, published: Bool? = true) -> JobRecord {
@@ -42,15 +51,7 @@ struct CreationRecordTests {
         let records = [creationRecord(2)]
         #expect(records.contains { $0.created(inspection(2)) })
         // The same file changed since the record: no match.
-        let changed = inspection(2)
-        var mutated = changed
-        mutated = ImageFileInspection(identity: changed.identity,
-                                      version: FileVersion(identity: changed.version.identity, size: 17_000_000,
-                                                         modificationSeconds: 2, modificationNanos: 0,
-                                                         changeSeconds: 2, changeNanos: 0),
-                                      metadata: changed.metadata, fileLength: 17_000_000,
-                                      allocatedBytes: changed.allocatedBytes)
-        #expect(!records.contains { $0.created(mutated) })
+        #expect(!records.contains { $0.created(inspection(2, size: 17_000_000, mtime: 2)) })
     }
 
     @Test func unfinishedOrUnpublishedCreationsEstablishNothing() {
