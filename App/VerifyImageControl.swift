@@ -73,88 +73,94 @@ struct ManagedImageControl: View {
             unmount: image.mountedVolume == nil ? nil : unmount
         ))
         .sheet(item: $unmountPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Unmount Volume").font(.title2.weight(.semibold))
-                Text(name).textSelection(.enabled)
-                map(target: plan.volume, marking: [plan.volume], naming: [plan.volume])
-                LabeledContent("Device Identifier", value: plan.volume.rawValue)
-                LabeledContent("Mount Point", value: plan.mountPoint)
-                Text("The volume will become unavailable. The disk image will stay attached.")
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { unmountPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Unmount Volume") {
-                        unmountPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do { try await jobs.submit(plan, name: name) }
-                            catch { failed = true }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Unmount Volume").font(.title2.weight(.semibold))
+                    Text(name).textSelection(.enabled)
+                    map(target: plan.volume, marking: [plan.volume], naming: [plan.volume])
+                    LabeledContent("Device Identifier", value: plan.volume.rawValue)
+                    LabeledContent("Mount Point", value: plan.mountPoint)
+                    Text("The volume will become unavailable. The disk image will stay attached.")
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { unmountPlan = nil }.keyboardShortcut(.cancelAction)
+                        Button("Unmount Volume") {
+                            unmountPlan = nil
+                            submitted = plan.id
+                            Task {
+                                do { try await jobs.submit(plan, name: name) }
+                                catch { failed = true }
+                            }
                         }
+                        .keyboardShortcut(.defaultAction)
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .padding(24)
             }
-            .padding(24)
-            .frame(width: 480)
+            .frame(width: 480, maxHeight: 540)
         }
         .sheet(item: $verifyPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
-                Text(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container").font(.title2.weight(.semibold))
-                Text(name).textSelection(.enabled)
-                map(target: plan.container, marking: [plan.container], naming: [plan.container] + plan.volumes)
-                LabeledContent("Device Identifier", value: plan.disk.rawValue)
-                LabeledContent("APFS Container", value: plan.container.rawValue)
-                LabeledContent("Volumes", value: plan.volumes.map(\.rawValue).joined(separator: ", "))
-                if plan.skipSnapshots {
-                    Text("Snapshots will be skipped. A successful check won’t tell you whether their contents are intact.")
-                }
-                Text("The checker will read the container and all its volumes. They will stay unmounted.")
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { verifyPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container") {
-                        verifyPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do { try await jobs.submit(plan, name: name) }
-                            catch { failed = true }
-                        }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container").font(.title2.weight(.semibold))
+                    Text(name).textSelection(.enabled)
+                    map(target: plan.container, marking: [plan.container], naming: [plan.container] + plan.volumes)
+                    LabeledContent("Device Identifier", value: plan.disk.rawValue)
+                    LabeledContent("APFS Container", value: plan.container.rawValue)
+                    LabeledContent("Volumes", value: plan.volumes.map(\.rawValue).joined(separator: ", "))
+                    if plan.skipSnapshots {
+                        Text("Snapshots will be skipped. A successful check won’t tell you whether their contents are intact.")
                     }
-                    .keyboardShortcut(.defaultAction)
+                    Text("The checker will read the container and all its volumes. They will stay unmounted.")
+                        .foregroundStyle(.secondary)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { verifyPlan = nil }.keyboardShortcut(.cancelAction)
+                        Button(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container") {
+                            verifyPlan = nil
+                            submitted = plan.id
+                            Task {
+                                do { try await jobs.submit(plan, name: name) }
+                                catch { failed = true }
+                            }
+                        }
+                        .keyboardShortcut(.defaultAction)
+                    }
                 }
+                .padding(24)
             }
-            .padding(24)
-            .frame(width: 480)
+            .frame(width: 480, maxHeight: 540)
         }
         .sheet(item: $ejectPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Eject Disk Image").font(.title2.weight(.semibold))
-                Text(name).textSelection(.enabled)
-                map(target: plan.attachment.disk, marking: [plan.attachment.disk], naming: plan.devices)
-                LabeledContent("Device Identifier", value: plan.attachment.disk.rawValue)
-                LabeledContent("Logical Size", value: DisplayBytes.exact(plan.attachment.logicalBytes))
-                Text("The following devices will disappear from Disks. The image file will stay on disk.")
-                Text(plan.devices.map(\.rawValue).joined(separator: ", ")).textSelection(.enabled)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { ejectPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Eject Image") {
-                        ejectPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do {
-                                try await jobs.submit(plan, name: name)
-                                openWindow(id: "activity")
-                            } catch { failed = true }
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    Text("Eject Disk Image").font(.title2.weight(.semibold))
+                    Text(name).textSelection(.enabled)
+                    map(target: plan.attachment.disk, marking: [plan.attachment.disk], naming: plan.devices)
+                    LabeledContent("Device Identifier", value: plan.attachment.disk.rawValue)
+                    LabeledContent("Logical Size", value: DisplayBytes.exact(plan.attachment.logicalBytes))
+                    Text("The following devices will disappear from Disks. The image file will stay on disk.")
+                    Text(plan.devices.map(\.rawValue).joined(separator: ", ")).textSelection(.enabled)
+                    HStack {
+                        Spacer()
+                        Button("Cancel") { ejectPlan = nil }.keyboardShortcut(.cancelAction)
+                        Button("Eject Image") {
+                            ejectPlan = nil
+                            submitted = plan.id
+                            Task {
+                                do {
+                                    try await jobs.submit(plan, name: name)
+                                    openWindow(id: "activity")
+                                } catch { failed = true }
+                            }
                         }
+                        .keyboardShortcut(.defaultAction)
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .padding(24)
             }
-            .padding(24)
-            .frame(width: 480)
+            .frame(width: 480, maxHeight: 540)
         }
         .alert("Disk Image Unavailable", isPresented: $failed) {
             Button("Done", role: .cancel) {}

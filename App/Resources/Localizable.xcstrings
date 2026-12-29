@@ -1191,12 +1191,32 @@
         }
       }
     },
+    "Created here and unchanged since": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erstellt und seitdem unverändert"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Wird erstellt"
+          }
+        }
+      }
+    },
+    "Creation job still in Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erstellungsauftrag noch in Aktivität"
           }
         }
       }
@@ -2607,6 +2627,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingebunden"
+          }
+        }
+      }
+    },
+    "Mounting on attach needs both:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktivieren beim Einbinden ist beides nötig:"
           }
         }
       }

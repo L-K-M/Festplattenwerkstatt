@@ -188,8 +188,14 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     var requestedMount: Bool?
 
     public func created(_ image: ImageFileInspection) -> Bool {
+        isCompletedCreation && observation?.createdVersion == image.version
+    }
+
+    /// A finished creation job that published its image, whether or not the
+    /// file has changed since. Its presence in Activity is what makes an
+    /// unchanged image mountable on attachment.
+    public var isCompletedCreation: Bool {
         (verb == .createImage || verb == .createEncryptedImage) && phase == .completed && observation?.published == true
-            && observation?.createdVersion == image.version
     }
 
     var hosts: Set<Int32> {
