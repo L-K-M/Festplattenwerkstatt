@@ -16,11 +16,13 @@ struct ScrollingSheet<Content: View, Actions: View>: View {
                 VStack(alignment: .leading, spacing: spacing) { content }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding([.horizontal, .top], 24)
-                    .padding(.bottom, spacing)
+                    // Room for the focus ring of a field on the last line.
+                    .padding(.bottom, 4)
             }
             .scrollBounceBehavior(.basedOnSize)
             HStack { actions }
                 .frame(maxWidth: .infinity, alignment: .trailing)
+                .padding(.top, spacing - 4)
                 .padding([.horizontal, .bottom], 24)
         }
         .frame(width: width)

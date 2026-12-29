@@ -116,12 +116,8 @@ struct ImageEditor: View {
                         }
                         .disabled(!createQualified || encrypt)
                         if jobs.capabilities.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
-                            // In the value column like the pickers above, not in the label column.
-                            LabeledContent("Encrypt Image (AES-256)") {
-                                Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
-                                    .labelsHidden()
-                                    .disabled(!supportsEncryption)
-                            }
+                            Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
+                                .disabled(!supportsEncryption)
                             if !supportsEncryption {
                                 Text("Choose ASIF and APFS to encrypt the image.")
                                     .font(.callout).foregroundStyle(.secondary)
