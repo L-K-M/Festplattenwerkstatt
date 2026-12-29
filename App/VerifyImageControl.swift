@@ -73,7 +73,7 @@ struct ManagedImageControl: View {
             unmount: image.mountedVolume == nil ? nil : unmount
         ))
         .sheet(item: $unmountPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
+            ScrollingSheet(width: 480, maxHeight: 540, spacing: 12) {
                 Text("Unmount Volume").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
                 map(target: plan.volume, marking: [plan.volume], naming: [plan.volume])
@@ -81,25 +81,21 @@ struct ManagedImageControl: View {
                 LabeledContent("Mount Point", value: plan.mountPoint)
                 Text("The volume will become unavailable. The disk image will stay attached.")
                     .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { unmountPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Unmount Volume") {
-                        unmountPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do { try await jobs.submit(plan, name: name) }
-                            catch { failed = true }
-                        }
+            } actions: {
+                Button("Cancel") { unmountPlan = nil }.keyboardShortcut(.cancelAction)
+                Button("Unmount Volume") {
+                    unmountPlan = nil
+                    submitted = plan.id
+                    Task {
+                        do { try await jobs.submit(plan, name: name) }
+                        catch { failed = true }
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .keyboardShortcut(.defaultAction)
             }
-            .padding(24)
-            .frame(width: 480)
         }
         .sheet(item: $verifyPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
+            ScrollingSheet(width: 480, maxHeight: 540, spacing: 12) {
                 Text(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
                 map(target: plan.container, marking: [plan.container], naming: [plan.container] + plan.volumes)
@@ -111,25 +107,21 @@ struct ManagedImageControl: View {
                 }
                 Text("The checker will read the container and all its volumes. They will stay unmounted.")
                     .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { verifyPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container") {
-                        verifyPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do { try await jobs.submit(plan, name: name) }
-                            catch { failed = true }
-                        }
+            } actions: {
+                Button("Cancel") { verifyPlan = nil }.keyboardShortcut(.cancelAction)
+                Button(plan.skipSnapshots ? "Verify Without Snapshots" : "Verify APFS Container") {
+                    verifyPlan = nil
+                    submitted = plan.id
+                    Task {
+                        do { try await jobs.submit(plan, name: name) }
+                        catch { failed = true }
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .keyboardShortcut(.defaultAction)
             }
-            .padding(24)
-            .frame(width: 480)
         }
         .sheet(item: $ejectPlan) { plan in
-            VStack(alignment: .leading, spacing: 12) {
+            ScrollingSheet(width: 480, maxHeight: 540, spacing: 12) {
                 Text("Eject Disk Image").font(.title2.weight(.semibold))
                 Text(name).textSelection(.enabled)
                 map(target: plan.attachment.disk, marking: [plan.attachment.disk], naming: plan.devices)
@@ -137,24 +129,20 @@ struct ManagedImageControl: View {
                 LabeledContent("Logical Size", value: DisplayBytes.exact(plan.attachment.logicalBytes))
                 Text("The following devices will disappear from Disks. The image file will stay on disk.")
                 Text(plan.devices.map(\.rawValue).joined(separator: ", ")).textSelection(.enabled)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { ejectPlan = nil }.keyboardShortcut(.cancelAction)
-                    Button("Eject Image") {
-                        ejectPlan = nil
-                        submitted = plan.id
-                        Task {
-                            do {
-                                try await jobs.submit(plan, name: name)
-                                openWindow(id: "activity")
-                            } catch { failed = true }
-                        }
+            } actions: {
+                Button("Cancel") { ejectPlan = nil }.keyboardShortcut(.cancelAction)
+                Button("Eject Image") {
+                    ejectPlan = nil
+                    submitted = plan.id
+                    Task {
+                        do {
+                            try await jobs.submit(plan, name: name)
+                            openWindow(id: "activity")
+                        } catch { failed = true }
                     }
-                    .keyboardShortcut(.defaultAction)
                 }
+                .keyboardShortcut(.defaultAction)
             }
-            .padding(24)
-            .frame(width: 480)
         }
         .alert("Disk Image Unavailable", isPresented: $failed) {
             Button("Done", role: .cancel) {}
