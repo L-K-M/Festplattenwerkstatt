@@ -116,8 +116,11 @@ struct ImageEditor: View {
                         }
                         .disabled(!createQualified || encrypt)
                         if jobs.capabilities.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
-                            Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
-                                .disabled(!supportsEncryption)
+                            LabeledContent("Encrypt Image (AES-256)") {
+                                Toggle("", isOn: $encrypt)
+                                    .labelsHidden()
+                                    .disabled(!supportsEncryption)
+                            }
                             if !supportsEncryption {
                                 Text("Choose ASIF and APFS to encrypt the image.")
                                     .font(.callout).foregroundStyle(.secondary)
@@ -156,7 +159,9 @@ struct ImageEditor: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(4)
             }
+            .frame(maxHeight: .infinity)
             }
+            .frame(maxHeight: .infinity)
             if let destination {
                 DestinationGauge(destination: destination, needs: shownBytes.bytes - shownBytes.bytes % 512,
                                  guess: lastImageDirectory.isEmpty ? .home : .lastUsed)
