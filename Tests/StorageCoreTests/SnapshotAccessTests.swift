@@ -21,22 +21,42 @@ struct SnapshotAccessTests {
 
     @Test func anUnmountedVolumeNeedsMountingNotUnlocking() {
         #expect(SnapshotAccess(volume(mounted: false, locked: false)) == .needsMount)
+    }
+
+    @Test func aLockedVolumeNeedsUnlockingAndSaysWhenItIsUnmountedToo() {
+        #expect(SnapshotAccess(volume(mounted: false, locked: true)) == .needsMountAndUnlock)
+        // Not known whether it is mounted: unlocking is what it takes first.
+        #expect(SnapshotAccess(volume(mounted: nil, locked: true)) == .needsUnlock)
+    }
+
+    @Test func aStateThatWasNotObservedSaysWhichOne() {
+        // The lock state was not read, but the mount state was.
+        #expect(SnapshotAccess(volume(mounted: true, locked: nil)) == .lockUnknown)
+        #expect(SnapshotAccess(volume(mounted: false, locked: nil)) == .lockUnknown)
+        // The mount state was not read; the lock state does not matter yet.
+        #expect(SnapshotAccess(volume(mounted: nil, locked: false)) == .mountUnknown)
+        #expect(SnapshotAccess(volume(mounted: nil, locked: nil)) == .mountUnknown)
+        // Details kept from an earlier reading carry no mount state.
         var stale = volume(mounted: false, locked: false)
         stale.detail = .lastKnown(DiskDetail(disk: stale.disk), Date())
-        #expect(SnapshotAccess(stale) == .unknown)
+        #expect(SnapshotAccess(stale) == .mountUnknown)
     }
 
-    @Test func aLockedVolumeNeedsUnlocking() {
-        #expect(SnapshotAccess(volume(mounted: false, locked: true)) == .needsUnlock)
-    }
-
-    @Test func anUnobservedStateIsUnknown() {
-        // The lock state was never read, whatever the mount state says.
-        #expect(SnapshotAccess(volume(mounted: true, locked: nil)) == .unknown)
-        #expect(SnapshotAccess(volume(mounted: false, locked: nil)) == .unknown)
-        // The mount state was never read, whatever the lock state says.
-        #expect(SnapshotAccess(volume(mounted: nil, locked: false)) == .unknown)
-        #expect(SnapshotAccess(volume(mounted: nil, locked: nil)) == .unknown)
+    @Test func everyCombinationHasItsState() {
+        // Rows: mounted, unmounted, not known. Columns: locked, unlocked, not known.
+        let table: [[SnapshotAccess]] = [
+            [.needsUnlock, .readable, .lockUnknown],
+            [.needsMountAndUnlock, .needsMount, .lockUnknown],
+            [.needsUnlock, .mountUnknown, .mountUnknown],
+        ]
+        let inputs: [Bool?] = [true, false, nil]
+        for (row, mounted) in inputs.enumerated() {
+            for (column, locked) in inputs.enumerated() {
+                let actual = SnapshotAccess(volume(mounted: mounted, locked: locked))
+                #expect(actual == table[row][column],
+                        "mounted \(String(describing: mounted)), locked \(String(describing: locked))")
+            }
+        }
     }
 
     /// The section offers to read exactly when the inventory would run
@@ -72,8 +92,8 @@ struct SnapshotAccessTests {
         let mounted = try #require(snapshot.nodes[primary])
         let unmounted = try #require(snapshot.nodes[quota])
         // Bulk data carries no mount state: unknown, and nothing is read.
-        #expect(SnapshotAccess(mounted) == .unknown)
-        #expect(SnapshotAccess(unmounted) == .unknown)
+        #expect(SnapshotAccess(mounted) == .mountUnknown)
+        #expect(SnapshotAccess(unmounted) == .mountUnknown)
         await #expect(throws: ReadError.unavailable) { try await inventory.snapshots(for: mounted.id) }
         await inventory.receive(MediaEvent(kind: .appeared, disk: primary, mountPoint: "/Volumes/Fixture Primary", mountable: true))
         await inventory.receive(MediaEvent(kind: .appeared, disk: quota, mountable: true))

@@ -280,8 +280,10 @@ struct DiskInspector: View {
             let reason: LocalizedStringKey? = switch SnapshotAccess(node) {
             case .readable: nil
             case .needsMount: "Mount this volume to inspect snapshots."
+            case .needsMountAndUnlock: "Mount and unlock this volume to inspect snapshots."
             case .needsUnlock: "Unlock this volume to inspect snapshots."
-            case .unknown: "The mount state of this volume is not known yet. Refresh to check again."
+            case .mountUnknown: "The mount state of this volume is not known yet. Refresh to check again."
+            case .lockUnknown: "It is not known whether this volume is locked. Refresh to check again."
             }
             if let reason {
                 Text(reason).foregroundStyle(.secondary)

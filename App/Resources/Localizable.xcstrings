@@ -2221,6 +2221,16 @@
         }
       }
     },
+    "It is not known whether this volume is locked. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht bekannt, ob dieses Volume gesperrt ist. Aktualisiere die Ansicht und versuche es erneut."
+          }
+        }
+      }
+    },
     "Job": {
       "localizations": {
         "de": {
@@ -2567,6 +2577,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einbindungsstatus"
+          }
+        }
+      }
+    },
+    "Mount and unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
           }
         }
       }
