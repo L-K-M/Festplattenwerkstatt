@@ -47,27 +47,60 @@ IDENTICAL_ALLOWED = {
 # conversion character are captured whole, so %lld and %llu stay distinct.
 CONVERSION = re.compile(
     r"%%"
-    r"|%(?:\d+\$)?"          # optional argument position, e.g. %1$@
-    r"[-+#0]*"               # flags (no space flag)
-    r"(?:\d+|\*)?"           # width
-    r"(?:\.(?:\d+|\*))?"     # precision
-    r"(hh|h|ll|l|q|L|z|j|t)?" # length modifier
-    r"([@a-zA-Z])"           # conversion character
+    r"|%(?:(?P<pos>\d+)\$)?"  # optional explicit argument position, e.g. %1$@
+    r"(?P<flags>[-+#0]*)"     # flags (no space flag)
+    r"(?P<width>\*|\d+)?"     # width; * consumes an argument
+    r"(?P<prec>\.\*|\.\d+)?" # precision; .* consumes an argument
+    r"(?P<length>hh|h|ll|l|q|L|z|j|t)?"  # length modifier
+    r"(?P<conv>[@a-zA-Z])"    # conversion character
 )
 
 
-def placeholders(text):
-    """Full conversion specs (length + conversion char) in `text`, sorted.
+class UnsupportedFormat(Exception):
+    """The format uses a feature this checker refuses to guess about."""
 
-    %% is a literal percent and contributes nothing. Argument positions are
-    dropped, so a translation may safely reorder the arguments.
+
+class BrokenFormat(Exception):
+    """The argument indexing is invalid."""
+
+
+def argument_map(text):
+    """Maps each argument index to its full conversion spec (length +
+    conversion character, e.g. {1: "@", 2: "lld"}).
+
+    %% is a literal percent and contributes nothing. Arguments without an
+    explicit position are numbered in order of appearance. Reordering is safe
+    only when the index-to-conversion mapping matches the key's: an unsafe
+    reorder swaps which argument a conversion reads. Mixing explicit and
+    implicit indexing, duplicate or non-contiguous explicit indices, and
+    asterisk width/precision (which consumes an extra argument) are all
+    rejected rather than guessed at.
     """
-    result = []
+    mapping = {}
+    implicit = 0
+    seen_explicit = False
+    seen_implicit = False
     for match in CONVERSION.finditer(text):
         if match.group(0) == "%%":
             continue
-        result.append((match.group(1) or "") + match.group(2))
-    return sorted(result)
+        if match.group("width") == "*" or (match.group("prec") or "").endswith("*"):
+            raise UnsupportedFormat("asterisk width/precision consumes an argument")
+        spec = (match.group("length") or "") + match.group("conv")
+        if match.group("pos") is not None:
+            seen_explicit = True
+            index = int(match.group("pos"))
+            if index in mapping:
+                raise BrokenFormat("argument %d used twice" % index)
+            mapping[index] = spec
+        else:
+            seen_implicit = True
+            implicit += 1
+            mapping[implicit] = spec
+    if seen_explicit and seen_implicit:
+        raise BrokenFormat("mixes explicit and implicit argument indexing")
+    if seen_explicit and sorted(mapping) != list(range(1, len(mapping) + 1)):
+        raise BrokenFormat("explicit argument indices are not 1..n: %s" % sorted(mapping))
+    return mapping
 
 
 def load_catalog(path):
@@ -126,16 +159,26 @@ def german_problems(strings):
 
 
 def placeholder_problems(strings):
-    """(key, de value) pairs whose placeholders do not match the key's."""
+    """(key, problem) for every German value whose argument-to-conversion
+    mapping differs from the key's, or whose format this checker rejects."""
     problems = []
     for key, entry in strings.items():
         de = entry.get("localizations", {}).get("de")
         if de is None:
             continue
-        expected = placeholders(key)
+        try:
+            expected = argument_map(key)
+        except (UnsupportedFormat, BrokenFormat) as error:
+            problems.append((key, "unsupported or broken key: %s" % error))
+            continue
         for value, _ in values_of(de):
-            if placeholders(value) != expected:
-                problems.append((key, value))
+            try:
+                actual = argument_map(value)
+            except (UnsupportedFormat, BrokenFormat) as error:
+                problems.append((key, "unsupported or broken de value %r: %s" % (value, error)))
+                continue
+            if actual != expected:
+                problems.append((key, "argument mapping differs: %r" % value))
     return problems
 
 
@@ -178,33 +221,71 @@ class PlaceholderParsing(unittest.TestCase):
     """Synthetic strings only; the catalog itself is covered above."""
 
     def test_escaped_percent_is_literal_not_a_placeholder(self):
-        self.assertEqual(placeholders("%%d"), [])
-        self.assertEqual(placeholders("100%% done"), [])
-        self.assertEqual(placeholders("%%@"), [])
+        self.assertEqual(argument_map("%%d"), {})
+        self.assertEqual(argument_map("100%% done"), {})
+        self.assertEqual(argument_map("%%@"), {})
 
     def test_percent_followed_by_space_is_not_a_placeholder(self):
-        self.assertEqual(placeholders("75% free"), [])
+        self.assertEqual(argument_map("75% free"), {})
 
     def test_full_conversion_lengths_stay_distinct(self):
-        self.assertEqual(placeholders("%d"), ["d"])
-        self.assertEqual(placeholders("%lld"), ["lld"])
-        self.assertEqual(placeholders("%llu"), ["llu"])
-        self.assertEqual(placeholders("%hhd"), ["hhd"])
-        self.assertNotEqual(placeholders("%lld"), placeholders("%llu"))
+        self.assertEqual(argument_map("%d"), {1: "d"})
+        self.assertEqual(argument_map("%lld"), {1: "lld"})
+        self.assertEqual(argument_map("%llu"), {1: "llu"})
+        self.assertEqual(argument_map("%hhd"), {1: "hhd"})
+        self.assertNotEqual(argument_map("%lld"), argument_map("%llu"))
 
     def test_flags_width_precision_are_skipped_but_conversion_is_kept(self):
-        self.assertEqual(placeholders("%05d"), ["d"])
-        self.assertEqual(placeholders("%5.2f"), ["f"])
-        self.assertEqual(placeholders("%-10@"), ["@"])
+        self.assertEqual(argument_map("%05d"), {1: "d"})
+        self.assertEqual(argument_map("%5.2f"), {1: "f"})
+        self.assertEqual(argument_map("%-10@"), {1: "@"})
 
-    def test_positional_arguments_may_be_reordered_safely(self):
-        self.assertEqual(placeholders("%1$@ and %2$@"), placeholders("%@ and %@"))
-        self.assertEqual(placeholders("%2$lld, %1$@"), placeholders("%lld, %@"))
-        self.assertNotEqual(placeholders("%1$@ %2$@"), placeholders("%@"))
+    def test_implicit_arguments_are_numbered_in_order(self):
+        self.assertEqual(argument_map("%@ free, shared by %lld volumes"), {1: "@", 2: "lld"})
+
+    def test_unsafe_reorder_without_positions_fails(self):
+        key = argument_map("%@ free, shared by %lld volumes")
+        self.assertNotEqual(argument_map("%lld Volumes, %@ frei"), key)
+
+    def test_explicit_reorder_with_wrong_mapping_fails(self):
+        key = argument_map("%@ free, shared by %lld volumes")
+        self.assertNotEqual(argument_map("%1$lld Volumes, %2$@ frei"), key)
+
+    def test_safe_reorder_with_matching_positions_passes(self):
+        key = argument_map("%@ free, shared by %lld volumes")
+        self.assertEqual(argument_map("%2$lld Volumes, %1$@ frei"), key)
+        self.assertEqual(argument_map("%1$@ frei, %2$lld Volumes"), key)
+        # Same conversions in the same implicit order are safe too.
+        self.assertEqual(argument_map("%@ frei, %lld Volumes"), key)
+
+    def test_duplicate_explicit_index_fails(self):
+        with self.assertRaises(BrokenFormat):
+            argument_map("%1$@ %1$@")
+        self.assertNotEqual(argument_map("%@ %@"), {1: "@"})
+
+    def test_mixed_explicit_and_implicit_indexing_fails(self):
+        with self.assertRaises(BrokenFormat):
+            argument_map("%@ %1$@")
+
+    def test_non_contiguous_explicit_indices_fail(self):
+        with self.assertRaises(BrokenFormat):
+            argument_map("%2$@ alone")
+
+    def test_asterisk_width_or_precision_is_unsupported(self):
+        with self.assertRaises(UnsupportedFormat):
+            argument_map("%*d")
+        with self.assertRaises(UnsupportedFormat):
+            argument_map("%. *f" .replace(" ", ""))  # %.*f
+        # A key of %d must not match a value of %*d: the asterisk consumes an
+        # extra argument, so the mappings could never be compared safely.
+        strings = {"%d": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "%*d"}}}}}
+        problems = placeholder_problems(strings)
+        self.assertEqual(len(problems), 1)
+        self.assertIn("unsupported", problems[0][1])
 
     def test_mixed_literal_and_real_placeholders(self):
-        self.assertEqual(placeholders("100%% of %@ used"), ["@"])
-        self.assertEqual(placeholders("%@ of %lld bytes (100%%)"), ["@", "lld"])
+        self.assertEqual(argument_map("100%% of %@ used"), {1: "@"})
+        self.assertEqual(argument_map("%@ of %lld bytes (100%%)"), {1: "@", 2: "lld"})
 
 
 class SyntheticCatalog(unittest.TestCase):
@@ -225,7 +306,23 @@ class SyntheticCatalog(unittest.TestCase):
         good = {"%@ free": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "%1$@ frei"}}}}}
         self.assertEqual(placeholder_problems(good), [])
         bad = {"%@ of %@ used": {"localizations": {"de": {"stringUnit": {"state": "translated", "value": "%@ genutzt"}}}}}
-        self.assertEqual(placeholder_problems(bad), [("%@ of %@ used", "%@ genutzt")])
+        self.assertEqual(len(placeholder_problems(bad)), 1)
+
+    def de(self, value):
+        return {"localizations": {"de": {"stringUnit": {"state": "translated", "value": value}}}}
+
+    def test_shared_free_space_key_rejects_unsafe_reorders(self):
+        key = "%@ free, shared by %lld volumes"
+        # Implicit swap: %lld would read argument 1, which the key gives to %@.
+        self.assertEqual(len(placeholder_problems({key: self.de("%lld Volumes, %@ frei")})), 1)
+        # Explicit positions assigned to the wrong conversions.
+        self.assertEqual(len(placeholder_problems({key: self.de("%1$lld Volumes, %2$@ frei")})), 1)
+        # Safe reorder: explicit positions matching the key's implicit mapping.
+        self.assertEqual(placeholder_problems({key: self.de("%2$lld Volumes, %1$@ frei")}), [])
+
+    def test_duplicate_positional_index_is_rejected(self):
+        self.assertEqual(len(placeholder_problems({"%@ %@": self.de("%1$@ %1$@")})), 1)
+        self.assertEqual(placeholder_problems({"%@ %@": self.de("%2$@ %1$@")}), [])
 
 
 def load_catalog_from_text(text):
