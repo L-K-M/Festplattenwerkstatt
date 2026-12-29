@@ -56,6 +56,63 @@ struct DetailCurrencyTests {
         #expect(published.nodes[disk] != nil)
     }
 
+    @Test func secondManualRefreshWithinDebounceBumpsNothingVisibleButEventsStillPublish() async throws {
+        let inventory = Inventory(read: { _ in throw ReadError.unavailable })
+        await inventory.refresh()
+        // Queued already: the generation is bumped but no redundant revision is
+        // published. A fresh watcher sees the current snapshot's revision.
+        await inventory.refresh()
+        var updates = await inventory.updates().makeAsyncIterator()
+        #expect(try #require(await updates.next()).revision == 1)
+        // An accepted media event still publishes its own changes once.
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        let published = try #require(await updates.next())
+        #expect(published.revision == 2)
+        #expect(published.nodes[disk] != nil)
+    }
+
+    @Test func forcedRefreshReprobesACurrentDetail() async throws {
+        let probe = CountingDetailProbe()
+        let inventory = Inventory(read: { try await probe.read($0) })
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let id = try #require(await updates.next()?.nodes[disk]?.id)
+
+        await inventory.requestDetail(id)
+        try await waitForObserved(id, in: inventory)
+        try await probe.waitForReads(1)
+        // An automatic repeat stays deduplicated…
+        await inventory.requestDetail(id)
+        try await Task.sleep(for: .milliseconds(150))
+        #expect(await probe.infoReads == 1)
+        // …but an explicit refresh re-reads even a current fact.
+        await inventory.refreshDetail(id)
+        try await probe.waitForReads(2)
+        #expect(await probe.infoReads == 2)
+    }
+
+    @Test func forcedRefreshWhileProbeInFlightRequeuesExactlyOnce() async throws {
+        let probe = GatedProbe()
+        let inventory = Inventory(read: { try await probe.read($0) })
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let id = try #require(await updates.next()?.nodes[disk]?.id)
+
+        await inventory.requestDetail(id)
+        try await probe.waitForReads(1)
+        // The probe is in flight: the forced refresh invalidates it instead of
+        // stacking another probe.
+        await inventory.refreshDetail(id)
+        try await Task.sleep(for: .milliseconds(100))
+        #expect(await probe.infoReads == 1)
+        await probe.release()
+        // The finished probe re-queues exactly one follow-up read.
+        try await probe.waitForReads(2)
+        await probe.release()
+        try await Task.sleep(for: .milliseconds(200))
+        #expect(await probe.infoReads == 2)
+    }
+
     @Test func currentObservedDetailIsNotReprobedUntilTheMountChanges() async throws {
         let probe = CountingDetailProbe()
         let inventory = Inventory(read: { try await probe.read($0) })

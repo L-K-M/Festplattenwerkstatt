@@ -132,6 +132,8 @@ public actor Inventory {
             }
         }
         scheduleRefresh()
+        // Every accepted event publishes its own changes exactly once, whether
+        // or not a debounced refresh was already queued.
         publish()
     }
 
@@ -191,16 +193,18 @@ public actor Inventory {
     }
 
     public func refresh() {
-        scheduleRefresh()
-        publish()
+        // A manual refresh while one is still queued supersedes the running
+        // scan (the generation is bumped) but publishes no redundant revision.
+        if scheduleRefresh() { publish() }
     }
 
-    /// Bumps the scan generation and schedules the debounced probe run. The
-    /// caller publishes once afterwards; a refresh already queued still
-    /// supersedes the running scan without a second publish.
-    private func scheduleRefresh() {
+    /// Bumps the scan generation and, unless a refresh is already queued,
+    /// schedules the debounced probe run. Returns whether this call scheduled
+    /// one; the caller publishes only when it did.
+    @discardableResult
+    private func scheduleRefresh() -> Bool {
         scan = Scan(generation: scan.generation &+ 1)
-        guard !refreshQueued else { return }
+        guard !refreshQueued else { return false }
         refreshQueued = true
         snapshot.refreshing = true
         Task {
@@ -208,6 +212,7 @@ public actor Inventory {
             refreshQueued = false
             for probe in Probe.allCases { start(probe) }
         }
+        return true
     }
 
     // At most one outstanding read per source. A blocked APFS read must
@@ -336,6 +341,20 @@ public actor Inventory {
 
     /// Forces a fresh detail probe even when the current fact looks up to date.
     public func retryDetail(_ id: AttachmentID) {
+        observedAtMountRevision[id] = nil
+        requestDetail(id)
+    }
+
+    /// An explicit refresh of one node's details: facts can change without a
+    /// media event, so a manual refresh must re-read even a current fact. A
+    /// probe already in flight is invalidated — its reply is discarded and the
+    /// probe re-queued exactly once — rather than stacked.
+    public func refreshDetail(_ id: AttachmentID) {
+        guard snapshot.node(id) != nil else { return }
+        if details[id] != nil {
+            invalidatedDetails.insert(id)
+            return
+        }
         observedAtMountRevision[id] = nil
         requestDetail(id)
     }
