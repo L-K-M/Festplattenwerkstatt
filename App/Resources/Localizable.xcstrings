@@ -1191,6 +1191,16 @@
         }
       }
     },
+    "Created here with its creation record still in Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erstellt, mit noch vorhandenem Erstellungsdatensatz in der Aktivität"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
@@ -2577,6 +2587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mount and unmount qualified for this build": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein- und Aushängen für diesen Build qualifiziert"
           }
         }
       }
@@ -4547,6 +4567,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Zum Aktivieren beim Einbinden ein hier erstelltes, unverändertes APFS-Image wählen. Der Erstellungsauftrag muss noch unter „Aktivität“ stehen."
+          }
+        }
+      }
+    },
+    "To mount on attachment:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Einbinden beim Anhängen:"
           }
         }
       }
