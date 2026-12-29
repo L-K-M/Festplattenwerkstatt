@@ -368,7 +368,11 @@ struct ImageEditor: View {
     }
 
     private func save() {
-        guard canSave, !creating, chosen == nil, !panelOpen, let window else { return }
+        guard canSave, !creating, chosen == nil, !panelOpen else { return }
+        guard let window else {
+            issue = String(localized: "The window is not ready yet. Try again in a moment.")
+            return
+        }
         let previous = field ?? .size
         do { try draft.commitSize(locale: locale) }
         catch { showSizeIssue(); return }
