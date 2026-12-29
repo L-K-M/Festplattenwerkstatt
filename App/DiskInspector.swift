@@ -176,10 +176,6 @@ struct DiskInspector: View {
                 .frame(width: 44)
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
-                Text(snapshot.displayName(for: node))
-                    .font(.title.weight(.semibold))
-                    .accessibilityAddTraits(.isHeader)
-                    .textSelection(.enabled)
                 HStack(spacing: 8) {
                     if let plate = drivePlate { PlateView(plate: plate) }
                     Text(summary)
