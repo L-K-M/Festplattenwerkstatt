@@ -520,7 +520,11 @@ struct ImageFileWindow: View {
 
     private func saveCopy(_ operation: StorageVerb, size: UInt64? = nil) {
         guard operation == .convertImage ? canConvert : available(operation),
-              let window, let inspection = inspection.observation else { return }
+              let inspection = inspection.observation else { return }
+        guard let window else {
+            conversionFailed = true
+            return
+        }
         let panel = NSSavePanel()
         panel.title = copyTitle(operation)
         panel.directoryURL = url.deletingLastPathComponent()

@@ -39,7 +39,11 @@ struct DiagnosticsExport: View {
     }
 
     private func save() {
-        guard !saving, let window else { return }
+        guard !saving else { return }
+        guard let window else {
+            saveFailed = true
+            return
+        }
         saving = true
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Festplattenwerkstatt-Diagnostics.json"
