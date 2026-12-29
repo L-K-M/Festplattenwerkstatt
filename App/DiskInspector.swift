@@ -8,6 +8,9 @@ struct DiskInspector: View {
     let originalImage: URL?
     let select: (AttachmentID) -> Void
     let loadSnapshots: () async throws -> [VolumeSnapshot]
+    /// Forces a fresh detail probe for the selection, even when its current
+    /// fact looks up to date.
+    let retryDetails: (AttachmentID) -> Void
     let cutaway: CutawayMotion
     @State private var snapshots: [VolumeSnapshot]?
     @State private var loadingSnapshots = false
@@ -28,8 +31,13 @@ struct DiskInspector: View {
                         .padding(.top, 4)
                 }
                 if case let .lastKnown(_, at) = node.detail {
-                    Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Retry Details") { retryDetails(node.id) }
+                            .buttonStyle(.link)
+                            .font(.callout)
+                    }
                 }
                 if snapshot.incomplete {
                     Label("Some disk information is unavailable. Refresh to retry.", systemImage: "exclamationmark.circle")
@@ -275,13 +283,18 @@ struct DiskInspector: View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
-            if node.detail.value?.mounted != true {
-                Text("Mount this volume to inspect its snapshots.").foregroundStyle(.secondary)
-            } else if node.locked == true {
-                Text("Unlock this volume to inspect its snapshots.").foregroundStyle(.secondary)
-            } else if node.locked == nil {
-                // An unprobed lock state is not a locked volume.
-                Text("The lock state is not known yet. Refresh to check again.").foregroundStyle(.secondary)
+            // An unmounted volume is not locked, and a state never observed
+            // is neither. Each says so, or the button shows when a read would run.
+            let reason: LocalizedStringKey? = switch SnapshotAccess(node) {
+            case .readable: nil
+            case .needsMount: "Mount this volume to inspect snapshots."
+            case .needsMountAndUnlock: "Mount and unlock this volume to inspect snapshots."
+            case .needsUnlock: "Unlock this volume to inspect snapshots."
+            case .mountUnknown: "The mount state of this volume is not known yet. Refresh to check again."
+            case .lockUnknown: "It is not known whether this volume is locked. Refresh to check again."
+            }
+            if let reason {
+                Text(reason).foregroundStyle(.secondary)
             } else {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
@@ -333,12 +346,7 @@ struct DiskInspector: View {
     private func field(_ name: LocalizedStringKey, _ value: String, help: String? = nil) -> some View {
         GridRow {
             Text(name).foregroundStyle(.secondary)
-            // Paths, UUIDs and product strings wrap instead of widening the
-            // grid past the window; the middle truncates so the end, which
-            // tells files apart, stays visible.
             Text(value).monospacedDigit().textSelection(.enabled)
-                .lineLimit(1...3)
-                .truncationMode(.middle)
                 .help(help.flatMap { $0 == value ? nil : $0 } ?? "")
         }
     }
@@ -488,8 +496,10 @@ private struct CapacityBar: View {
         VStack(alignment: .leading, spacing: 5) {
             GeometryReader { proxy in
                 ZStack(alignment: .leading) {
-                    Capsule().fill(.quaternary)
-                    Capsule().fill(Color.accentColor).frame(width: proxy.size.width * fraction)
+                    RoundedRectangle(cornerRadius: 2).fill(.quaternary)
+                    RoundedRectangle(cornerRadius: 2)
+                        .fill(Color.accentColor)
+                        .frame(width: fillWidth(in: proxy.size.width))
                 }
             }
             .frame(height: 8)
@@ -503,5 +513,12 @@ private struct CapacityBar: View {
     private var fraction: Double {
         guard total > 0 else { return 0 }
         return min(1, max(0, Double(used) / Double(total)))
+    }
+
+    /// A small but nonzero usage stays visible as a mark three points wide,
+    /// the same at any window size. The caption carries the exact figure.
+    private func fillWidth(in width: Double) -> Double {
+        guard fraction > 0 else { return 0 }
+        return min(width, max(width * fraction, 3))
     }
 }

@@ -193,6 +193,7 @@ struct DiskWindow: View {
                                   originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
                                   select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) },
+                                  retryDetails: { browser.retryDetail($0) },
                                   cutaway: cutaway)
                         // One inspector per device: moving around inside a
                         // device keeps the disk map, its focus and its motion.
@@ -228,9 +229,16 @@ struct DiskWindow: View {
                     ContentUnavailableView {
                         Label(snapshot.incomplete ? "Inventory Incomplete" : "No Disks", systemImage: "externaldrive")
                     } description: {
-                        Text(snapshot.incomplete
-                            ? "Refresh to check for connected media."
-                            : "Connect a drive or open a disk image.")
+                        VStack(spacing: 8) {
+                            Text(snapshot.incomplete
+                                ? "Refresh to check for connected media."
+                                : "Connect a drive or open a disk image.")
+                            if !snapshot.incomplete {
+                                Text("Physical disk erase and repartition are not available in this build.")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     } actions: {
                         HStack {
                             Button("Open Image…") { openImage { openWindow(value: $0) } }
@@ -396,7 +404,10 @@ struct DiskWindow: View {
 
     private func refresh() {
         browser.refresh()
-        browser.details(detailTargets)
+        // An explicit refresh re-reads the selected targets' details, even
+        // when their current facts look up to date; the automatic
+        // onChange path keeps using the deduplicated request.
+        browser.refreshDetails(detailTargets)
     }
 
     /// The selection's last known name, or its identifier when the name was
@@ -466,17 +477,18 @@ extension InventorySnapshot {
         } else {
             if node.kind != .device, displayName(for: node) != node.name { parts.append(node.disk.rawValue) }
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
-            if node.kind == .device, let port = node.detail.value?.usbPort {
-                // Compact but lossless: the low 16 bits of a USB location are
-                // usually zero (0x14100000 and 0x14200000 would both collapse
-                // to 0000), so the high half is shown only when the low half
-                // carries no information. The inspector's USB Location field
-                // always shows the full value.
-                let hex = String(format: "%08X", port)
-                parts.append("USB · " + (port & 0xFFFF == 0 ? String(hex.prefix(4)) : hex))
-            }
-            if node.kind == .device, let transport = node.detail.value?.transport, !isDiskImage(node) {
-                parts.append(transport)
+            if node.kind == .device {
+                let transport = isDiskImage(node) ? nil : node.detail.value?.transport
+                if let port = node.detail.value?.usbPort {
+                    // The connection and its USB location are one part, “USB · 1410”.
+                    // The low half of a location is usually zero, and only then
+                    // left out, so two ports never read the same. The inspector's
+                    // USB Location field has the full value.
+                    let hex = String(format: "%08X", port)
+                    parts.append((transport ?? "USB") + " · " + (port & 0xFFFF == 0 ? String(hex.prefix(4)) : hex))
+                } else if let transport {
+                    parts.append(transport)
+                }
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")

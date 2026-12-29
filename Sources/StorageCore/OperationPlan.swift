@@ -187,6 +187,9 @@ public struct JobRecord: Identifiable, Codable, Sendable {
     public var systemError: Int32?
     var requestedMount: Bool?
 
+    /// A finished creation job published this exact image file, unchanged
+    /// since (same device, inode and timestamps). Any other record — including
+    /// a creation of a different image — establishes nothing for this file.
     public func created(_ image: ImageFileInspection) -> Bool {
         (verb == .createImage || verb == .createEncryptedImage) && phase == .completed && observation?.published == true
             && observation?.createdVersion == image.version

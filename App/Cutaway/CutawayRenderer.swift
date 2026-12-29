@@ -499,11 +499,12 @@ struct CutawayRenderer {
             return describe(item, row: model.device, key: .device)
         }
         // At rest, name every partition, including the slivers too thin to
-        // read; in a narrow window the sizes give way first.
+        // read; in a narrow window the sizes give way first, then the list
+        // is cut between names.
         let parts = model.device.items.filter { !$0.isSpace }
         let sized = parts.map { "\($0.title) \(DisplayBytes.short($0.bytes))" }.joined(separator: " · ")
-        let named = parts.map(\.title).joined(separator: " · ")
-        return Readout(titles: [sized, named], facts: [String(localized: "\(parts.count) partitions")])
+        return Readout(titles: [sized] + ReadoutWordings.list(parts.map(\.title)),
+                       facts: [String(localized: "\(parts.count) partitions")])
     }
 
     private func describe(_ item: CutawayModel.Item, row: CutawayModel.Row, key: CutawayMotion.RowKey) -> Readout {
@@ -539,8 +540,9 @@ struct CutawayRenderer {
                 enlarged = String(localized: "drawn \(Self.magnification(ratio))× larger")
             }
         }
-        let facts = [measure, short].compactMap { $0 }.map { [$0, enlarged].compactMap { $0 }.joined(separator: " · ") }
-        return Readout(titles: titles, facts: facts)
+        // The enlargement is the point of the line, so it stays when the
+        // measure gives way; the last wording is a bare fact.
+        return Readout(titles: titles, facts: ReadoutWordings.facts(measure: measure, short: short, enlarged: enlarged))
     }
 
     static func offset(_ bytes: UInt64) -> String { bytes == 0 ? "0" : DisplayBytes.short(bytes) }

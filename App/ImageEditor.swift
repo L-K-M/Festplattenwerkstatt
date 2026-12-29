@@ -116,8 +116,12 @@ struct ImageEditor: View {
                         }
                         .disabled(!createQualified || encrypt)
                         if jobs.capabilities.status(for: .createEncryptedImage, target: .localASIF) == .qualified {
-                            Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
-                                .disabled(!supportsEncryption)
+                            // In the value column like the pickers above, not in the label column.
+                            LabeledContent("Encrypt Image (AES-256)") {
+                                Toggle("Encrypt Image (AES-256)", isOn: $encrypt)
+                                    .labelsHidden()
+                                    .disabled(!supportsEncryption)
+                            }
                             if !supportsEncryption {
                                 Text("Choose ASIF and APFS to encrypt the image.")
                                     .font(.callout).foregroundStyle(.secondary)
@@ -133,7 +137,8 @@ struct ImageEditor: View {
                         }
                         if jobs.journalUnavailable {
                             Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
-                        } else if let capabilityUnavailable {
+                        } else if jobs.loaded, let capabilityUnavailable {
+                            // Not before the journal is read, or it flashes as the window opens.
                             Text(capabilityUnavailable).foregroundStyle(.secondary)
                         }
                         if let issue {
@@ -367,7 +372,11 @@ struct ImageEditor: View {
     }
 
     private func save() {
-        guard canSave, !creating, chosen == nil, !panelOpen, let window else { return }
+        guard canSave, !creating, chosen == nil, !panelOpen else { return }
+        guard let window else {
+            issue = String(localized: "The window is not ready yet. Try again in a moment.")
+            return
+        }
         let previous = field ?? .size
         do { try draft.commitSize(locale: locale) }
         catch { showSizeIssue(); return }
@@ -472,7 +481,7 @@ private struct CreateImagePreview: View {
     @State private var destination: DestinationVolume?
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
+        ScrollingSheet(width: 475, spacing: 16) {
             Text("Create Disk Image").font(.title2.weight(.semibold))
             Text(plan.destination.path)
                 .textSelection(.enabled).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
@@ -495,21 +504,17 @@ private struct CreateImagePreview: View {
                 NewImagePasswordFields(credentials: $credentials)
             }
             Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)
-            HStack {
-                Spacer()
-                Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                Button("Create Disk Image") {
-                    if plan.encrypted {
-                        guard let input = credentials.take() else { return }
-                        create(input)
-                    } else {
-                        create(nil)
-                    }
-                }.keyboardShortcut(.defaultAction)
-            }
+        } actions: {
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+            Button("Create Disk Image") {
+                if plan.encrypted {
+                    guard let input = credentials.take() else { return }
+                    create(input)
+                } else {
+                    create(nil)
+                }
+            }.keyboardShortcut(.defaultAction)
         }
-        .padding(24)
-        .frame(width: 475)
         .task {
             let folder = plan.destination.deletingLastPathComponent()
             destination = await Task.detached { DestinationVolume.read(folder) }.value

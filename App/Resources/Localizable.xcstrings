@@ -1191,6 +1191,16 @@
         }
       }
     },
+    "Created here, unchanged since, with its creation job still in Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erstellt, seitdem unverändert, Erstellungsauftrag noch unter „Aktivität“"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
@@ -2221,6 +2231,16 @@
         }
       }
     },
+    "It is not known whether this volume is locked. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht bekannt, ob dieses Volume gesperrt ist. Aktualisiere die Ansicht und versuche es erneut."
+          }
+        }
+      }
+    },
     "Job": {
       "localizations": {
         "de": {
@@ -2501,6 +2521,16 @@
         }
       }
     },
+    "Met": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfüllt"
+          }
+        }
+      }
+    },
     "Microsoft Basic Data": {
       "localizations": {
         "de": {
@@ -2571,6 +2601,26 @@
         }
       }
     },
+    "Mount and unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mount and unmount qualified for this build": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren und Deaktivieren für diesen Build freigegeben"
+          }
+        }
+      }
+    },
     "Mount needs a qualified lifecycle path for this volume.": {
       "localizations": {
         "de": {
@@ -2581,12 +2631,12 @@
         }
       }
     },
-    "Mount this volume to inspect its snapshots.": {
+    "Mount this volume to inspect snapshots.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Mounte dieses Volume, um seine Snapshots anzuzeigen."
+            "value": "Binde dieses Volume ein, um Schnappschüsse zu prüfen."
           }
         }
       }
@@ -2607,6 +2657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingebunden"
+          }
+        }
+      }
+    },
+    "Mounting on attach needs both:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktivieren beim Einbinden ist beides nötig:"
           }
         }
       }
@@ -2716,7 +2776,7 @@
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Kein Disk Image"
+            "value": "Kein Image"
           }
         }
       }
@@ -2807,6 +2867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not Met": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht erfüllt"
           }
         }
       }
@@ -3097,6 +3167,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Physische Speicher"
+          }
+        }
+      }
+    },
+    "Physical disk erase and repartition are not available in this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physische Datenträger lassen sich in diesem Build nicht löschen oder neu partitionieren."
           }
         }
       }
@@ -3637,6 +3717,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Erneut versuchen"
+          }
+        }
+      }
+    },
+    "Retry Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details erneut laden"
           }
         }
       }
@@ -4331,12 +4421,12 @@
         }
       }
     },
-    "The lock state is not known yet. Refresh to check again.": {
+    "The mount state of this volume is not known yet. Refresh to check again.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Der Sperrzustand ist noch nicht bekannt. Aktualisiere die Ansicht, um erneut zu prüfen."
+            "value": "Der Einbindungsstatus dieses Volumes ist noch nicht bekannt. Aktualisiere die Ansicht und versuche es erneut."
           }
         }
       }
@@ -4501,6 +4591,16 @@
         }
       }
     },
+    "The window is not ready yet. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Fenster ist noch nicht bereit. Versuche es gleich noch einmal."
+          }
+        }
+      }
+    },
     "This Drive": {
       "localizations": {
         "de": {
@@ -4557,16 +4657,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dies betrifft auch ausgeblendete Aufträge. Ohne den Eintrag zur Erstellung lassen sich manche Images hier nicht mehr aktivieren. Aktive und ungeklärte Aufträge bleiben erhalten."
-          }
-        }
-      }
-    },
-    "To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Aktivieren beim Einbinden ein hier erstelltes, unverändertes APFS-Image wählen. Der Erstellungsauftrag muss noch unter „Aktivität“ stehen."
           }
         }
       }
@@ -4681,12 +4771,12 @@
         }
       }
     },
-    "Unlock this volume to inspect its snapshots.": {
+    "Unlock this volume to inspect snapshots.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Entsperre dieses Volume, um seine Snapshots anzuzeigen."
+            "value": "Entsperre dieses Volume, um Schnappschüsse zu prüfen."
           }
         }
       }
@@ -5051,12 +5141,12 @@
         }
       }
     },
-    "Why isn't more available?": {
+    "Why isn’t more available?": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Warum ist mehr nicht verfügbar?"
+            "value": "Warum sind andere Aktionen nicht verfügbar?"
           }
         }
       }
