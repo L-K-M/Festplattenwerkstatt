@@ -9,7 +9,8 @@ private actor CountingDetailProbe {
     var mount = "/Volumes/Ready"
 
     func read(_ spec: ToolSpec) async throws -> Data {
-        guard spec.arguments.count == 3, spec.arguments[0] == "info", spec.arguments[1] == "-plist" else {
+        guard spec.tool == .diskutil, spec.arguments.count == 3,
+              spec.arguments[0] == "info", spec.arguments[1] == "-plist" else {
             throw ReadError.unavailable
         }
         infoReads += 1
@@ -114,7 +115,9 @@ private actor GatedProbe {
     private(set) var infoReads = 0
 
     func read(_ spec: ToolSpec) async throws -> Data {
-        guard spec.arguments.first == "info" else { throw ReadError.unavailable }
+        // Only a per-node diskutil info; the bulk hdiutil info is not one.
+        guard spec.tool == .diskutil, spec.arguments.count == 3,
+              spec.arguments[0] == "info", spec.arguments[1] == "-plist" else { throw ReadError.unavailable }
         infoReads += 1
         await withCheckedContinuation { blocked.append($0) }
         throw ReadError.unavailable
