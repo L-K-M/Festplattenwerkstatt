@@ -145,9 +145,11 @@ public actor Inventory {
     }
 
     public func refresh() {
+        let wasQueued = refreshQueued
+        scheduleRefresh()
+        guard !wasQueued else { return }
         snapshot.refreshing = true
         publish()
-        scheduleRefresh()
     }
 
     private func retire(_ disk: DiskID) {
