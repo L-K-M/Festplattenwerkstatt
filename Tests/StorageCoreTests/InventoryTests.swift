@@ -76,6 +76,29 @@ struct InventoryTests {
         try await slow.complete(Data())
     }
 
+    /// Each arbitration event applies its change and queues a scan. The
+    /// scan's refreshing flag belongs to the same broadcast, so watchers
+    /// see exactly one snapshot per event rather than an event snapshot
+    /// immediately superseded by a refreshing one.
+    @Test func mediaEventPublishesOneSnapshotCarryingTheRefreshingState() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
+            return try await probe.suspend()
+        })
+        let disk = DiskID("disk43")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true,
+                                           name: "Combined"))
+        // Let the scan's probes start; they stay blocked and publish nothing.
+        try await Task.sleep(for: .milliseconds(200))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let snapshot = try #require(await updates.next())
+        #expect(snapshot.revision == 1)
+        #expect(snapshot.refreshing)
+        #expect(snapshot.nodes[disk]?.name == "Combined")
+        try await probe.complete(Data())
+    }
+
     @Test func bulkInventoryPreservesAPFSVolumeFields() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
@@ -317,5 +340,67 @@ struct InventoryTests {
         #expect(replacement.id.registryEntry == 45)
         #expect(replacement.name == "Replacement")
         #expect(replacement.detail.value?.mountPoint == nil)
+    }
+
+    @Test func repeatedDirectRefreshPublishesOnlyOnceWhileQueued() async throws {
+        let inventory = Inventory(read: { _ in throw ReadError.unavailable })
+
+        // Initial snapshot has revision 0.
+        var initial = await inventory.updates().makeAsyncIterator()
+        let first = try #require(await initial.next())
+        #expect(first.revision == 0)
+        #expect(first.refreshing == false)
+
+        // First direct refresh starts a debounce and publishes.
+        await inventory.refresh()
+        var afterFirst = await inventory.updates().makeAsyncIterator()
+        let second = try #require(await afterFirst.next())
+        #expect(second.revision == 1)
+        #expect(second.refreshing == true)
+
+        // A second direct refresh during the debounce supersedes the scan
+        // generation but must not publish another revision.
+        await inventory.refresh()
+        var afterSecond = await inventory.updates().makeAsyncIterator()
+        let third = try #require(await afterSecond.next())
+        #expect(third.revision == 1)
+    }
+
+    @Test func receivePublishesExactlyOnceEvenWhenRefreshQueued() async throws {
+        let inventory = Inventory(read: { _ in throw ReadError.unavailable })
+
+        // Queue a refresh first so refreshQueued is true.
+        await inventory.refresh()
+        var queued = await inventory.updates().makeAsyncIterator()
+        let queuedSnapshot = try #require(await queued.next())
+        #expect(queuedSnapshot.refreshing == true)
+        let revisionBeforeEvent = queuedSnapshot.revision
+
+        // A media event must publish its changed snapshot exactly once,
+        // even while a refresh is already queued.
+        let disk = DiskID("disk99")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 99, whole: true))
+        var afterEvent = await inventory.updates().makeAsyncIterator()
+        let eventSnapshot = try #require(await afterEvent.next())
+        #expect(eventSnapshot.revision == revisionBeforeEvent + 1)
+        #expect(eventSnapshot.nodes[disk] != nil)
+        #expect(eventSnapshot.refreshing == true)
+    }
+
+    @Test func receivePublishesExactlyOnceWhenRefreshNotQueued() async throws {
+        let inventory = Inventory(read: { _ in throw ReadError.unavailable })
+
+        var initial = await inventory.updates().makeAsyncIterator()
+        let first = try #require(await initial.next())
+        #expect(first.revision == 0)
+
+        // No refresh is queued; receive must still publish exactly once.
+        let disk = DiskID("disk100")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 100, whole: true))
+        var afterEvent = await inventory.updates().makeAsyncIterator()
+        let eventSnapshot = try #require(await afterEvent.next())
+        #expect(eventSnapshot.revision == 1)
+        #expect(eventSnapshot.nodes[disk] != nil)
+        #expect(eventSnapshot.refreshing == true)
     }
 }

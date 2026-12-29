@@ -8,6 +8,9 @@ struct DiskInspector: View {
     let originalImage: URL?
     let select: (AttachmentID) -> Void
     let loadSnapshots: () async throws -> [VolumeSnapshot]
+    /// Forces a fresh detail probe for the selection, even when its current
+    /// fact looks up to date.
+    let retryDetails: (AttachmentID) -> Void
     let cutaway: CutawayMotion
     @State private var snapshots: [VolumeSnapshot]?
     @State private var loadingSnapshots = false
@@ -28,8 +31,13 @@ struct DiskInspector: View {
                         .padding(.top, 4)
                 }
                 if case let .lastKnown(_, at) = node.detail {
-                    Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
-                        .font(.callout).foregroundStyle(.secondary)
+                    HStack(spacing: 10) {
+                        Text("Last known details from \(at.formatted(date: .omitted, time: .standard)). Refresh to check again.")
+                            .font(.callout).foregroundStyle(.secondary)
+                        Button("Retry Details") { retryDetails(node.id) }
+                            .buttonStyle(.link)
+                            .font(.callout)
+                    }
                 }
                 if snapshot.incomplete {
                     Label("Some disk information is unavailable. Refresh to retry.", systemImage: "exclamationmark.circle")
