@@ -2681,16 +2681,6 @@
         }
       }
     },
-    "Needs Qualification": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Qualifizierung erforderlich"
-          }
-        }
-      }
-    },
     "Needs up to %@, %@ available": {
       "localizations": {
         "de": {
@@ -2777,6 +2767,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine Aktivität"
+          }
+        }
+      }
+    },
+    "No Disk Image": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Image"
           }
         }
       }
@@ -2987,6 +2987,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image öffnen …"
+          }
+        }
+      }
+    },
+    "Open an ASIF or RAW image file to inspect it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne eine ASIF- oder RAW-Image-Datei, um sie zu prüfen."
           }
         }
       }
@@ -5127,6 +5137,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wartet auf Auftrag %@"
+          }
+        }
+      }
+    },
+    "Why isn’t more available?": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Warum sind andere Aktionen nicht verfügbar?"
           }
         }
       }

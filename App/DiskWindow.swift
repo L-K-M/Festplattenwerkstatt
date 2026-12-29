@@ -477,11 +477,18 @@ extension InventorySnapshot {
         } else {
             if node.kind != .device, displayName(for: node) != node.name { parts.append(node.disk.rawValue) }
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
-            if node.kind == .device, let port = node.detail.value?.usbPort {
-                parts.append(String(format: "0x%08X", port))
-            }
-            if node.kind == .device, let transport = node.detail.value?.transport, !isDiskImage(node) {
-                parts.append(transport)
+            if node.kind == .device {
+                let transport = isDiskImage(node) ? nil : node.detail.value?.transport
+                if let port = node.detail.value?.usbPort {
+                    // The connection and its USB location are one part, “USB · 1410”.
+                    // The low half of a location is usually zero, and only then
+                    // left out, so two ports never read the same. The inspector's
+                    // USB Location field has the full value.
+                    let hex = String(format: "%08X", port)
+                    parts.append((transport ?? "USB") + " · " + (port & 0xFFFF == 0 ? String(hex.prefix(4)) : hex))
+                } else if let transport {
+                    parts.append(transport)
+                }
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
