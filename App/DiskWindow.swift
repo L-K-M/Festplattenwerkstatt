@@ -259,7 +259,7 @@ struct DiskWindow: View {
                 DiskActions(node: selected, browser: browser, plates: plates, managed: managedSelection != nil, rename: renameCommand)
                     .help("Show disk actions and their requirements")
                 if let selected { DiskCopyMenu(node: selected, snapshot: snapshot) }
-                Menu("Add", systemImage: "plus") {
+                Menu("Add", systemImage: "plus.square.on.square") {
                     Button("New Disk Image…") { openWindow(id: "new-image") }
                         .help("Create a blank disk image")
                     Button("Open Image…") { openImage { openWindow(value: $0) } }
