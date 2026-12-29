@@ -23,7 +23,7 @@ private actor CountingDetailProbe {
 
     func waitForReads(_ count: Int) async throws {
         for _ in 0..<200 {
-            if await infoReads >= count { return }
+            if infoReads >= count { return }
             try await Task.sleep(for: .milliseconds(10))
         }
         throw ReadError.unavailable
@@ -187,7 +187,7 @@ private actor GatedProbe {
 
     func waitForReads(_ count: Int) async throws {
         for _ in 0..<200 {
-            if await infoReads >= count { return }
+            if infoReads >= count { return }
             try await Task.sleep(for: .milliseconds(10))
         }
         throw ReadError.unavailable
