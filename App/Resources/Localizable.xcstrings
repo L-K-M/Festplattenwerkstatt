@@ -2591,6 +2591,16 @@
         }
       }
     },
+    "Mount this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
     "Mount without opening a Finder window": {
       "localizations": {
         "de": {
@@ -4481,6 +4491,16 @@
         }
       }
     },
+    "The volume’s lock state has not been read. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sperrstatus dieses Volumes wurde nicht gelesen. Aktualisiere die Ansicht, um erneut zu prüfen."
+          }
+        }
+      }
+    },
     "This Drive": {
       "localizations": {
         "de": {
@@ -4657,6 +4677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre dieses Volume, um Schnappschüsse zu prüfen."
           }
         }
       }

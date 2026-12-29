@@ -271,12 +271,27 @@ struct DiskInspector: View {
         snapshot.displayName(for: partition)
     }
 
+    /// The step or steps between the reader and the snapshot list, named
+    /// exactly: mounting a volume that is merely unmounted is not unlocking,
+    /// and a mounted locked volume is already mounted.
+    private var snapshotPrerequisite: String {
+        let needsMount = node.detail.value?.mounted != true
+        let needsUnlock = node.locked == true
+        if needsMount && needsUnlock { return String(localized: "Mount and unlock this volume to inspect snapshots.") }
+        if needsUnlock { return String(localized: "Unlock this volume to inspect snapshots.") }
+        return String(localized: "Mount this volume to inspect snapshots.")
+    }
+
     private var snapshotSection: some View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
-            if node.detail.value?.mounted != true || node.locked != false {
-                Text("Mount and unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            if node.locked == nil {
+                // The APFS probe has not reported this volume's lock state,
+                // so neither mounting nor unlocking can be ruled in or out.
+                Text("The volume’s lock state has not been read. Refresh to check again.").foregroundStyle(.secondary)
+            } else if node.detail.value?.mounted != true || node.locked == true {
+                Text(snapshotPrerequisite).foregroundStyle(.secondary)
             } else {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
