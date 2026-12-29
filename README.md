@@ -49,6 +49,7 @@ xcodegen generate
 xcodebuild -scheme Festplattenwerkstatt -configuration Debug -derivedDataPath "$PWD/DerivedData" CODE_SIGNING_ALLOWED=NO build
 swift test -Xswiftc -warnings-as-errors -Xcc -Werror
 python3 scripts/test-hardware-check.py
+python3 scripts/test-localization.py
 ```
 
 For a locally signed build replace `CODE_SIGNING_ALLOWED=NO` with `CODE_SIGN_STYLE=Manual DEVELOPMENT_TEAM=293A48LC7B CODE_SIGN_IDENTITY="Apple Development"` if the matching identity is available. Debug and Release configurations use the same signing and build checks. A Debug app launched with `FPW_FIXTURE` set to the absolute golden fixture path displays its recorded inventory.
