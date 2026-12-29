@@ -116,50 +116,54 @@ struct ImageRenameSheet: View {
     @FocusState private var editing: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text("Rename APFS Volume").font(.title2.weight(.semibold))
-            if let plan {
-                if let snapshot, snapshot.node(node.id) != nil, plan.volume == node.disk,
-                   let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
-                                                          naming: [plan.volume], snapshot: snapshot) {
-                    map.padding(.vertical, 4)
+        // Deep paths and a wrapped error scroll; Cancel and the final action
+        // stay reachable at the bottom of a bounded sheet.
+        ScrollView {
+            VStack(alignment: .leading, spacing: 14) {
+                    Text("Rename APFS Volume").font(.title2.weight(.semibold))
+                if let plan {
+                    if let snapshot, snapshot.node(node.id) != nil, plan.volume == node.disk,
+                       let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
+                                                              naming: [plan.volume], snapshot: snapshot) {
+                        map.padding(.vertical, 4)
+                    }
+                    Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
+                        GridRow { Text("Disk Image"); Text(plan.imagePath).textSelection(.enabled) }
+                        GridRow { Text("Volume UUID"); Text(plan.volumeUUID).textSelection(.enabled) }
+                        GridRow { Text("Mount Point"); Text(plan.mount).textSelection(.enabled) }
+                        GridRow { Text("Current Name"); Text(plan.oldName) }
+                        GridRow { Text("New Name"); Text(plan.newName).bold() }
+                    }
+                    .fixedSize(horizontal: false, vertical: true)
+                    Text("This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.")
+                } else {
+                    LabeledContent("Current Name", value: node.name)
+                    TextField("New Name", text: $name).focused($editing).disabled(working)
+                    if !name.isEmpty && !validName {
+                        Text("Use a different name of up to 255 bytes. Avoid slashes, colons, control characters and a leading dash or period.")
+                            .foregroundStyle(.secondary)
+                    }
                 }
-                Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
-                    GridRow { Text("Disk Image"); Text(plan.imagePath).textSelection(.enabled) }
-                    GridRow { Text("Volume UUID"); Text(plan.volumeUUID).textSelection(.enabled) }
-                    GridRow { Text("Mount Point"); Text(plan.mount).textSelection(.enabled) }
-                    GridRow { Text("Current Name"); Text(plan.oldName) }
-                    GridRow { Text("New Name"); Text(plan.newName).bold() }
-                }
-                .fixedSize(horizontal: false, vertical: true)
-                Text("This changes the volume inside the original ASIF. It stays mounted. The mount point may change, which can break saved paths.")
-            } else {
-                LabeledContent("Current Name", value: node.name)
-                TextField("New Name", text: $name).focused($editing).disabled(working)
-                if !name.isEmpty && !validName {
-                    Text("Use a different name of up to 255 bytes. Avoid slashes, colons, control characters and a leading dash or period.")
+                if working { ProgressView("Checking the mounted volume…").controlSize(.small) }
+                if failed {
+                    Text("Refresh Disks and check Activity. Select a writable, unencrypted ASIF with one mounted APFS volume and no volume group.")
                         .foregroundStyle(.secondary)
                 }
-            }
-            if working { ProgressView("Checking the mounted volume…").controlSize(.small) }
-            if failed {
-                Text("Refresh Disks and check Activity. Select a writable, unencrypted ASIF with one mounted APFS volume and no volume group.")
-                    .foregroundStyle(.secondary)
-            }
-            HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Spacer()
-                if let plan {
-                    Button("Back") { self.plan = nil; failed = false; editing = true }
-                    Button("Rename Volume") { submit(plan) }
-                } else {
-                    Button("Review Changes…") { review() }.keyboardShortcut(.defaultAction).disabled(!validName)
+                HStack {
+                    Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                    Spacer()
+                    if let plan {
+                        Button("Back") { self.plan = nil; failed = false; editing = true }
+                        Button("Rename Volume") { submit(plan) }
+                    } else {
+                        Button("Review Changes…") { review() }.keyboardShortcut(.defaultAction).disabled(!validName)
+                    }
                 }
+                .disabled(working)
             }
-            .disabled(working)
+            .padding(24)
         }
-        .padding(24)
-        .frame(width: 490)
+        .frame(width: 490, maxHeight: 560)
         .onAppear { editing = true }
         .interactiveDismissDisabled(working)
     }
