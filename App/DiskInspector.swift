@@ -275,8 +275,13 @@ struct DiskInspector: View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
-            if node.detail.value?.mounted != true || node.locked != false {
-                Text("Mount and unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            if node.detail.value?.mounted != true {
+                Text("Mount this volume to inspect its snapshots.").foregroundStyle(.secondary)
+            } else if node.locked == true {
+                Text("Unlock this volume to inspect its snapshots.").foregroundStyle(.secondary)
+            } else if node.locked == nil {
+                // An unprobed lock state is not a locked volume.
+                Text("The lock state is not known yet. Refresh to check again.").foregroundStyle(.secondary)
             } else {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
@@ -328,7 +333,12 @@ struct DiskInspector: View {
     private func field(_ name: LocalizedStringKey, _ value: String, help: String? = nil) -> some View {
         GridRow {
             Text(name).foregroundStyle(.secondary)
+            // Paths, UUIDs and product strings wrap instead of widening the
+            // grid past the window; the middle truncates so the end, which
+            // tells files apart, stays visible.
             Text(value).monospacedDigit().textSelection(.enabled)
+                .lineLimit(1...3)
+                .truncationMode(.middle)
                 .help(help.flatMap { $0 == value ? nil : $0 } ?? "")
         }
     }

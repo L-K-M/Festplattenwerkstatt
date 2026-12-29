@@ -467,7 +467,9 @@ extension InventorySnapshot {
             if node.kind != .device, displayName(for: node) != node.name { parts.append(node.disk.rawValue) }
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
             if node.kind == .device, let port = node.detail.value?.usbPort {
-                parts.append(String(format: "0x%08X", port))
+                // The sidebar stays compact; the inspector's USB Location
+                // field and the comparison card carry the full value.
+                parts.append("USB · " + String(format: "%04X", port & 0xFFFF))
             }
             if node.kind == .device, let transport = node.detail.value?.transport, !isDiskImage(node) {
                 parts.append(transport)

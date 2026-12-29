@@ -38,7 +38,13 @@ struct Festplattenwerkstatt: App {
         .commandsRemoved()
 
         WindowGroup("Disk Image", for: URL.self) { $url in
-            if let url { ImageFileWindow(url: url, jobs: jobs, browser: browser) }
+            if let url {
+                ImageFileWindow(url: url, jobs: jobs, browser: browser)
+            } else {
+                // A document event without a URL must not open an empty window.
+                ContentUnavailableView("No Disk Image", systemImage: "opticaldiscdrive",
+                                       description: Text("Open an ASIF or RAW image file to inspect it."))
+            }
         }
         .defaultSize(width: 570, height: 510)
         .commandsRemoved()
