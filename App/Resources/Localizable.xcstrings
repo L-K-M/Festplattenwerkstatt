@@ -3091,6 +3091,16 @@
         }
       }
     },
+    "Physical disk erase and repartition are not available in this build.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Physisches Löschen und Neupartitionieren von Datenträgern ist in diesem Build nicht verfügbar."
+          }
+        }
+      }
+    },
     "Plate": {
       "localizations": {
         "de": {
