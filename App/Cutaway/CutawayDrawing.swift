@@ -135,6 +135,7 @@ private struct CutawayAccessibilityElements: View {
 
     private struct Element: Identifiable {
         let id: String
+        /// The cursor's frame, in the strip's coordinates.
         let frame: CGRect
         let item: CutawayModel.Item
         let selected: Bool
@@ -146,13 +147,9 @@ private struct CutawayAccessibilityElements: View {
             ZStack(alignment: .topLeading) {
                 let width = proxy.size.width - 2 * CutawayMetrics.margin
                 ForEach(elements(width: width)) { element in
-                    // Slivers get a frame wide enough for VoiceOver's cursor
-                    // and for tools that skip hairline elements.
-                    let frameWidth = max(element.frame.width, 24)
-                    let x = min(max(element.frame.midX - frameWidth / 2, 0), max(width - frameWidth, 0))
                     Color.clear
-                        .frame(width: frameWidth, height: element.frame.height)
-                        .offset(x: x + CutawayMetrics.margin, y: element.frame.minY)
+                        .frame(width: element.frame.width, height: element.frame.height)
+                        .offset(x: element.frame.minX + CutawayMetrics.margin, y: element.frame.minY)
                         .accessibilityElement()
                         .accessibilityLabel(label(element))
                         .accessibilityValue(value(element))
@@ -165,23 +162,31 @@ private struct CutawayAccessibilityElements: View {
         }
     }
 
+    /// One element per block that is not alignment filler. Each frame is
+    /// wide enough for VoiceOver's cursor and for tools that skip hairline
+    /// elements, and clear of its neighbours': left to clamp itself, three
+    /// slivers at one end all landed on the same 24 points.
     private func elements(width: Double) -> [Element] {
         typealias M = CutawayMetrics
-        var result: [Element] = []
         let device = model.device
-        let deviceWidths = motion.settledWidths(for: device, width: width)
-        for (item, (start, itemWidth)) in zip(device.items, zip(MapLens.starts(deviceWidths), deviceWidths)) where item.material != .filler {
-            result.append(Element(id: "d:" + item.id, frame: CGRect(x: start, y: M.faceTop, width: itemWidth, height: M.face + M.edge),
-                                  item: item, selected: item.id == device.selected, row: device))
-        }
+        var result = row(device, widths: motion.settledWidths(for: device, width: width), totalWidth: width,
+                         y: M.faceTop, height: M.face + M.edge, key: "d")
         if let detail = model.detail {
-            let widths = motion.settledWidths(for: detail, width: width)
-            for (item, (start, itemWidth)) in zip(detail.items, zip(MapLens.starts(widths), widths)) {
-                result.append(Element(id: "x:" + item.id, frame: CGRect(x: start, y: M.trayTop, width: itemWidth, height: M.trayFace + M.trayEdge),
-                                      item: item, selected: item.id == detail.selected, row: detail))
-            }
+            result += row(detail, widths: motion.settledWidths(for: detail, width: width), totalWidth: width,
+                          y: M.trayTop, height: M.trayFace + M.trayEdge, key: "x")
         }
         return result
+    }
+
+    private func row(_ row: CutawayModel.Row, widths: [Double], totalWidth: Double, y: Double, height: Double,
+                     key: String) -> [Element] {
+        let starts = MapLens.starts(widths)
+        let frames = AccessFrames.layout(starts: starts, widths: widths, totalWidth: totalWidth)
+        return zip(row.items, frames).compactMap { item, frame in
+            guard item.material != .filler else { return nil }
+            return Element(id: key + item.id, frame: CGRect(x: frame.x, y: y, width: frame.width, height: height),
+                           item: item, selected: item.id == row.selected, row: row)
+        }
     }
 
     /// Unallocated space selects nothing, so it reads as text, not a button.
