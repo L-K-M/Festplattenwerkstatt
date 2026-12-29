@@ -6,7 +6,7 @@ import UniformTypeIdentifiers
 struct DiagnosticsExport: View {
     let data: Data
     @Environment(\.dismiss) private var dismiss
-    @State private var saveFailed = false
+    @State private var issue: String?
     @State private var saving = false
     @State private var window: NSWindow?
 
@@ -23,10 +23,7 @@ struct DiagnosticsExport: View {
             }
             .padding(10)
             .background(.background.secondary)
-            if saveFailed {
-                Text("The report could not be saved. Choose a new name in a writable folder.")
-                    .foregroundStyle(.secondary)
-            }
+            if let issue { Text(issue).foregroundStyle(.secondary) }
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -41,9 +38,10 @@ struct DiagnosticsExport: View {
     private func save() {
         guard !saving else { return }
         guard let window else {
-            saveFailed = true
+            issue = String(localized: "The window is not ready yet. Try again in a moment.")
             return
         }
+        issue = nil
         saving = true
         let panel = NSSavePanel()
         panel.nameFieldStringValue = "Festplattenwerkstatt-Diagnostics.json"
@@ -62,7 +60,7 @@ struct DiagnosticsExport: View {
                 }.value
                 saving = false
                 if succeeded { dismiss() }
-                else { saveFailed = true }
+                else { issue = String(localized: "The report could not be saved. Choose a new name in a writable folder.") }
             }
         }
     }

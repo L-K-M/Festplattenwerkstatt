@@ -28,6 +28,7 @@ struct ImageFileWindow: View {
     @State private var submittingConversion = false
     @State private var choosingDestination = false
     @State private var conversionFailed = false
+    @State private var windowNotReady = false
     @State private var credentials = NewImagePassword()
     @State private var mapPlan: ImageMapPlan?
     @State private var mapJob: UUID?
@@ -218,6 +219,11 @@ struct ImageFileWindow: View {
             Button("Done", role: .cancel) {}
         } message: {
             Text("Choose a new filename with the suggested extension in a writable local folder and check Activity.")
+        }
+        .alert("Couldn’t Prepare Copy", isPresented: $windowNotReady) {
+            Button("Done", role: .cancel) {}
+        } message: {
+            Text("The window is not ready yet. Try again in a moment.")
         }
     }
 
@@ -524,7 +530,7 @@ struct ImageFileWindow: View {
         guard operation == .convertImage ? canConvert : available(operation),
               let inspection = inspection.observation else { return }
         guard let window else {
-            conversionFailed = true
+            windowNotReady = true
             return
         }
         let panel = NSSavePanel()
