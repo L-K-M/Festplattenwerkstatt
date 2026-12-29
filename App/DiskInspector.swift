@@ -329,6 +329,7 @@ struct DiskInspector: View {
         GridRow {
             Text(name).foregroundStyle(.secondary)
             Text(value).monospacedDigit().textSelection(.enabled)
+                .lineLimit(1).truncationMode(.middle)
                 .help(help.flatMap { $0 == value ? nil : $0 } ?? "")
         }
     }
