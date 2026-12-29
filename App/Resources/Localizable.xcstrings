@@ -4491,12 +4491,12 @@
         }
       }
     },
-    "This build inspects disks and images. Destructive operations are not available yet.": {
+    "This build inspects disks and images. Physical disk erase and repartitioning are not available yet.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Diese Version prüft Datenträger und Abbilder. Destruktive Vorgänge sind noch nicht verfügbar."
+            "value": "Diese Version prüft Datenträger und Abbilder. Das Löschen physischer Datenträger und das Partitionieren sind noch nicht verfügbar."
           }
         }
       }
