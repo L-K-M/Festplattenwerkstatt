@@ -328,7 +328,12 @@ struct DiskInspector: View {
     private func field(_ name: LocalizedStringKey, _ value: String, help: String? = nil) -> some View {
         GridRow {
             Text(name).foregroundStyle(.secondary)
-            Text(value).monospacedDigit().textSelection(.enabled)
+            Text(value)
+                .monospacedDigit()
+                .textSelection(.enabled)
+                .lineLimit(3)
+                .truncationMode(.middle)
+                .frame(maxWidth: .infinity, alignment: .leading)
                 .help(help.flatMap { $0 == value ? nil : $0 } ?? "")
         }
     }
