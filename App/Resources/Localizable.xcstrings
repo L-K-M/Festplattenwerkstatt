@@ -4481,6 +4481,16 @@
         }
       }
     },
+    "The window is not ready yet. Try again in a moment.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Das Fenster ist noch nicht bereit. Versuche es gleich noch einmal."
+          }
+        }
+      }
+    },
     "This Drive": {
       "localizations": {
         "de": {
