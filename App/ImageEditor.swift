@@ -26,9 +26,6 @@ struct ImageEditor: View {
     @State private var encrypt = false
     @State private var volumeNameEdited = false
     @State private var destination: DestinationVolume?
-    /// The focused field when a creation job started, so its end restores
-    /// focus only when the user never left the flow.
-    @State private var fieldWhenJobStarted: Field?
     @AppStorage("fpw.lastImageDirectory") private var lastImageDirectory = ""
     @FocusState private var field: Field?
 
@@ -141,8 +138,7 @@ struct ImageEditor: View {
                         if jobs.journalUnavailable {
                             Text("Check access to the app’s Activity journal.").foregroundStyle(.secondary)
                         } else if jobs.loaded, let capabilityUnavailable {
-                            // Quiesce until the journal's state is known, so the
-                            // gate copy does not flash on window open.
+                            // Not before the journal is read, or it flashes as the window opens.
                             Text(capabilityUnavailable).foregroundStyle(.secondary)
                         }
                         if let issue {
@@ -203,12 +199,7 @@ struct ImageEditor: View {
             WorkshopSounds.shared.play(.seal)
         }
         .onChange(of: creating) { _, running in
-            if !running {
-                // Restore the size field only when the user never left the
-                // flow; someone who tabbed to File Name keeps their caret.
-                if let started = fieldWhenJobStarted, field == started { restoreFocus(.size) }
-                fieldWhenJobStarted = nil
-            }
+            if !running { restoreFocus(.size) }
         }
         .sheet(item: $chosen, onDismiss: { restoreFocus(.size) }) { plan in
             CreateImagePreview(plan: plan) {
@@ -218,7 +209,6 @@ struct ImageEditor: View {
                 chosen = nil
                 // The prior job disappears from this view before the next
                 // record arrives. Keep the new plan across that gap.
-                fieldWhenJobStarted = field
                 submitting = true
                 submitted = plan
                 Task {
@@ -487,48 +477,40 @@ private struct CreateImagePreview: View {
     @State private var destination: DestinationVolume?
 
     var body: some View {
-        // A deep destination path wraps and scrolls instead of making the
-        // sheet very tall; Cancel and Create stay reachable at the bottom.
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                Text("Create Disk Image").font(.title2.weight(.semibold))
-                Text(plan.destination.path)
-                    .textSelection(.enabled).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    if plan.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
-                    if plan.filesystem != .none { GridRow { Text("Volume Name"); Text(plan.volumeName) } }
-                    GridRow { Text("Requested Size"); Text(DisplayBytes.exact(plan.requestedBytes)) }
-                    GridRow { Text("Logical Size"); Text(DisplayBytes.exact(plan.logicalBytes)) }
-                    GridRow { Text("Format"); Text(plan.format.rawValue) }
-                    GridRow {
-                        Text("File System")
-                        if plan.filesystem == .none { Text("None") } else { Text(plan.filesystem.rawValue) }
-                    }
-                }
-                .monospacedDigit()
-                if let destination {
-                    DestinationGauge(destination: destination, needs: plan.logicalBytes)
-                }
-                if plan.encrypted {
-                    NewImagePasswordFields(credentials: $credentials)
-                }
-                Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
-                    Button("Create Disk Image") {
-                        if plan.encrypted {
-                            guard let input = credentials.take() else { return }
-                            create(input)
-                        } else {
-                            create(nil)
-                        }
-                    }.keyboardShortcut(.defaultAction)
+        ScrollingSheet(width: 475, spacing: 16) {
+            Text("Create Disk Image").font(.title2.weight(.semibold))
+            Text(plan.destination.path)
+                .textSelection(.enabled).lineLimit(nil).fixedSize(horizontal: false, vertical: true)
+            Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+                if plan.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
+                if plan.filesystem != .none { GridRow { Text("Volume Name"); Text(plan.volumeName) } }
+                GridRow { Text("Requested Size"); Text(DisplayBytes.exact(plan.requestedBytes)) }
+                GridRow { Text("Logical Size"); Text(DisplayBytes.exact(plan.logicalBytes)) }
+                GridRow { Text("Format"); Text(plan.format.rawValue) }
+                GridRow {
+                    Text("File System")
+                    if plan.filesystem == .none { Text("None") } else { Text(plan.filesystem.rawValue) }
                 }
             }
-            .padding(24)
+            .monospacedDigit()
+            if let destination {
+                DestinationGauge(destination: destination, needs: plan.logicalBytes)
+            }
+            if plan.encrypted {
+                NewImagePasswordFields(credentials: $credentials)
+            }
+            Text("Choose a new filename. This operation preserves existing files.").foregroundStyle(.secondary)
+        } actions: {
+            Button("Cancel", action: cancel).keyboardShortcut(.cancelAction)
+            Button("Create Disk Image") {
+                if plan.encrypted {
+                    guard let input = credentials.take() else { return }
+                    create(input)
+                } else {
+                    create(nil)
+                }
+            }.keyboardShortcut(.defaultAction)
         }
-        .frame(width: 475).frame(maxHeight: 560)
         .task {
             let folder = plan.destination.deletingLastPathComponent()
             destination = await Task.detached { DestinationVolume.read(folder) }.value

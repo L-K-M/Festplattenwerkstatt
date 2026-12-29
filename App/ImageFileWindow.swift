@@ -91,48 +91,42 @@ struct ImageFileWindow: View {
     private var attachmentPreview: some View {
         inspector
         .sheet(item: $plan, onDismiss: { password = "" }) { plan in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Attach Read-Only Image").font(.title2.weight(.semibold))
-                    Text(plan.source.path).textSelection(.enabled)
-                    LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
-                    if plan.encrypted {
-                        SecureField("Image Password", text: $password)
-                        if issue { Text("Check the image and password before trying again.") }
-                    }
-                    if plan.mountReadOnly, let name = plan.volumeName {
-                        LabeledContent("Volume Name", value: name)
-                        Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Spacer()
-                        Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
-                        Button("Attach Read-Only") {
-                            let input = plan.encrypted ? try? ImagePassphrase(password) : nil
-                            guard !plan.encrypted || input != nil else { issue = true; return }
-                            password = ""
-                            self.plan = nil
-                            job = plan.id
-                            submittingAttachment = true
-                            Task {
-                                defer { submittingAttachment = false }
-                                do {
-                                    try await jobs.submit(plan, passphrase: input)
-                                    if record == nil { job = nil }
-                                } catch {
-                                    job = nil
-                                    issue = true
-                                }
-                            }
-                        }.keyboardShortcut(.defaultAction)
-                    }
+            ScrollingSheet(width: 460, maxHeight: 520) {
+                Text("Attach Read-Only Image").font(.title2.weight(.semibold))
+                Text(plan.source.path).textSelection(.enabled)
+                LabeledContent("Logical Size", value: DisplayBytes.exact(plan.logicalBytes))
+                if plan.encrypted {
+                    SecureField("Image Password", text: $password)
+                    if issue { Text("Check the image and password before trying again.") }
                 }
-                .padding(24)
+                if plan.mountReadOnly, let name = plan.volumeName {
+                    LabeledContent("Volume Name", value: name)
+                    Text("The volume will mount read-only without opening a Finder window. Unmount it before verifying or ejecting the image.")
+                        .foregroundStyle(.secondary)
+                } else {
+                    Text("The image will appear in Disks. Its volumes will stay unmounted.").foregroundStyle(.secondary)
+                }
+            } actions: {
+                Button("Cancel") { self.plan = nil }.keyboardShortcut(.cancelAction)
+                Button("Attach Read-Only") {
+                    let input = plan.encrypted ? try? ImagePassphrase(password) : nil
+                    guard !plan.encrypted || input != nil else { issue = true; return }
+                    password = ""
+                    self.plan = nil
+                    job = plan.id
+                    submittingAttachment = true
+                    Task {
+                        defer { submittingAttachment = false }
+                        do {
+                            try await jobs.submit(plan, passphrase: input)
+                            if record == nil { job = nil }
+                        } catch {
+                            job = nil
+                            issue = true
+                        }
+                    }
+                }.keyboardShortcut(.defaultAction)
             }
-            .frame(width: 460).frame(maxHeight: 520)
         }
         .background(WindowReference { window = $0 })
         .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
@@ -145,94 +139,80 @@ struct ImageFileWindow: View {
     private var copyOptions: some View {
         attachmentPreview
         .sheet(item: $mapPlan) { plan in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Verify Partition Map").font(.title2.weight(.semibold))
-                    Text(plan.image.source.path).textSelection(.enabled)
-                    Text("Check both GPT copies and the APFS partition boundaries. This leaves the file system unchecked.")
-                    HStack {
-                        Spacer()
-                        Button("Cancel") { mapPlan = nil }.keyboardShortcut(.cancelAction)
-                        Button("Verify Partition Map") {
-                            mapPlan = nil
-                            mapJob = plan.id
-                            Task {
-                                do { try await jobs.submit(plan) }
-                                catch { issue = true; mapJob = nil }
-                            }
-                        }.keyboardShortcut(.defaultAction)
+            ScrollingSheet(width: 470, maxHeight: 520) {
+                Text("Verify Partition Map").font(.title2.weight(.semibold))
+                Text(plan.image.source.path).textSelection(.enabled)
+                Text("Check both GPT copies and the APFS partition boundaries. This leaves the file system unchecked.")
+            } actions: {
+                Button("Cancel") { mapPlan = nil }.keyboardShortcut(.cancelAction)
+                Button("Verify Partition Map") {
+                    mapPlan = nil
+                    mapJob = plan.id
+                    Task {
+                        do { try await jobs.submit(plan) }
+                        catch { issue = true; mapJob = nil }
                     }
-                }.padding(24)
-            }.frame(width: 470).frame(maxHeight: 520)
+                }.keyboardShortcut(.defaultAction)
+            }
         }
         .sheet(isPresented: $growing, onDismiss: finishGrowth) {
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Grow ASIF Copy").font(.title2.weight(.semibold))
-                    LabeledContent("Current Size", value: DisplayBytes.exact(inspection.observation?.metadata.logicalBytes ?? 0))
-                    TextField("New Size", text: $growthText)
-                    Text("Enter a larger size in MB, GB, MiB or GiB. The size must be a multiple of 4,096 bytes.")
-                        .foregroundStyle(.secondary)
-                    if let growth { LabeledContent("Logical Size", value: DisplayBytes.exact(growth)) }
-                    HStack {
-                        Spacer()
-                        Button("Cancel") { growing = false }.keyboardShortcut(.cancelAction)
-                        Button("Choose Destination…") {
-                            requestedGrowth = growth
-                            growing = false
-                        }.keyboardShortcut(.defaultAction).disabled(growth == nil)
-                    }
-                }.padding(24)
-            }.frame(width: 470).frame(maxHeight: 520)
+            ScrollingSheet(width: 470, maxHeight: 520) {
+                Text("Grow ASIF Copy").font(.title2.weight(.semibold))
+                LabeledContent("Current Size", value: DisplayBytes.exact(inspection.observation?.metadata.logicalBytes ?? 0))
+                TextField("New Size", text: $growthText)
+                Text("Enter a larger size in MB, GB, MiB or GiB. The size must be a multiple of 4,096 bytes.")
+                    .foregroundStyle(.secondary)
+                if let growth { LabeledContent("Logical Size", value: DisplayBytes.exact(growth)) }
+            } actions: {
+                Button("Cancel") { growing = false }.keyboardShortcut(.cancelAction)
+                Button("Choose Destination…") {
+                    requestedGrowth = growth
+                    growing = false
+                }.keyboardShortcut(.defaultAction).disabled(growth == nil)
+            }
         }
     }
 
     private var copyPreview: some View {
         copyOptions
         .sheet(item: $conversion, onDismiss: { credentials = NewImagePassword() }) { planned in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text(copyTitle(planned.verb)).font(.title2.weight(.semibold))
-                    Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
-                        GridRow { Text("Source"); Text(planned.sourceImage?.source.path ?? url.path).textSelection(.enabled) }
-                        GridRow { Text("Destination"); Text(planned.destination.path).textSelection(.enabled) }
-                        GridRow { Text("Logical Size"); Text(DisplayBytes.exact(planned.logicalBytes)) }
-                        if planned.filesystem == .apfs { GridRow { Text("Volume Name"); Text(planned.volumeName) } }
-                        if planned.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
-                    }
-                    .fixedSize(horizontal: false, vertical: true)
-                    if planned.verb == .repairVolume {
-                        Text("Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.")
-                    } else if planned.encrypted {
-                        Text("Only the new ASIF copy will be encrypted. The original image will remain unencrypted.")
-                        NewImagePasswordFields(credentials: $credentials)
-                    } else if planned.verb == .resizeImage {
-                        Text("The ASIF copy and its APFS container will grow. The original image stays in place.")
-                    } else {
-                        Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
-                            .foregroundStyle(.secondary)
-                    }
-                    HStack {
-                        Spacer()
-                        Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
-                        Button(planned.verb == .convertImage ? String(localized: "Create RAW Copy") : copyTitle(planned.verb)) {
-                            let input = planned.encrypted ? credentials.take() : nil
-                            guard !planned.encrypted || input != nil else { return }
-                            conversion = nil
-                            submittingConversion = true
-                            submitted = planned
-                            Task {
-                                defer { submittingConversion = false }
-                                do { try await jobs.submit(planned, passphrase: input) }
-                                catch { submitted = nil; conversionFailed = true }
-                            }
-                        }
-                        .keyboardShortcut(.defaultAction)
+            ScrollingSheet(width: 510) {
+                Text(copyTitle(planned.verb)).font(.title2.weight(.semibold))
+                Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+                    GridRow { Text("Source"); Text(planned.sourceImage?.source.path ?? url.path).textSelection(.enabled) }
+                    GridRow { Text("Destination"); Text(planned.destination.path).textSelection(.enabled) }
+                    GridRow { Text("Logical Size"); Text(DisplayBytes.exact(planned.logicalBytes)) }
+                    if planned.filesystem == .apfs { GridRow { Text("Volume Name"); Text(planned.volumeName) } }
+                    if planned.encrypted { GridRow { Text("Encryption"); Text("AES-256") } }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                if planned.verb == .repairVolume {
+                    Text("Repair may discard damaged data. Only the RAW copy will change. It needs twice the image size in free space and must pass a separate APFS check before saving.")
+                } else if planned.encrypted {
+                    Text("Only the new ASIF copy will be encrypted. The original image will remain unencrypted.")
+                    NewImagePasswordFields(credentials: $credentials)
+                } else if planned.verb == .resizeImage {
+                    Text("The ASIF copy and its APFS container will grow. The original image stays in place.")
+                } else {
+                    Text("A separate RAW copy can use up to the full logical size. The original image stays in place.")
+                        .foregroundStyle(.secondary)
+                }
+            } actions: {
+                Button("Cancel") { conversion = nil }.keyboardShortcut(.cancelAction)
+                Button(planned.verb == .convertImage ? String(localized: "Create RAW Copy") : copyTitle(planned.verb)) {
+                    let input = planned.encrypted ? credentials.take() : nil
+                    guard !planned.encrypted || input != nil else { return }
+                    conversion = nil
+                    submittingConversion = true
+                    submitted = planned
+                    Task {
+                        defer { submittingConversion = false }
+                        do { try await jobs.submit(planned, passphrase: input) }
+                        catch { submitted = nil; conversionFailed = true }
                     }
                 }
-                .padding(24)
+                .keyboardShortcut(.defaultAction)
             }
-            .frame(width: 510).frame(maxHeight: 560)
         }
         .alert("Couldn’t Prepare Copy", isPresented: $conversionFailed) {
             Button("Done", role: .cancel) {}
@@ -348,24 +328,22 @@ struct ImageFileWindow: View {
                 .help("Mount without opening a Finder window")
         } else if readyToAttach, let image = inspection.observation,
                   image.metadata.partitions.last?.content == "Apple_APFS_Volume" {
-            // A checklist, not a prohibition. One combined condition that a
-            // record can actually establish — this exact image, created here,
-            // unchanged since — and the build's own mount/unmount qualification,
-            // shown separately. No history is inferred from unrelated jobs.
+            // Only what a record or the build can establish. An unchanged
+            // image whose creation job was cleared fails the first condition.
             VStack(alignment: .leading, spacing: 4) {
-                Text("Mounting on attach needs both:").font(.callout).foregroundStyle(.secondary)
-                mountCondition("Created by this app and unchanged since",
+                Text("Mounting on attach needs both:").foregroundStyle(.secondary)
+                mountCondition("Created here, unchanged since, with its creation job still in Activity",
                                met: jobs.records.contains { $0.created(image) })
-                mountCondition("Mount and unmount qualified for this build and signing path",
-                               met: mountCapabilityQualified)
+                mountCondition("Mount and unmount qualified for this build", met: mountQualified)
             }
+            .font(.callout)
         }
     }
 
     private func mountCondition(_ text: LocalizedStringKey, met: Bool) -> some View {
         Label(text, systemImage: met ? "checkmark.circle.fill" : "xmark.circle")
-            .font(.callout)
             .foregroundStyle(met ? .primary : .secondary)
+            .accessibilityValue(met ? Text("Met") : Text("Not Met"))
     }
 
     private var imageActions: some View {
@@ -591,14 +569,14 @@ struct ImageFileWindow: View {
         }
     }
 
-    private var mountCapabilityQualified: Bool {
+    private var mountQualified: Bool {
         guard let format = ImageFormat.singleFile(at: url) else { return false }
         return jobs.capabilities.status(for: .mount, target: format.target) == .qualified
             && jobs.capabilities.status(for: .unmount, target: format.target) == .qualified
     }
 
     private var canMount: Bool {
-        guard let image = inspection.observation, mountCapabilityQualified else { return false }
+        guard let image = inspection.observation, mountQualified else { return false }
         return jobs.records.contains { $0.created(image) }
     }
 
