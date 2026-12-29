@@ -128,8 +128,26 @@ public actor Inventory {
                 requestDetail(node.id)
             }
         }
+        snapshot.refreshing = true
         publish()
-        refresh()
+        scheduleRefresh()
+    }
+
+    private func scheduleRefresh() {
+        scan = Scan(generation: scan.generation &+ 1)
+        guard !refreshQueued else { return }
+        refreshQueued = true
+        Task {
+            try? await Task.sleep(for: .milliseconds(90))
+            refreshQueued = false
+            for probe in Probe.allCases { start(probe) }
+        }
+    }
+
+    public func refresh() {
+        snapshot.refreshing = true
+        publish()
+        scheduleRefresh()
     }
 
     private func retire(_ disk: DiskID) {
@@ -180,19 +198,6 @@ public actor Inventory {
             detail.transport = event.transport
             detail.internalMedia = event.internalMedia
             node.detail = .lastKnown(detail, Date())
-        }
-    }
-
-    public func refresh() {
-        scan = Scan(generation: scan.generation &+ 1)
-        guard !refreshQueued else { return }
-        refreshQueued = true
-        snapshot.refreshing = true
-        publish()
-        Task {
-            try? await Task.sleep(for: .milliseconds(90))
-            refreshQueued = false
-            for probe in Probe.allCases { start(probe) }
         }
     }
 
