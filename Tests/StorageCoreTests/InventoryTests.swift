@@ -76,6 +76,29 @@ struct InventoryTests {
         try await slow.complete(Data())
     }
 
+    /// Each arbitration event applies its change and queues a scan. The
+    /// scan's refreshing flag belongs to the same broadcast, so watchers
+    /// see exactly one snapshot per event rather than an event snapshot
+    /// immediately superseded by a refreshing one.
+    @Test func mediaEventPublishesOneSnapshotCarryingTheRefreshingState() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { spec in
+            guard spec.arguments == ["list", "-plist"] else { throw ReadError.unavailable }
+            return try await probe.suspend()
+        })
+        let disk = DiskID("disk43")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true,
+                                           name: "Combined"))
+        // Let the scan's probes start; they stay blocked and publish nothing.
+        try await Task.sleep(for: .milliseconds(200))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let snapshot = try #require(await updates.next())
+        #expect(snapshot.revision == 1)
+        #expect(snapshot.refreshing)
+        #expect(snapshot.nodes[disk]?.name == "Combined")
+        try await probe.complete(Data())
+    }
+
     @Test func bulkInventoryPreservesAPFSVolumeFields() async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()

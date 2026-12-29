@@ -128,8 +128,11 @@ public actor Inventory {
                 requestDetail(node.id)
             }
         }
+        // One publish per event: the scan's refreshing flag is set first,
+        // so no intermediate snapshot sends every window through a second
+        // body evaluation carrying nothing the combined one does not.
+        refresh(notify: false)
         publish()
-        refresh()
     }
 
     private func retire(_ disk: DiskID) {
@@ -184,11 +187,15 @@ public actor Inventory {
     }
 
     public func refresh() {
+        refresh(notify: true)
+    }
+
+    private func refresh(notify: Bool) {
         scan = Scan(generation: scan.generation &+ 1)
         guard !refreshQueued else { return }
         refreshQueued = true
         snapshot.refreshing = true
-        publish()
+        if notify { publish() }
         Task {
             try? await Task.sleep(for: .milliseconds(90))
             refreshQueued = false
