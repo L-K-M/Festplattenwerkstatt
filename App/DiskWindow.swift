@@ -233,7 +233,7 @@ struct DiskWindow: View {
                                 ? "Refresh to check for connected media."
                                 : "Connect a drive or open a disk image.")
                             if !snapshot.incomplete {
-                                Text("This build inspects disks and images. Destructive operations are not available yet.")
+                                Text("Physical disk erase and repartition are not available in this build.")
                                     .font(.callout)
                                     .foregroundStyle(.secondary)
                             }
