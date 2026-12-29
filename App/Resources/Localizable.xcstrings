@@ -2401,6 +2401,16 @@
         }
       }
     },
+    "Lock state is unknown. Refresh the disk to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Sperrstatus ist unbekannt. Aktualisiere den Datenträger, um erneut zu prüfen."
+          }
+        }
+      }
+    },
     "Locked": {
       "localizations": {
         "de": {
@@ -2587,6 +2597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für das Aktivieren dieses Volumes fehlt ein qualifizierter Ablauf."
+          }
+        }
+      }
+    },
+    "Mount this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein, um Snapshots zu prüfen."
           }
         }
       }
@@ -4657,6 +4677,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre dieses Volume, um Snapshots zu prüfen."
           }
         }
       }
