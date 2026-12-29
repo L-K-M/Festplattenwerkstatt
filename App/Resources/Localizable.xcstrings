@@ -2571,22 +2571,22 @@
         }
       }
     },
-    "Mount and unlock this volume to inspect snapshots.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
-          }
-        }
-      }
-    },
     "Mount needs a qualified lifecycle path for this volume.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Für das Aktivieren dieses Volumes fehlt ein qualifizierter Ablauf."
+          }
+        }
+      }
+    },
+    "Mount this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hänge diesen Datenträger ein, um Snapshots zu prüfen."
           }
         }
       }
@@ -4481,6 +4481,16 @@
         }
       }
     },
+    "The volume's lock state is not yet known. Refresh the disk to check.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Sperrstatus des Datenträgers ist noch nicht bekannt. Aktualisiere das Laufwerk, um zu prüfen."
+          }
+        }
+      }
+    },
     "This Drive": {
       "localizations": {
         "de": {
@@ -4657,6 +4667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre diesen Datenträger, um Snapshots zu prüfen."
           }
         }
       }
