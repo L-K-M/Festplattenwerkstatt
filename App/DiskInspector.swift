@@ -283,8 +283,18 @@ struct DiskInspector: View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
-            if node.detail.value?.mounted != true || node.locked != false {
-                Text("Mount and unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            // An unmounted volume is not locked, and a state never observed
+            // is neither. Each says so, or the button shows when a read would run.
+            let reason: LocalizedStringKey? = switch SnapshotAccess(node) {
+            case .readable: nil
+            case .needsMount: "Mount this volume to inspect snapshots."
+            case .needsMountAndUnlock: "Mount and unlock this volume to inspect snapshots."
+            case .needsUnlock: "Unlock this volume to inspect snapshots."
+            case .mountUnknown: "The mount state of this volume is not known yet. Refresh to check again."
+            case .lockUnknown: "It is not known whether this volume is locked. Refresh to check again."
+            }
+            if let reason {
+                Text(reason).foregroundStyle(.secondary)
             } else {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
