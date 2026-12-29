@@ -2741,6 +2741,16 @@
         }
       }
     },
+    "No Image Selected": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Kein Image ausgewählt"
+          }
+        }
+      }
+    },
     "No Snapshots": {
       "localizations": {
         "de": {
@@ -2917,6 +2927,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Image öffnen …"
+          }
+        }
+      }
+    },
+    "Open a disk image file to inspect it.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Öffne eine Disk-Image-Datei, um sie zu prüfen."
           }
         }
       }
