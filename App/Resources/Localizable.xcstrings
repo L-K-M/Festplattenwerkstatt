@@ -2571,22 +2571,22 @@
         }
       }
     },
-    "Mount and unlock this volume to inspect snapshots.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
-          }
-        }
-      }
-    },
     "Mount needs a qualified lifecycle path for this volume.": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
             "value": "Für das Aktivieren dieses Volumes fehlt ein qualifizierter Ablauf."
+          }
+        }
+      }
+    },
+    "Mount this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein, um Schnappschüsse zu prüfen."
           }
         }
       }
@@ -4321,6 +4321,16 @@
         }
       }
     },
+    "The mount state of this volume is not known yet. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Einbindungsstatus dieses Volumes ist noch nicht bekannt. Aktualisiere die Ansicht und versuche es erneut."
+          }
+        }
+      }
+    },
     "The observed image did not match the plan.": {
       "localizations": {
         "de": {
@@ -4657,6 +4667,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre dieses Volume, um Schnappschüsse zu prüfen."
           }
         }
       }
