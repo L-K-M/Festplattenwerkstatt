@@ -466,11 +466,14 @@ extension InventorySnapshot {
         } else {
             if node.kind != .device, displayName(for: node) != node.name { parts.append(node.disk.rawValue) }
             if let size = node.size { parts.append(DisplayBytes.short(size)) }
-            if node.kind == .device, let port = node.detail.value?.usbPort {
-                parts.append(String(format: "0x%08X", port))
-            }
             if node.kind == .device, let transport = node.detail.value?.transport, !isDiskImage(node) {
-                parts.append(transport)
+                if transport == "USB", let port = node.detail.value?.usbPort {
+                    // A compact bus identifier; the full location stays in the
+                    // inspector. Raw hex addresses are machine soup in a sidebar.
+                    parts.append(String(format: "USB · %04X", (port >> 16) & 0xFFFF))
+                } else {
+                    parts.append(transport)
+                }
             }
         }
         return parts.isEmpty ? nil : parts.joined(separator: ", ")
