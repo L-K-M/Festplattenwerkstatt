@@ -38,7 +38,12 @@ struct Festplattenwerkstatt: App {
         .commandsRemoved()
 
         WindowGroup("Disk Image", for: URL.self) { $url in
-            if let url { ImageFileWindow(url: url, jobs: jobs, browser: browser) }
+            if let url {
+                ImageFileWindow(url: url, jobs: jobs, browser: browser)
+            } else {
+                ContentUnavailableView("No Image Selected", systemImage: "opticaldiscdrive",
+                                       description: Text("Open a disk image file to inspect it."))
+            }
         }
         .defaultSize(width: 570, height: 510)
         .commandsRemoved()
