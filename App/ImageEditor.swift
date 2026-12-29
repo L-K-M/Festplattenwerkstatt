@@ -528,7 +528,7 @@ private struct CreateImagePreview: View {
             }
             .padding(24)
         }
-        .frame(width: 475, maxHeight: 560)
+        .frame(width: 475).frame(maxHeight: 560)
         .task {
             let folder = plan.destination.deletingLastPathComponent()
             destination = await Task.detached { DestinationVolume.read(folder) }.value

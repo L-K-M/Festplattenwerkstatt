@@ -34,7 +34,7 @@ struct DiagnosticsExport: View {
             }
         }
         .padding(20)
-        .frame(width: 570, maxHeight: 440)
+        .frame(width: 570).frame(maxHeight: 440)
         .background(WindowReference { window = $0 })
     }
 

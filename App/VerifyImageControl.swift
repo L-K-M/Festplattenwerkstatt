@@ -98,7 +98,7 @@ struct ManagedImageControl: View {
                 }
                 .padding(24)
             }
-            .frame(width: 480, maxHeight: 540)
+            .frame(width: 480).frame(maxHeight: 540)
         }
         .sheet(item: $verifyPlan) { plan in
             ScrollView {
@@ -130,7 +130,7 @@ struct ManagedImageControl: View {
                 }
                 .padding(24)
             }
-            .frame(width: 480, maxHeight: 540)
+            .frame(width: 480).frame(maxHeight: 540)
         }
         .sheet(item: $ejectPlan) { plan in
             ScrollView {
@@ -160,7 +160,7 @@ struct ManagedImageControl: View {
                 }
                 .padding(24)
             }
-            .frame(width: 480, maxHeight: 540)
+            .frame(width: 480).frame(maxHeight: 540)
         }
         .alert("Disk Image Unavailable", isPresented: $failed) {
             Button("Done", role: .cancel) {}

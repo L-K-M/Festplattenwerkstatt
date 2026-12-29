@@ -132,7 +132,7 @@ struct ImageFileWindow: View {
                 }
                 .padding(24)
             }
-            .frame(width: 460, maxHeight: 520)
+            .frame(width: 460).frame(maxHeight: 520)
         }
         .background(WindowReference { window = $0 })
         .focusedSceneValue(\.convertImage, canConvert ? ImageCommand(perform: chooseDestination) : nil)
@@ -163,7 +163,7 @@ struct ImageFileWindow: View {
                         }.keyboardShortcut(.defaultAction)
                     }
                 }.padding(24)
-            }.frame(width: 470, maxHeight: 520)
+            }.frame(width: 470).frame(maxHeight: 520)
         }
         .sheet(isPresented: $growing, onDismiss: finishGrowth) {
             ScrollView {
@@ -183,7 +183,7 @@ struct ImageFileWindow: View {
                         }.keyboardShortcut(.defaultAction).disabled(growth == nil)
                     }
                 }.padding(24)
-            }.frame(width: 470, maxHeight: 520)
+            }.frame(width: 470).frame(maxHeight: 520)
         }
     }
 
@@ -232,7 +232,7 @@ struct ImageFileWindow: View {
                 }
                 .padding(24)
             }
-            .frame(width: 510, maxHeight: 560)
+            .frame(width: 510).frame(maxHeight: 560)
         }
         .alert("Couldn’t Prepare Copy", isPresented: $conversionFailed) {
             Button("Done", role: .cancel) {}
