@@ -271,6 +271,44 @@ struct InventoryTests {
         #expect(snapshot.node(attachment)?.detail.value?.mountPoint == "/Volumes/New")
     }
 
+    /// Free space belongs to the mounted filesystem: events leaving the
+    /// mount point untouched must not drop it, while any mount point
+    /// change — including unmounting — invalidates the reading.
+    @Test func volumeSpaceSurvivesMountlessEventsAndDropsOnMountChanges() async throws {
+        let probe = DeferredProbe()
+        let inventory = Inventory(read: { try await probe.read($0) })
+        let disk = DiskID("disk43")!
+        await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true,
+                                           mountPoint: "/Volumes/Ready", mountable: true))
+        var updates = await inventory.updates().makeAsyncIterator()
+        let attachment = try #require(await updates.next()?.nodes[disk]?.id)
+        await inventory.requestDetail(attachment)
+        try await probe.waitForProbe()
+        let response = try PropertyListSerialization.data(
+            fromPropertyList: ["DeviceIdentifier": disk.rawValue, "VolumeName": "Ready",
+                               "MountPoint": "/Volumes/Ready", "FilesystemType": "exfat",
+                               "VolumeSize": UInt64(8000), "FreeSpace": UInt64(3000),
+                               "Size": UInt64(10000)],
+            format: .binary, options: 0)
+        try await probe.complete(response)
+        let observed = try await observedSnapshot(for: attachment, in: inventory)
+        #expect(observed.node(attachment)?.detail.value?.volumeSpace?.free == 3000)
+
+        // An event carrying the same mount point leaves the reading in place.
+        await inventory.receive(MediaEvent(kind: .changed, disk: disk, registryEntry: 43, whole: true,
+                                           mountPoint: "/Volumes/Ready", mountable: true))
+        var current = await inventory.updates().makeAsyncIterator()
+        #expect(await current.next()?.node(attachment)?.detail.value?.volumeSpace?.free == 3000)
+
+        // Losing the mount point invalidates it immediately.
+        await inventory.receive(MediaEvent(kind: .changed, disk: disk, registryEntry: 43, whole: true,
+                                           mountable: true))
+        var unmounted = await inventory.updates().makeAsyncIterator()
+        let node = await unmounted.next()?.node(attachment)
+        #expect(node?.detail.value?.volumeSpace == nil)
+        #expect(node?.detail.value?.mountPoint == nil)
+    }
+
     private func observedSnapshot(for attachment: AttachmentID, in inventory: Inventory) async throws -> InventorySnapshot {
         for _ in 0..<100 {
             var current = await inventory.updates().makeAsyncIterator()

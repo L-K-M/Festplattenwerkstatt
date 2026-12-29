@@ -162,7 +162,12 @@ public actor Inventory {
         node.size = node.size ?? event.size
         if let old = node.detail.value {
             var detail = old
-            detail.volumeSpace = nil
+            // Free space is a property of the mounted filesystem. Events
+            // that leave the mount point untouched — description changes,
+            // sibling property updates — do not invalidate it, and dropping
+            // it there flickered the inspector's File System Space section
+            // out and back on every such event.
+            if detail.mountPoint != event.mountPoint { detail.volumeSpace = nil }
             detail.mountPoint = event.mountPoint
             if event.mountable == true { detail.mounted = event.mountPoint != nil }
             detail.transport = event.transport ?? detail.transport
