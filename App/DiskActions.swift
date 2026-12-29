@@ -14,84 +14,100 @@ struct DiskActions: View {
         Button("Disk Actions", systemImage: "ellipsis.circle") { show.toggle() }
             .popover(isPresented: $show) {
                 ScrollView {
-                    VStack(alignment: .leading, spacing: 12) {
-                        if let node, readOptions {
-                            Button("Back") { readOptions = false }
-                            StorageLimitsView(node: node, browser: browser)
-                        } else if let node {
-                            let snapshot = browser.snapshot
-                            let drive = snapshot.ancestors(of: node).first
-                            HStack(spacing: 8) {
-                                Text(snapshot.displayName(for: node)).font(.headline)
-                                if let plate = drive.flatMap({ plates[$0.disk]?.plate }) { PlateView(plate: plate) }
-                            }
-                            if let drive, let twin = snapshot.lookalikes(of: drive).first(where: { !snapshot.distinguishes(drive, from: $0) }) {
-                                Label("\(snapshot.nameAndIdentifier(for: twin)) looks the same and nothing verified tells them apart. Unplug one of them before changing either.",
-                                      systemImage: "exclamationmark.triangle")
-                                    .font(.callout)
-                                    .fixedSize(horizontal: false, vertical: true)
-                            }
-                            if let rename {
-                                Button("Rename APFS Volume…") { show = false; rename.perform() }
-                            }
-                            if node.kind == .device {
-                                Button("Read Format Limits") { readOptions = true }
-                            } else if node.kind == .container {
-                                Button("Read Resize Limits") { readOptions = true }
-                            }
-                            let filesystem = node.kind == .volume || (node.kind == .partition && node.detail.value?.filesystem != nil)
-                            if filesystem || node.kind == .device || node.kind == .container {
-                                Divider()
-                                // One disclosure instead of a wall of disabled
-                                // buttons; the available actions stay above it.
-                                DisclosureGroup("Why isn't more available?") {
-                                    if filesystem {
-                                        unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
-                                        if managed {
-                                            if node.detail.value?.mounted != true {
-                                                unavailable("Mount", reason: "Eject the image and choose read-only mounting when you attach it again.")
-                                            }
-                                        } else if node.detail.value?.mounted == true {
-                                            unavailable("Unmount", reason: "Unmount is available for read-only APFS images mounted here. Use Disk Utility for other volumes.")
-                                        } else {
-                                            unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
-                                        }
-                                        unavailable("Repair Volume", reason: "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.")
-                                        if node.container != nil {
-                                            if rename == nil {
-                                                unavailable("Rename APFS Volume", reason: "Select a single APFS volume in an unencrypted ASIF mounted writable by macOS. This build and account must support rename.")
-                                            }
-                                            unavailable("Delete APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
-                                        }
-                                        unavailable("Erase Volume", reason: "Erase requires a qualified external target and format.")
-                                    } else if node.kind == .device {
-                                        if !managed {
-                                            unavailable("Eject", reason: "Eject needs a qualified lifecycle path for this device.")
-                                        }
-                                        unavailable("Verify Partition Map", reason: "Partition-map Verify needs a qualified checker and device scope.")
-                                        unavailable("Erase Device", reason: "Erase requires a qualified external target and format.")
-                                        unavailable("Partition Device", reason: "Partitioning needs a qualified device and format.")
-                                    } else if node.kind == .container {
-                                        unavailable("Add APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
-                                        unavailable("Resize APFS Container", reason: "Resize needs verified bounds, storage alignment and a qualified target.")
-                                    }
-                                }
-                            } else {
-                                Text("Select a whole device, APFS container or volume.")
-                            }
-                        } else {
-                            Text("Select a connected device or volume.")
-                        }
-                    }
-                    .padding(16)
-                    .frame(maxWidth: .infinity, alignment: .leading)
+                    popoverContent
+                        .padding(16)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                 }
                 // Fixed width, bounded height: long localized reasons scroll
                 // instead of being clipped.
-                .frame(width: 370, maxHeight: 480)
+                .frame(width: 370)
+                .frame(maxHeight: 480)
             }
             .onChange(of: show) { if !show { readOptions = false } }
             .onChange(of: node?.id) { readOptions = false }
+    }
+
+    @ViewBuilder
+    private var popoverContent: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            if let node, readOptions {
+                Button("Back") { readOptions = false }
+                StorageLimitsView(node: node, browser: browser)
+            } else if let node {
+                nodeActions(node)
+            } else {
+                Text("Select a connected device or volume.")
+            }
+        }
+    }
+
+    @ViewBuilder
+    private func nodeActions(_ node: DiskNode) -> some View {
+        let snapshot = browser.snapshot
+        let drive = snapshot.ancestors(of: node).first
+        HStack(spacing: 8) {
+            Text(snapshot.displayName(for: node)).font(.headline)
+            if let plate = drive.flatMap({ plates[$0.disk]?.plate }) { PlateView(plate: plate) }
+        }
+        if let drive, let twin = snapshot.lookalikes(of: drive).first(where: { !snapshot.distinguishes(drive, from: $0) }) {
+            Label("\(snapshot.nameAndIdentifier(for: twin)) looks the same and nothing verified tells them apart. Unplug one of them before changing either.",
+                  systemImage: "exclamationmark.triangle")
+                .font(.callout)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        if let rename {
+            Button("Rename APFS Volume…") { show = false; rename.perform() }
+        }
+        if node.kind == .device {
+            Button("Read Format Limits") { readOptions = true }
+        } else if node.kind == .container {
+            Button("Read Resize Limits") { readOptions = true }
+        }
+        let filesystem = node.kind == .volume || (node.kind == .partition && node.detail.value?.filesystem != nil)
+        if filesystem || node.kind == .device || node.kind == .container {
+            Divider()
+            // One disclosure instead of a wall of disabled buttons; the
+            // available actions stay above it.
+            DisclosureGroup("Why isn't more available?") {
+                gatedActions(node, filesystem: filesystem)
+            }
+        } else {
+            Text("Select a whole device, APFS container or volume.")
+        }
+    }
+
+    @ViewBuilder
+    private func gatedActions(_ node: DiskNode, filesystem: Bool) -> some View {
+        if filesystem {
+            unavailable("Verify Volume", reason: "Verify needs a qualified checker and an identity-safe dispatch path for this volume.")
+            if managed {
+                if node.detail.value?.mounted != true {
+                    unavailable("Mount", reason: "Eject the image and choose read-only mounting when you attach it again.")
+                }
+            } else if node.detail.value?.mounted == true {
+                unavailable("Unmount", reason: "Unmount is available for read-only APFS images mounted here. Use Disk Utility for other volumes.")
+            } else {
+                unavailable("Mount", reason: "Mount needs a qualified lifecycle path for this volume.")
+            }
+            unavailable("Repair Volume", reason: "For startup volumes, run First Aid in macOS Recovery. Other repair paths need target qualification.")
+            if node.container != nil {
+                if rename == nil {
+                    unavailable("Rename APFS Volume", reason: "Select a single APFS volume in an unencrypted ASIF mounted writable by macOS. This build and account must support rename.")
+                }
+                unavailable("Delete APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
+            }
+            unavailable("Erase Volume", reason: "Erase requires a qualified external target and format.")
+        } else if node.kind == .device {
+            if !managed {
+                unavailable("Eject", reason: "Eject needs a qualified lifecycle path for this device.")
+            }
+            unavailable("Verify Partition Map", reason: "Partition-map Verify needs a qualified checker and device scope.")
+            unavailable("Erase Device", reason: "Erase requires a qualified external target and format.")
+            unavailable("Partition Device", reason: "Partitioning needs a qualified device and format.")
+        } else if node.kind == .container {
+            unavailable("Add APFS Volume", reason: "APFS changes require fresh identity and postcondition qualification.")
+            unavailable("Resize APFS Container", reason: "Resize needs verified bounds, storage alignment and a qualified target.")
+        }
     }
 
     private func unavailable(_ action: LocalizedStringKey, reason: LocalizedStringKey) -> some View {
@@ -120,11 +136,11 @@ struct ImageRenameSheet: View {
         // stay reachable at the bottom of a bounded sheet.
         ScrollView {
             VStack(alignment: .leading, spacing: 14) {
-                    Text("Rename APFS Volume").font(.title2.weight(.semibold))
+                Text("Rename APFS Volume").font(.title2.weight(.semibold))
                 if let plan {
                     if let snapshot, snapshot.node(node.id) != nil, plan.volume == node.disk,
                        let map = CutawayPreview(target: plan.volume, marking: [plan.volume],
-                                                              naming: [plan.volume], snapshot: snapshot) {
+                                                naming: [plan.volume], snapshot: snapshot) {
                         map.padding(.vertical, 4)
                     }
                     Grid(alignment: .leading, horizontalSpacing: 14, verticalSpacing: 8) {
@@ -163,7 +179,8 @@ struct ImageRenameSheet: View {
             }
             .padding(24)
         }
-        .frame(width: 490, maxHeight: 560)
+        .frame(width: 490)
+        .frame(maxHeight: 560)
         .onAppear { editing = true }
         .interactiveDismissDisabled(working)
     }
