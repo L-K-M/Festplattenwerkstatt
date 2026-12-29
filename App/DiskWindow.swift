@@ -193,6 +193,7 @@ struct DiskWindow: View {
                                   originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
                                   select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) },
+                                  retryDetails: { browser.retryDetail($0) },
                                   cutaway: cutaway)
                         // One inspector per device: moving around inside a
                         // device keeps the disk map, its focus and its motion.

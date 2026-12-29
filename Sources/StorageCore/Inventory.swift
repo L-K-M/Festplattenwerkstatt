@@ -68,6 +68,9 @@ public actor Inventory {
     private var invalidatedDetails: Set<AttachmentID> = []
     private var queuedDetails: Set<AttachmentID> = []
     private var requestedDetails: Set<AttachmentID> = []
+    /// The mount revision a node's detail was last observed at. A fact observed
+    /// for the current revision is current; anything else is re-probed.
+    private var observedAtMountRevision: [AttachmentID: UInt64] = [:]
 
     public init() {
         self.read = { try await $0.run().plist() }
@@ -128,8 +131,8 @@ public actor Inventory {
                 requestDetail(node.id)
             }
         }
+        scheduleRefresh()
         publish()
-        refresh()
     }
 
     private func retire(_ disk: DiskID) {
@@ -150,6 +153,7 @@ public actor Inventory {
             if let node = snapshot.nodes.removeValue(forKey: id) {
                 requestedDetails.remove(node.id)
                 queuedDetails.remove(node.id)
+                observedAtMountRevision[node.id] = nil
             }
             snapshot.capacities[id] = nil
         }
@@ -158,6 +162,9 @@ public actor Inventory {
 
     private func apply(_ event: MediaEvent, to node: inout DiskNode) {
         if event.kind == .changed || node.detail.value?.mountPoint != event.mountPoint { node.mountRevision += 1 }
+        // An event downgrades the detail to last-known below, so the observed
+        // fact is no longer current for this mount revision.
+        observedAtMountRevision[node.id] = nil
         if let name = event.name, !name.isEmpty { node.name = name }
         node.size = node.size ?? event.size
         if let old = node.detail.value {
@@ -184,11 +191,18 @@ public actor Inventory {
     }
 
     public func refresh() {
+        scheduleRefresh()
+        publish()
+    }
+
+    /// Bumps the scan generation and schedules the debounced probe run. The
+    /// caller publishes once afterwards; a refresh already queued still
+    /// supersedes the running scan without a second publish.
+    private func scheduleRefresh() {
         scan = Scan(generation: scan.generation &+ 1)
         guard !refreshQueued else { return }
         refreshQueued = true
         snapshot.refreshing = true
-        publish()
         Task {
             try? await Task.sleep(for: .milliseconds(90))
             refreshQueued = false
@@ -306,10 +320,24 @@ public actor Inventory {
     }
 
     public func requestDetail(_ id: AttachmentID) {
-        guard snapshot.node(id) != nil else { return }
+        guard let node = snapshot.node(id) else { return }
         requestedDetails.insert(id)
+        // A probe already in flight covers the request.
+        if details[id] != nil { return }
+        // A fact observed for this attachment generation and mount revision is
+        // current. Re-requesting it — for example when the selection's sibling
+        // list changes on every inventory revision — must not start a probe.
+        if case .observed = node.detail, observedAtMountRevision[id] == node.mountRevision {
+            return
+        }
         queuedDetails.insert(id)
         pumpDetails()
+    }
+
+    /// Forces a fresh detail probe even when the current fact looks up to date.
+    public func retryDetail(_ id: AttachmentID) {
+        observedAtMountRevision[id] = nil
+        requestDetail(id)
     }
 
     private func pumpDetails() {
@@ -348,12 +376,15 @@ public actor Inventory {
                 node.mountRevision += 1
             }
             node.detail = .observed(detail, Date())
+            observedAtMountRevision[id] = node.mountRevision
             if let name = detail.name { node.name = name }
             node.size = node.size ?? detail.size
         } else if case let .observed(value, time) = node.detail {
             node.detail = .lastKnown(value, time)
+            observedAtMountRevision[id] = nil
         } else if node.detail.value == nil {
             node.detail = .unavailable
+            observedAtMountRevision[id] = nil
         }
         snapshot.nodes[id.disk] = node
         publish()

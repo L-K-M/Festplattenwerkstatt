@@ -283,4 +283,10 @@ final class BrowserStore {
             for id in ids { await inventory.requestDetail(id) }
         }
     }
+
+    /// Forces a fresh `diskutil info` probe for one node, even when its
+    /// current detail fact looks up to date.
+    func retryDetail(_ id: AttachmentID) {
+        Task { await inventory.retryDetail(id) }
+    }
 }
