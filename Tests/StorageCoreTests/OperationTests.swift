@@ -130,6 +130,65 @@ struct OperationTests {
         #expect(!report.contains("inode"))
     }
 
+    @Test func aCutShortAttachReleasesItsVolumeOnceNothingIsAttached() async throws {
+        guard getuid() != 0 else { return }
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        // Creating anything here is refused before a tool runs.
+        let locked = root.appending(path: "locked")
+        try FileManager.default.createDirectory(at: locked, withIntermediateDirectories: false,
+                                                attributes: [.posixPermissions: 0o500])
+        let next = try ImageCreationPlan.prepare(draft: ImageDraft(), destination: locked.appending(path: "next.asif"),
+                                                 capability: capability)
+        // What the app leaves behind when it stops while the tool attaches an image.
+        let attach = JobRecord(id: UUID(), verb: .attachReadOnly, started: Date(), requestedBytes: next.requestedBytes,
+                               plannedBytes: next.logicalBytes, directoryIdentity: next.directoryIdentity,
+                               phase: .reconciling, hasToolLease: true)
+        _ = try JobLease(job: attach.id, folder: root, create: true)
+        let journal = root.appending(path: "Operations.json")
+        try JSONEncoder().encode([attach]).write(to: journal)
+        try FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: journal.path)
+        let executor = try OperationExecutor(journal: journal, capabilities: capability)
+        await #expect(throws: JournalError.self) { try await executor.submit(next) }
+
+        await executor.reconcileInterruptions()
+        let closed = await executor.activity().records.first { $0.id == attach.id }
+        #expect(closed?.phase == .failed)
+        #expect(closed?.result == .interrupted)
+
+        let updates = await executor.updates()
+        try await executor.submit(next)
+        for await batch in updates {
+            if let record = batch.first(where: { $0.id == next.id }), !record.phase.active {
+                #expect(record.result == .denied)
+                break
+            }
+        }
+    }
+
+    @Test func anUnknownDescriptorAttachmentKeepsACutShortAttachOpen() {
+        let own = ImageAttachment(path: "/dev/fd/87", entities: [])
+        let other = ImageAttachment(path: "/Users/test/other.dmg", entities: [])
+        #expect(ImageAttachmentPlan.accountsForEveryAlias([], managed: [:]))
+        #expect(ImageAttachmentPlan.accountsForEveryAlias([other], managed: [:]))
+        #expect(!ImageAttachmentPlan.accountsForEveryAlias([other, own], managed: [:]))
+    }
+
+    @Test func onlyAToolThatEndedWithAnErrorAttachedNothing() {
+        func tool(exit: Int32 = 1, signal: Int32 = 0, timedOut: Bool = false, incomplete: Bool = false) -> ToolResult {
+            ToolResult(stdout: Data(), stderr: Data(), discardedStdout: 0, discardedStderr: 0, exitCode: exit,
+                       signal: signal, pid: 1, systemError: 0, timedOut: timedOut, incompleteOutput: incomplete)
+        }
+        let attached = [ImageAttachment(path: "/dev/fd/87", entities: [])]
+        #expect(ImageAttachmentPlan.attachedNothing(tool(), alias: 87, rows: []))
+        #expect(ImageAttachmentPlan.attachedNothing(tool(), alias: 88, rows: attached))
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(), alias: 87, rows: attached))
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(exit: 0), alias: 87, rows: []))
+        // These may still have a process at work.
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(timedOut: true), alias: 87, rows: []))
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(incomplete: true), alias: 87, rows: []))
+    }
+
     @Test func pruneFinishedDropsTerminalRecordsAndKeepsUnresolved() async throws {
         let folder = try makeFolder()
         defer { try? FileManager.default.removeItem(at: folder) }
