@@ -89,8 +89,9 @@ struct InventoryTests {
         let disk = DiskID("disk43")!
         await inventory.receive(MediaEvent(kind: .appeared, disk: disk, registryEntry: 43, whole: true,
                                            name: "Combined"))
-        // Let the scan's probes start; they stay blocked and publish nothing.
-        try await Task.sleep(for: .milliseconds(200))
+        // Wait until the scan reads the disk list. That read stays blocked, so
+        // the scan publishes nothing. A fixed delay is too short on a busy Mac.
+        try await probe.waitForProbe()
         var updates = await inventory.updates().makeAsyncIterator()
         let snapshot = try #require(await updates.next())
         #expect(snapshot.revision == 1)
