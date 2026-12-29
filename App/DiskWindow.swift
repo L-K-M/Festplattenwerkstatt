@@ -229,9 +229,16 @@ struct DiskWindow: View {
                     ContentUnavailableView {
                         Label(snapshot.incomplete ? "Inventory Incomplete" : "No Disks", systemImage: "externaldrive")
                     } description: {
-                        Text(snapshot.incomplete
-                            ? "Refresh to check for connected media."
-                            : "Connect a drive or open a disk image.")
+                        VStack(spacing: 8) {
+                            Text(snapshot.incomplete
+                                ? "Refresh to check for connected media."
+                                : "Connect a drive or open a disk image.")
+                            if !snapshot.incomplete {
+                                Text("Physical disk erase and repartition are not available in this build.")
+                                    .font(.callout)
+                                    .foregroundStyle(.secondary)
+                            }
+                        }
                     } actions: {
                         HStack {
                             Button("Open Image…") { openImage { openWindow(value: $0) } }
