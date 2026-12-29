@@ -1191,6 +1191,16 @@
         }
       }
     },
+    "Created here, unchanged since, with its creation job still in Activity": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Hier erstellt, seitdem unverändert, Erstellungsauftrag noch unter „Aktivität“"
+          }
+        }
+      }
+    },
     "Creating": {
       "localizations": {
         "de": {
@@ -2511,6 +2521,16 @@
         }
       }
     },
+    "Met": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Erfüllt"
+          }
+        }
+      }
+    },
     "Microsoft Basic Data": {
       "localizations": {
         "de": {
@@ -2591,6 +2611,16 @@
         }
       }
     },
+    "Mount and unmount qualified for this build": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Aktivieren und Deaktivieren für diesen Build freigegeben"
+          }
+        }
+      }
+    },
     "Mount needs a qualified lifecycle path for this volume.": {
       "localizations": {
         "de": {
@@ -2627,6 +2657,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Eingebunden"
+          }
+        }
+      }
+    },
+    "Mounting on attach needs both:": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Zum Aktivieren beim Einbinden ist beides nötig:"
           }
         }
       }
@@ -2827,6 +2867,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Keine"
+          }
+        }
+      }
+    },
+    "Not Met": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Nicht erfüllt"
           }
         }
       }
@@ -4587,16 +4637,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Dies betrifft auch ausgeblendete Aufträge. Ohne den Eintrag zur Erstellung lassen sich manche Images hier nicht mehr aktivieren. Aktive und ungeklärte Aufträge bleiben erhalten."
-          }
-        }
-      }
-    },
-    "To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Zum Aktivieren beim Einbinden ein hier erstelltes, unverändertes APFS-Image wählen. Der Erstellungsauftrag muss noch unter „Aktivität“ stehen."
           }
         }
       }
