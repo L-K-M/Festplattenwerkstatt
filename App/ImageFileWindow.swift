@@ -339,8 +339,27 @@ struct ImageFileWindow: View {
                 .disabled(!readyToAttach)
                 .help("Mount without opening a Finder window")
         } else if readyToAttach, inspection.observation?.metadata.partitions.last?.content == "Apple_APFS_Volume" {
-            Text("To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.")
-                .font(.callout).foregroundStyle(.secondary)
+            let createdHere = jobs.records.contains { $0.created(inspection.observation!) }
+            let capabilitiesOK = jobs.capabilities.status(for: .mount, target: ImageFormat.singleFile(at: url)?.target ?? .otherImage) == .qualified
+                && jobs.capabilities.status(for: .unmount, target: ImageFormat.singleFile(at: url)?.target ?? .otherImage) == .qualified
+            VStack(alignment: .leading, spacing: 4) {
+                Text("To mount on attachment:")
+                    .font(.callout)
+                HStack(spacing: 6) {
+                    Image(systemName: createdHere ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(createdHere ? .green : .secondary)
+                    Text("Created here with its creation record still in Activity")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+                HStack(spacing: 6) {
+                    Image(systemName: capabilitiesOK ? "checkmark.circle.fill" : "xmark.circle.fill")
+                        .foregroundStyle(capabilitiesOK ? .green : .secondary)
+                    Text("Mount and unmount qualified for this build")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                }
+            }
         }
     }
 
