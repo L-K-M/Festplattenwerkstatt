@@ -193,6 +193,7 @@ struct DiskWindow: View {
                                   originalImage: managedSelection.flatMap { jobs.sourceURLs[$0.key] },
                                   select: { selection = $0 },
                                   loadSnapshots: { try await browser.snapshots(for: selected.id) },
+                                  retryDetails: { browser.retryDetail($0) },
                                   cutaway: cutaway)
                         // One inspector per device: moving around inside a
                         // device keeps the disk map, its focus and its motion.
@@ -403,7 +404,10 @@ struct DiskWindow: View {
 
     private func refresh() {
         browser.refresh()
-        browser.details(detailTargets)
+        // An explicit refresh re-reads the selected targets' details, even
+        // when their current facts look up to date; the automatic
+        // onChange path keeps using the deduplicated request.
+        browser.refreshDetails(detailTargets)
     }
 
     /// The selection's last known name, or its identifier when the name was

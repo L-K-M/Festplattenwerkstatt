@@ -2221,6 +2221,16 @@
         }
       }
     },
+    "It is not known whether this volume is locked. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Es ist nicht bekannt, ob dieses Volume gesperrt ist. Aktualisiere die Ansicht und versuche es erneut."
+          }
+        }
+      }
+    },
     "Job": {
       "localizations": {
         "de": {
@@ -2587,6 +2597,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Für das Aktivieren dieses Volumes fehlt ein qualifizierter Ablauf."
+          }
+        }
+      }
+    },
+    "Mount this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Binde dieses Volume ein, um Schnappschüsse zu prüfen."
           }
         }
       }
@@ -3641,6 +3661,16 @@
         }
       }
     },
+    "Retry Details": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Details erneut laden"
+          }
+        }
+      }
+    },
     "Reveal Backing File in Finder": {
       "localizations": {
         "de": {
@@ -4331,6 +4361,16 @@
         }
       }
     },
+    "The mount state of this volume is not known yet. Refresh to check again.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Der Einbindungsstatus dieses Volumes ist noch nicht bekannt. Aktualisiere die Ansicht und versuche es erneut."
+          }
+        }
+      }
+    },
     "The observed image did not match the plan.": {
       "localizations": {
         "de": {
@@ -4667,6 +4707,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Einheit"
+          }
+        }
+      }
+    },
+    "Unlock this volume to inspect snapshots.": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Entsperre dieses Volume, um Schnappschüsse zu prüfen."
           }
         }
       }
