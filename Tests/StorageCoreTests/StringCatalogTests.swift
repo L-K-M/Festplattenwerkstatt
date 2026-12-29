@@ -151,6 +151,79 @@ struct StringCatalogRegressionTests {
         #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": blank])) == [.emptyWording("%lld partitions", "de (plural.other)")])
     }
 
+    @Test func oneMalformedEntryDoesNotTurnTheChecksOff() throws {
+        // Read as a whole, "bad": false made the strings table nothing, and
+        // the missing German and the changed argument passed with it.
+        let catalog = try catalog([
+            "bad": false,
+            "Name": ["localizations": [:]],
+            "%@ at %@": german("%1$@ bei %2$lld"),
+        ])
+        #expect(CatalogGerman.problems(in: catalog) == [
+            .placeholders("%@ at %@", "de", "argument 2: %lld instead of %@"),
+            .noGerman("Name"),
+            .malformed("bad", "is not an object"),
+        ])
+        // The keys of the same catalog are in order and unique, which is what hid it.
+        let text = #"{"strings":{"%@ at %@":{"localizations":{"de":{"stringUnit":{"state":"translated","value":"%1$@ bei %2$lld"}}}},"Name":{"localizations":{}},"bad":false}}"#
+        #expect(try CatalogText.problems(in: text).isEmpty)
+    }
+
+    @Test func anEmptyOrMissingStringsTableIsAProblem() throws {
+        #expect(CatalogGerman.problems(in: try catalog([:])) == [.stringsEmpty])
+        #expect(CatalogGerman.problems(in: ["strings": 1]) == [.stringsMissing])
+        #expect(CatalogGerman.problems(in: ["version": "1.0"]) == [.stringsMissing])
+        #expect(try CatalogText.problems(in: #"{"sourceLanguage":"en","version":"1.0","strings":{}}"#) == [.stringsEmpty])
+    }
+
+    @Test func aBlankWordingIsAProblem() throws {
+        for blank in [" ", "   ", "\n\t", " \u{00A0} "] {
+            #expect(CatalogGerman.problems(in: try catalog(["Name": german(blank)])) == [.emptyWording("Name", "de")],
+                    "\(blank.debugDescription)")
+        }
+        let form: [String: Any] = ["variations": ["plural": ["other": ["stringUnit": ["state": "translated", "value": " "]]]]]
+        #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": ["localizations": ["de": form]]]))
+               == [.emptyWording("%lld partitions", "de (plural.other)")])
+    }
+
+    @Test func aMalformedPartIsNamedAndTheRestIsStillChecked() throws {
+        // A key's entry from its German and, optionally, its English localization.
+        func entry(_ german: Any, english: Any? = nil) -> [String: Any] {
+            var localizations: [String: Any] = ["de": german]
+            if let english { localizations["en"] = english }
+            return ["localizations": localizations]
+        }
+        func unit(_ wording: String) -> [String: Any] { ["state": "translated", "value": wording] }
+        let plain: [String: Any] = ["stringUnit": unit("Name")]
+        #expect(CatalogGerman.problems(in: try catalog(["Name": entry(plain)])) == [])
+        #expect(CatalogGerman.problems(in: try catalog(["Name": ["localizations": "de"]]))
+               == [.malformed("Name", "has localizations that are not an object")])
+        #expect(CatalogGerman.problems(in: try catalog(["Name": entry("Name")]))
+               == [.malformed("Name", "has German that is not an object")])
+        #expect(CatalogGerman.problems(in: try catalog(["Name": entry(["stringUnit": "Name"])]))
+               == [.malformed("Name", "has German with a string that is not an object")])
+        // German is still checked when English is not an object.
+        #expect(CatalogGerman.problems(in: try catalog(["%@": entry(["stringUnit": unit("%lld")], english: 1)]))
+               == [.malformed("%@", "has English that is not an object"), .placeholders("%@", "de", "argument 1: %lld instead of %@")])
+        // The plain string is still checked when the variations are not an object.
+        let misplaced: [String: Any] = ["stringUnit": unit("%lld"), "variations": 5]
+        #expect(CatalogGerman.problems(in: try catalog(["%@": entry(misplaced)]))
+               == [.malformed("%@", "has German with variations that are not an object"), .placeholders("%@", "de", "argument 1: %lld instead of %@")])
+        // One malformed form beside a wrong one, which is still checked.
+        let forms: [String: Any] = ["variations": ["plural": ["one": 7, "other": ["stringUnit": unit("Partitionen")]]]]
+        #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": entry(forms)])) == [
+            .malformed("%lld partitions", "has German with a plural.one form that is not an object"),
+            .placeholders("%lld partitions", "de (plural.other)", "argument 1 is missing"),
+        ])
+        #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": entry(["variations": ["plural": ["other": ["stringUnit": 5]]]])]))
+               == [.malformed("%lld partitions", "has German with a plural.other string that is not an object")])
+        #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": entry(["variations": ["plural": 5]])]))
+               == [.malformed("%lld partitions", "has German with plural variations that are not an object")])
+        // A form without a string is a form with nothing in it, not a malformed one.
+        #expect(CatalogGerman.problems(in: try catalog(["%lld partitions": entry(["variations": ["plural": ["other": [:]]]])]))
+               == [.emptyWording("%lld partitions", "de (plural.other)")])
+    }
+
     @Test(.timeLimit(.minutes(1))) func malformedTextFailsInsteadOfHanging() {
         let entry = #"{"localizations":{"de":{"stringUnit":{"state":"translated","value":"x"}}}}"#
         let cases = [
@@ -278,7 +351,7 @@ enum CatalogProblem: Equatable, CustomStringConvertible {
     case noGerman(String)
     /// A localization without any wording.
     case noWording(String, String)
-    /// An empty wording; the name says where, a language or a language and its plural form.
+    /// An empty or blank wording; the name says where, a language or a language and its plural form.
     case emptyWording(String, String)
     /// A wording whose state is not “translated”.
     case notTranslated(String, String, String)
@@ -286,6 +359,13 @@ enum CatalogProblem: Equatable, CustomStringConvertible {
     case missingForms(String, String)
     /// A wording that takes other arguments than its key.
     case placeholders(String, String, String)
+    /// The catalog has no strings object.
+    case stringsMissing
+    /// The strings object has no keys.
+    case stringsEmpty
+    /// A part of a key's entry that is not the shape the catalog format
+    /// defines: the key, and which part.
+    case malformed(String, String)
 
     var description: String {
         switch self {
@@ -293,10 +373,13 @@ enum CatalogProblem: Equatable, CustomStringConvertible {
         case let .duplicate(key): "“\(key)” is listed twice"
         case let .noGerman(key): "“\(key)” has no German"
         case let .noWording(key, place): "“\(key)” (\(place)) has no wording"
-        case let .emptyWording(key, place): "“\(key)” (\(place)) is empty"
+        case let .emptyWording(key, place): "“\(key)” (\(place)) is empty or blank"
         case let .notTranslated(key, place, state): "“\(key)” (\(place)) is \(state), not translated"
         case let .missingForms(key, kind): "“\(key)” has no German \(kind) form"
         case let .placeholders(key, place, problem): "“\(key)” (\(place)) \(problem)"
+        case .stringsMissing: "the catalog has no strings object"
+        case .stringsEmpty: "the catalog has no strings"
+        case let .malformed(key, part): "“\(key)” \(part)"
         }
     }
 }
@@ -338,6 +421,8 @@ struct CatalogText {
         for (before, after) in zip(keys, keys.dropFirst()) where precedes(after, before) {
             result.append(.outOfOrder(after))
         }
+        // A catalog with nothing in it would pass every other check.
+        if strings.isEmpty { result.append(.stringsEmpty) }
         return result
     }
 
@@ -435,41 +520,57 @@ struct CatalogText {
     }
 }
 
-/// Every localization of every key, as `JSONSerialization` keeps it.
+/// Every localization of every key, as `JSONSerialization` keeps it. Each
+/// part is read on its own: a malformed entry is reported and the rest are
+/// still checked. Cast as a whole, a single `"bad": false` turned the
+/// strings table into nothing and every check off.
 enum CatalogGerman {
     typealias Dict = [String: Any]
 
     static func problems(in catalog: Dict) -> [CatalogProblem] {
-        var result: [CatalogProblem] = []
-        let strings = catalog["strings"] as? [String: Dict] ?? [:]
+        guard let strings = catalog["strings"] as? Dict else { return [.stringsMissing] }
+        var result: [CatalogProblem] = strings.isEmpty ? [.stringsEmpty] : []
         for key in strings.keys.sorted() {
-            let localizations = (strings[key]?["localizations"] as? [String: Dict]) ?? [:]
-            guard let german = localizations["de"] else { result.append(.noGerman(key)); continue }
-            let english = localizations["en"]
-            let expected = FormatArguments.parsing(key)
-            var languages = [("de", german)]
-            if let english { languages.append(("en", english)) }
-            for (language, forms) in languages {
-                let wordings = wordings(forms)
-                if wordings.isEmpty { result.append(.noWording(key, language)) }
+            guard let entry = strings[key] as? Dict else { result.append(.malformed(key, "is not an object")); continue }
+            guard let value = entry["localizations"] else { result.append(.noGerman(key)); continue }
+            guard let localizations = value as? Dict else {
+                result.append(.malformed(key, "has localizations that are not an object"))
+                continue
+            }
+            guard let value = localizations["de"] else { result.append(.noGerman(key)); continue }
+            guard let german = value as? Dict else {
+                result.append(.malformed(key, "has German that is not an object"))
+                continue
+            }
+            // A language's code, its name for a message, and its localization.
+            var languages = [("de", "German", german)]
+            if let value = localizations["en"] {
+                if let english = value as? Dict { languages.append(("en", "English", english)) }
+                else { result.append(.malformed(key, "has English that is not an object")) }
+            }
+            for (code, name, forms) in languages {
+                let (wordings, faults) = wordings(forms)
+                result += faults.map { .malformed(key, "has \(name) with \($0)") }
+                if wordings.isEmpty, faults.isEmpty { result.append(.noWording(key, code)) }
                 for (form, unit) in wordings {
-                    let place = form.map { "\(language) (\($0))" } ?? language
-                    guard let wording = unit["value"] as? String, !wording.isEmpty else {
+                    let place = form.map { "\(code) (\($0))" } ?? code
+                    guard let wording = unit["value"] as? String,
+                          !wording.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
                         result.append(.emptyWording(key, place))
                         continue
                     }
                     if (unit["state"] as? String) != "translated" {
                         result.append(.notTranslated(key, place, (unit["state"] as? String) ?? "without a state"))
                     }
-                    if let problem = mismatch(expected, FormatArguments.parsing(wording)) {
+                    if let problem = mismatch(FormatArguments.parsing(key), FormatArguments.parsing(wording)) {
                         result.append(.placeholders(key, place, problem))
                     }
                 }
             }
             // A form the source language distinguishes needs a German one.
-            let sourceForms = english?["variations"] as? [String: [String: Dict]] ?? [:]
-            let germanForms = german["variations"] as? [String: [String: Dict]] ?? [:]
-            for kind in sourceForms.keys.sorted() where Set((germanForms[kind] ?? [:]).keys) != Set(sourceForms[kind]?.keys ?? [:].keys) {
+            let source = variations(languages.last?.2 ?? [:]).kinds
+            let germanForms = variations(german).kinds
+            for kind in source.keys.sorted() where Set((germanForms[kind] ?? [:]).keys) != Set((source[kind] ?? [:]).keys) {
                 result.append(.missingForms(key, kind))
             }
         }
@@ -477,19 +578,51 @@ enum CatalogGerman {
     }
 
     /// A localization's wordings: its plain string, then each form of each
-    /// variation, named “plural.other”. A form holds its string in a
-    /// `stringUnit`, as the localization itself does; one without it is a
-    /// form with nothing in it.
-    private static func wordings(_ forms: Dict) -> [(form: String?, unit: Dict)] {
+    /// variation, named “plural.other”. Returns with them the parts that are
+    /// not the shape the format defines.
+    private static func wordings(_ forms: Dict) -> (wordings: [(form: String?, unit: Dict)], faults: [String]) {
         var result: [(String?, Dict)] = []
-        if let unit = forms["stringUnit"] as? Dict { result.append((nil, unit)) }
-        let variations = forms["variations"] as? [String: [String: Dict]] ?? [:]
-        for kind in variations.keys.sorted() {
-            for category in (variations[kind] ?? [:]).keys.sorted() {
-                result.append(("\(kind).\(category)", (variations[kind]?[category])?["stringUnit"] as? Dict ?? [:]))
+        var faults: [String] = []
+        if let value = forms["stringUnit"] {
+            if let unit = value as? Dict { result.append((nil, unit)) }
+            else { faults.append("a string that is not an object") }
+        }
+        let parsed = variations(forms)
+        faults += parsed.faults
+        for kind in parsed.kinds.keys.sorted() {
+            for category in (parsed.kinds[kind] ?? [:]).keys.sorted() {
+                if let unit = parsed.kinds[kind]?[category] { result.append(("\(kind).\(category)", unit)) }
             }
         }
-        return result
+        return (result, faults)
+    }
+
+    /// The forms of each variation of a localization: “plural”, then “one”,
+    /// then its string. A form holds its string in a `stringUnit`, as the
+    /// localization itself does; one without it is a form with nothing in it.
+    private static func variations(_ forms: Dict) -> (kinds: [String: [String: Dict]], faults: [String]) {
+        guard let value = forms["variations"] else { return ([:], []) }
+        guard let variations = value as? Dict else { return ([:], ["variations that are not an object"]) }
+        var kinds: [String: [String: Dict]] = [:]
+        var faults: [String] = []
+        for kind in variations.keys.sorted() {
+            guard let categories = variations[kind] as? Dict else {
+                faults.append("\(kind) variations that are not an object")
+                continue
+            }
+            var units: [String: Dict] = [:]
+            for category in categories.keys.sorted() {
+                guard let form = categories[category] as? Dict else {
+                    faults.append("a \(kind).\(category) form that is not an object")
+                    continue
+                }
+                guard let value = form["stringUnit"] else { units[category] = [:]; continue }
+                if let unit = value as? Dict { units[category] = unit }
+                else { faults.append("a \(kind).\(category) string that is not an object") }
+            }
+            kinds[kind] = units
+        }
+        return (kinds, faults)
     }
 
     /// How a wording's arguments differ from its key's, or nil when they
@@ -517,5 +650,4 @@ enum CatalogGerman {
             return "takes arguments its key cannot"
         }
     }
-
 }
