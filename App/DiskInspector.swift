@@ -275,8 +275,12 @@ struct DiskInspector: View {
         VStack(alignment: .leading, spacing: 7) {
             Divider()
             Text("Snapshots").font(.headline).accessibilityAddTraits(.isHeader)
-            if node.detail.value?.mounted != true || node.locked != false {
-                Text("Mount and unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            if node.detail.value?.mounted != true {
+                Text("Mount this volume to inspect snapshots.").foregroundStyle(.secondary)
+            } else if node.locked == true {
+                Text("Unlock this volume to inspect snapshots.").foregroundStyle(.secondary)
+            } else if node.locked == nil {
+                Text("Lock state is unknown. Refresh the disk to check again.").foregroundStyle(.secondary)
             } else {
                 Button("Read Snapshots") {
                     loadingSnapshots = true
