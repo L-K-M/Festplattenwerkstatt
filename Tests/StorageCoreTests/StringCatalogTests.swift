@@ -25,6 +25,22 @@ struct StringCatalogTests {
         #expect(CatalogGerman.problems(in: catalog).isEmpty)
     }
 
+    /// The keys German spells as English does. Adding one means deciding on
+    /// purpose that it needs no translation; one that leaves the catalog, or
+    /// gets a German wording, leaves this list as well.
+    private let sameInGerman: Set = [
+        "%@ (%@)", "Apple Boot", "Apple Sparse Image (ASIF)", "Core Storage", "Format",
+        "MS-DOS (FAT12)", "MS-DOS (FAT16)", "MS-DOS (FAT32)", "Mac OS Extended", "Master Boot Record",
+        "Microsoft Basic Data", "Microsoft Reserved", "Name", "Partition", "Reserve", "Reserve %@",
+        "Volume", "Volumes",
+    ]
+
+    @Test func onlyTheListedKeysReadTheSameInGerman() throws {
+        let same = CatalogGerman.sameAsKey(in: try catalog())
+        #expect(same.subtracting(sameInGerman).sorted() == [], "translate these, or list them on purpose")
+        #expect(sameInGerman.subtracting(same).sorted() == [], "these are listed and no longer the same")
+    }
+
     private func text() throws -> String {
         try #require(String(data: Data(contentsOf: file), encoding: .utf8))
     }
@@ -111,6 +127,36 @@ struct StringCatalogRegressionTests {
         // The catalog's other top-level keys come first and are skipped.
         let sorted = #"{"sourceLanguage":"en","version":"1.0","strings":{"a":\#(entry),"b":\#(entry)}}"#
         #expect(try CatalogText.problems(in: sorted).isEmpty)
+    }
+
+    @Test func aKeyListedTwiceInsideAnEntryIsAProblem() throws {
+        // JSONSerialization keeps one of the two wordings and says nothing.
+        let unit = #"{"state":"translated","value":"x"}"#
+        let twice = #"{"strings":{"a":{"localizations":{"de":{"stringUnit":\#(unit)},"de":{"stringUnit":\#(unit)}}}}}"#
+        #expect(try CatalogText.problems(in: twice) == [.duplicateInside("strings › a › localizations", "de")])
+        let value = #"{"strings":{"a":{"localizations":{"de":{"stringUnit":{"value":"x","state":"translated","value":"y"}}}}}}"#
+        #expect(try CatalogText.problems(in: value) == [.duplicateInside("strings › a › localizations › de › stringUnit", "value")])
+        // After the strings, where the key scan has already stopped.
+        let version = #"{"strings":{"a":{}},"version":"1.0","version":"1.1"}"#
+        #expect(try CatalogText.problems(in: version) == [.duplicateInside("the catalog", "version")])
+        // The same key in two objects, or twice as a value, is not a repeat.
+        let apart = #"{"strings":{"a":{"de":{"x":"x"},"en":{"x":"x"}},"b":[{"x":1},{"x":1},"x","x"]},"version":"1.0"}"#
+        #expect(try CatalogText.problems(in: apart).isEmpty)
+        // A key listed twice in the table itself is still named once, as that.
+        #expect(try CatalogText.problems(in: #"{"strings":{"a":{},"a":{}}}"#) == [.duplicate("a")])
+    }
+
+    @Test func aWordingLeftInEnglishIsFound() throws {
+        let form: [String: Any] = ["variations": ["plural": [
+            "one": ["stringUnit": ["state": "translated", "value": "%lld Partition"]],
+            "other": ["stringUnit": ["state": "translated", "value": "%lld partitions"]],
+        ]]]
+        let catalog = try catalog([
+            "Name": german("Name"), "Close": german("Schließen"), "Eject": german("Eject"),
+            "%lld partitions": ["localizations": ["de": form]],
+            "bad": false, "Empty": ["localizations": [:]],
+        ])
+        #expect(CatalogGerman.sameAsKey(in: catalog) == ["Name", "Eject", "%lld partitions"])
     }
 
     @Test func aGermanWordingThatChangesAnArgumentIsAProblem() throws {
@@ -348,6 +394,8 @@ enum CatalogProblem: Equatable, CustomStringConvertible {
     case outOfOrder(String)
     /// A key listed twice.
     case duplicate(String)
+    /// A key listed twice in an object other than the strings table: where, and which.
+    case duplicateInside(String, String)
     case noGerman(String)
     /// A localization without any wording.
     case noWording(String, String)
@@ -371,6 +419,7 @@ enum CatalogProblem: Equatable, CustomStringConvertible {
         switch self {
         case let .outOfOrder(key): "“\(key)” is out of order"
         case let .duplicate(key): "“\(key)” is listed twice"
+        case let .duplicateInside(place, key): "“\(key)” is listed twice in \(place)"
         case let .noGerman(key): "“\(key)” has no German"
         case let .noWording(key, place): "“\(key)” (\(place)) has no wording"
         case let .emptyWording(key, place): "“\(key)” (\(place)) is empty or blank"
@@ -394,6 +443,10 @@ struct CatalogText {
 
     private let bytes: [UInt8]
     private var index = 0
+    /// The objects and arrays around the index, innermost last. An object
+    /// has the keys read in it so far; `key` is the latest, for its path.
+    private var open: [(keys: Set<String>?, key: String?)] = []
+    private var repeats: [CatalogProblem] = []
 
     private init(_ text: String) { bytes = Array(text.utf8) }
 
@@ -423,7 +476,9 @@ struct CatalogText {
         }
         // A catalog with nothing in it would pass every other check.
         if strings.isEmpty { result.append(.stringsEmpty) }
-        return result
+        var whole = CatalogText(text)
+        try whole.value()
+        return result + whole.repeats
     }
 
     private static func precedes(_ lhs: String, _ rhs: String) -> Bool {
@@ -489,6 +544,17 @@ struct CatalogText {
         return value
     }
 
+    /// Takes a key of the innermost object, and records it when that object has it already.
+    private mutating func note(_ key: String) {
+        guard let last = open.indices.last else { return }
+        let path = open.dropLast().compactMap(\.key)
+        // The strings table's own keys are compared in `problems`.
+        if open[last].keys?.insert(key).inserted == false, path != ["strings"] {
+            repeats.append(.duplicateInside(path.isEmpty ? "the catalog" : path.joined(separator: " › "), key))
+        }
+        open[last].key = key
+    }
+
     /// Steps over one value: a string, a number, an object or an array.
     /// It returns having advanced, or it throws.
     private mutating func value() throws {
@@ -498,17 +564,22 @@ struct CatalogText {
         case 0x22:
             _ = try string()
         case 0x7B, 0x5B:
-            var depth = 0
+            open = []
             while true {
                 guard index < bytes.count else { throw Malformed.expected("a closing bracket", at: index) }
                 switch bytes[index] {
-                case 0x7B, 0x5B: depth += 1
-                case 0x7D, 0x5D: depth -= 1
-                case 0x22: _ = try string(); continue
+                case 0x7B: open.append(([], nil))
+                case 0x5B: open.append((nil, nil))
+                case 0x7D, 0x5D: open.removeLast()
+                case 0x22:
+                    let text = try string()
+                    // Only an object's key has a colon after it.
+                    if match(":") { note(text) }
+                    continue
                 default: break
                 }
                 index += 1
-                if depth == 0 { return }
+                if open.isEmpty { return }
             }
         default:
             let start = index
@@ -575,6 +646,16 @@ enum CatalogGerman {
             }
         }
         return result
+    }
+
+    /// The keys with a German wording, or a form of one, that repeats the key:
+    /// left in English, or a word both languages spell alike.
+    static func sameAsKey(in catalog: Dict) -> Set<String> {
+        let strings = catalog["strings"] as? Dict ?? [:]
+        return Set(strings.keys.filter { key in
+            guard let german = ((strings[key] as? Dict)?["localizations"] as? Dict)?["de"] as? Dict else { return false }
+            return wordings(german).wordings.contains { $0.unit["value"] as? String == key }
+        })
     }
 
     /// A localization's wordings: its plain string, then each form of each
