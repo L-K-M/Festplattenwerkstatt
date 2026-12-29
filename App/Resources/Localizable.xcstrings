@@ -1191,12 +1191,12 @@
         }
       }
     },
-    "Created here and unchanged since": {
+    "Created by this app and unchanged since": {
       "localizations": {
         "de": {
           "stringUnit": {
             "state": "translated",
-            "value": "Hier erstellt und seitdem unverändert"
+            "value": "Von dieser App erstellt und seitdem unverändert"
           }
         }
       }
@@ -1207,16 +1207,6 @@
           "stringUnit": {
             "state": "translated",
             "value": "Wird erstellt"
-          }
-        }
-      }
-    },
-    "Creation job still in Activity": {
-      "localizations": {
-        "de": {
-          "stringUnit": {
-            "state": "translated",
-            "value": "Erstellungsauftrag noch in Aktivität"
           }
         }
       }
@@ -2597,6 +2587,16 @@
           "stringUnit": {
             "state": "translated",
             "value": "Binde dieses Volume ein und entsperre es, um Schnappschüsse zu prüfen."
+          }
+        }
+      }
+    },
+    "Mount and unmount qualified for this build and signing path": {
+      "localizations": {
+        "de": {
+          "stringUnit": {
+            "state": "translated",
+            "value": "Ein- und Ausbinden für diesen Build und Signaturpfad qualifiziert"
           }
         }
       }

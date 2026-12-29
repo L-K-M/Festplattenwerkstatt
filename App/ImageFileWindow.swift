@@ -348,18 +348,16 @@ struct ImageFileWindow: View {
                 .help("Mount without opening a Finder window")
         } else if readyToAttach, let image = inspection.observation,
                   image.metadata.partitions.last?.content == "Apple_APFS_Volume" {
-            if mountCapabilityQualified {
-                // A checklist, not a prohibition: which single condition failed.
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Mounting on attach needs both:").font(.callout).foregroundStyle(.secondary)
-                    mountCondition("Created here and unchanged since",
-                                   met: jobs.records.contains { $0.created(image) })
-                    mountCondition("Creation job still in Activity",
-                                   met: jobs.records.contains(where: \.isCompletedCreation))
-                }
-            } else {
-                Text("To mount on attachment, use an unchanged APFS image created here with its creation job still in Activity.")
-                    .font(.callout).foregroundStyle(.secondary)
+            // A checklist, not a prohibition. One combined condition that a
+            // record can actually establish — this exact image, created here,
+            // unchanged since — and the build's own mount/unmount qualification,
+            // shown separately. No history is inferred from unrelated jobs.
+            VStack(alignment: .leading, spacing: 4) {
+                Text("Mounting on attach needs both:").font(.callout).foregroundStyle(.secondary)
+                mountCondition("Created by this app and unchanged since",
+                               met: jobs.records.contains { $0.created(image) })
+                mountCondition("Mount and unmount qualified for this build and signing path",
+                               met: mountCapabilityQualified)
             }
         }
     }
