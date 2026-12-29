@@ -66,7 +66,10 @@ public actor Inventory {
     private var refreshQueued = false
     private var details: [AttachmentID: Task<Void, Never>] = [:]
     private var invalidatedDetails: Set<AttachmentID> = []
-    private var queuedDetails: Set<AttachmentID> = []
+    // First in, first out: windows pass the selection's ancestor path
+    // first, so the inspector's primary fields are read before its
+    // peripheral siblings instead of in hash order.
+    private var queuedDetails: [AttachmentID] = []
     private var requestedDetails: Set<AttachmentID> = []
     /// The mount revision a node's detail was last observed at. A fact observed
     /// for the current revision is current; anything else is re-probed.
@@ -154,7 +157,7 @@ public actor Inventory {
             events[id] = nil
             if let node = snapshot.nodes.removeValue(forKey: id) {
                 requestedDetails.remove(node.id)
-                queuedDetails.remove(node.id)
+                queuedDetails.removeAll { $0 == node.id }
                 observedAtMountRevision[node.id] = nil
             }
             snapshot.capacities[id] = nil
@@ -335,7 +338,7 @@ public actor Inventory {
         if case .observed = node.detail, observedAtMountRevision[id] == node.mountRevision {
             return
         }
-        queuedDetails.insert(id)
+        if !queuedDetails.contains(id) { queuedDetails.append(id) }
         pumpDetails()
     }
 
@@ -360,10 +363,10 @@ public actor Inventory {
     }
 
     private func pumpDetails() {
-        // While all slots are occupied, enqueue in constant time. Leave
+        // While all slots are occupied, enqueue at the tail. Leave
         // requests for busy attachments pending until their reads finish.
-        while details.count < 4, let id = queuedDetails.first(where: { details[$0] == nil }) {
-            queuedDetails.remove(id)
+        while details.count < 4, let index = queuedDetails.firstIndex(where: { details[$0] == nil }) {
+            let id = queuedDetails.remove(at: index)
             guard let node = snapshot.node(id) else { continue }
             details[id] = Task {
                 let data = try? await read(ToolSpec(.diskutil, ["info", "-plist", id.disk.rawValue]))
@@ -387,7 +390,7 @@ public actor Inventory {
         defer { pumpDetails() }
         guard var node = snapshot.node(id) else { return }
         if wasInvalidated {
-            queuedDetails.insert(node.id)
+            if !queuedDetails.contains(node.id) { queuedDetails.append(node.id) }
             return
         }
         if let detail, detail.disk == id.disk {
