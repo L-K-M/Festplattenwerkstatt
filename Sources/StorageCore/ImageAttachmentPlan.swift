@@ -93,6 +93,24 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
         }
     }
 
+    /// Images are attached through a descriptor alias. While every alias in
+    /// use belongs to a known attachment, nothing is left of a job that was cut
+    /// short before it could record what it attached.
+    static func accountsForEveryAlias(_ rows: [ImageAttachment], managed: [UUID: ManagedImage]) -> Bool {
+        rows.allSatisfy { row in
+            !row.path.hasPrefix("/dev/fd/")
+                || managed.values.contains { $0.alias == row.path && $0.presence(in: rows) == .attached }
+        }
+    }
+
+    /// The tool ended on its own with an error, and no image is attached under
+    /// its alias. If it was killed or ran past its deadline, or if its output is
+    /// still held open, the system may still be attaching the image.
+    static func attachedNothing(_ tool: ToolResult, alias: Int32, rows: [ImageAttachment]) -> Bool {
+        tool.exitCode > 0 && tool.signal == 0 && tool.systemError == 0 && !tool.timedOut && !tool.incompleteOutput
+            && !rows.contains { $0.path == "/dev/fd/\(alias)" }
+    }
+
     func freshAlias(_ fd: Int32, passphrase: ImagePassphrase? = nil) async throws -> Int32 {
         let images = try await Self.attachments()
         // The pathname is visible in hdiutil after attachment. Avoid any alias

@@ -329,6 +329,16 @@ public actor OperationExecutor {
                 finalize(record)
                 continue
             }
+            if record.verb == .attachReadOnly, record.managed == nil {
+                // The tool is gone. An image it did attach would show as an
+                // alias nobody accounts for, and the job then stays open.
+                guard let rows = try? await ImageAttachmentPlan.attachments(),
+                      ImageAttachmentPlan.accountsForEveryAlias(rows, managed: managedImages),
+                      records[record.id]?.phase == .unresolved else { continue }
+                record.phase = .failed
+                finalize(record)
+                continue
+            }
             guard let managed = record.managed else { continue }
             switch record.verb {
             case .verifyAPFSContainer, .verifyWithoutSnapshots:
@@ -851,6 +861,13 @@ public actor OperationExecutor {
             record.toolOutputDiscarded = tool.discardedStdout + tool.discardedStderr
             record.phase = .reconciling
             try store(record)
+            if !tool.succeeded, let rows = try? await ImageAttachmentPlan.attachments(),
+               ImageAttachmentPlan.attachedNothing(tool, alias: alias, rows: rows) {
+                record.phase = .failed
+                record.result = .toolFailed
+                finalize(record)
+                return
+            }
             let (observation, attachment) = try await plan.observe(tool, alias: alias)
             record.observation = observation
             record.managed = attachment
