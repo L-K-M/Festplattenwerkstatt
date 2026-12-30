@@ -175,16 +175,19 @@ struct OperationTests {
     }
 
     @Test func onlyAToolThatEndedWithAnErrorAttachedNothing() {
-        func tool(exit: Int32 = 1, signal: Int32 = 0, timedOut: Bool = false, incomplete: Bool = false) -> ToolResult {
+        func tool(exit: Int32 = 1, signal: Int32 = 0, error: Int32 = 0, timedOut: Bool = false,
+                  incomplete: Bool = false) -> ToolResult {
             ToolResult(stdout: Data(), stderr: Data(), discardedStdout: 0, discardedStderr: 0, exitCode: exit,
-                       signal: signal, pid: 1, systemError: 0, timedOut: timedOut, incompleteOutput: incomplete)
+                       signal: signal, pid: 1, systemError: error, timedOut: timedOut, incompleteOutput: incomplete)
         }
         let attached = [ImageAttachment(path: "/dev/fd/87", entities: [])]
         #expect(ImageAttachmentPlan.attachedNothing(tool(), alias: 87, rows: []))
         #expect(ImageAttachmentPlan.attachedNothing(tool(), alias: 88, rows: attached))
         #expect(!ImageAttachmentPlan.attachedNothing(tool(), alias: 87, rows: attached))
         #expect(!ImageAttachmentPlan.attachedNothing(tool(exit: 0), alias: 87, rows: []))
-        // These may still have a process at work.
+        // The system may still be attaching the image after these.
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(exit: -1, signal: SIGKILL), alias: 87, rows: []))
+        #expect(!ImageAttachmentPlan.attachedNothing(tool(exit: -1, error: EIO), alias: 87, rows: []))
         #expect(!ImageAttachmentPlan.attachedNothing(tool(timedOut: true), alias: 87, rows: []))
         #expect(!ImageAttachmentPlan.attachedNothing(tool(incomplete: true), alias: 87, rows: []))
     }

@@ -104,10 +104,10 @@ public struct ImageAttachmentPlan: Identifiable, Sendable {
     }
 
     /// The tool ended on its own with an error, and no image is attached under
-    /// its alias. A tool past its deadline, or one whose output is still held
-    /// open, may have a process at work.
+    /// its alias. If it was killed or ran past its deadline, or if its output is
+    /// still held open, the system may still be attaching the image.
     static func attachedNothing(_ tool: ToolResult, alias: Int32, rows: [ImageAttachment]) -> Bool {
-        !tool.succeeded && !tool.timedOut && !tool.incompleteOutput
+        tool.exitCode > 0 && tool.signal == 0 && tool.systemError == 0 && !tool.timedOut && !tool.incompleteOutput
             && !rows.contains { $0.path == "/dev/fd/\(alias)" }
     }
 
